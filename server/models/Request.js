@@ -1,0 +1,91 @@
+const mongoose = require('mongoose');
+
+const RequestSchema = new mongoose.Schema({
+  student: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'StudentProfile',
+    required: true
+  },
+  term: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'AcademicTerm',
+    required: true
+  },
+  status: {
+    type: String,
+    enum: [
+      'Pending', 'Approved', 'Rejected', 'Withdrawn', 'Completed', 'Expired',
+      'AwaitingPayment', 'Paid', 'Deferred', 'Refunded', 'Cancelled'
+    ],
+    default: 'Pending'
+  },
+  submittedBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    required: true
+  },
+  submittedAt: { type: Date, default: Date.now },
+  resolvedAt: Date,
+  resolvedBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User'
+  },
+  responseNote: String,
+  remarks: String
+}, {
+  timestamps: true,
+  discriminatorKey: 'requestType'
+});
+
+RequestSchema.index({ student: 1, term: 1, status: 1 });
+
+const Request = mongoose.model('Request', RequestSchema);
+
+// --- Discriminators ---
+
+const WholeSwapRequest = Request.discriminator('WholeSwap', new mongoose.Schema({
+  currentSchedule: { type: mongoose.Schema.Types.ObjectId, ref: 'Schedule' },
+  currentGroup: String,
+  desiredGroups: [String]
+}));
+
+const SlotChangeRequest = Request.discriminator('SlotChange', new mongoose.Schema({
+  offering: { type: mongoose.Schema.Types.ObjectId, ref: 'CourseOffering' },
+  fromSlotId: String,
+  toSlotId: { type: String }, // Optional at submission
+  approvedSlotId: String,      // Set during approval
+  preferenceNote: String
+}));
+
+const ExtraHourRequest = Request.discriminator('ExtraHour', new mongoose.Schema({
+  items: [{
+    course: { type: mongoose.Schema.Types.ObjectId, ref: 'Course' },
+    hours: Number,
+    courseCategory: { type: String, enum: ['New', 'Repeated'] },
+    pricePerHour: Number,
+    subtotal: Number
+  }],
+  totalHours: Number,
+  totalCost: Number,
+  settlementOption: { type: String, enum: ['Wallet', 'Gateway', 'Deferred'] },
+  settlementStatus: { type: String, enum: ['Pending', 'Processing', 'Settled', 'Refunded', 'Cancelled'] },
+  settlementPayment: { type: mongoose.Schema.Types.ObjectId, ref: 'PaymentTransaction' },
+  advisor: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
+}));
+
+const MandatoryRemovalRequest = Request.discriminator('MandatoryRemoval', new mongoose.Schema({
+  course: { type: mongoose.Schema.Types.ObjectId, ref: 'Course' },
+  student: { type: mongoose.Schema.Types.ObjectId, ref: 'StudentProfile' },
+  term: { type: mongoose.Schema.Types.ObjectId, ref: 'AcademicTerm' },
+  slotId: String,
+  reason: String,
+  requestedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
+}));
+
+const ExitExamRequest = Request.discriminator('ExitExam', new mongoose.Schema({
+  course: { type: mongoose.Schema.Types.ObjectId, ref: 'Course' },
+  reason: String,
+  advisor: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
+}));
+
+module.exports = { Request, WholeSwapRequest, SlotChangeRequest, ExtraHourRequest, MandatoryRemovalRequest, ExitExamRequest };
