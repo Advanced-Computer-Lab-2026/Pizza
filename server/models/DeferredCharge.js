@@ -11,7 +11,7 @@ const DeferredChargeSchema = new mongoose.Schema({
     ref: 'Request',
     required: true
   },
-  amount: { type: Number, required: true },
+  amount: { type: Number, required: true, min: 0.01 },
   installmentReference: { type: String, required: true },
   deferredChargeReference: { type: String, unique: true, sparse: true },
   status: {
@@ -25,6 +25,6 @@ const DeferredChargeSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 DeferredChargeSchema.index({ student: 1, status: 1 });
-DeferredChargeSchema.index({ deferredChargeReference: 1 });
+DeferredChargeSchema.index({ request: 1 }, { unique: true });
 
 module.exports = mongoose.model('DeferredCharge', DeferredChargeSchema);

@@ -12,6 +12,7 @@ const ScheduleTemplateSchema = new mongoose.Schema({
   courses: [{
     course: { type: mongoose.Schema.Types.ObjectId, ref: 'Course' },
     offering: { type: mongoose.Schema.Types.ObjectId, ref: 'CourseOffering' },
+    // Each slot identifies a group, including all of that group's weekly meetings.
     lectureSlotId: String,
     tutorialSlotId: String,
     labSlotId: String

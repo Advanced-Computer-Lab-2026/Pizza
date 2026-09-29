@@ -11,7 +11,7 @@ const PaymentTransactionSchema = new mongoose.Schema({
     ref: 'Request',
     required: true
   },
-  amount: { type: Number, required: true },
+  amount: { type: Number, required: true, min: 0.01 },
   method: {
     type: String,
     enum: ['Wallet', 'Gateway'],
@@ -23,7 +23,7 @@ const PaymentTransactionSchema = new mongoose.Schema({
     default: 'Pending'
   },
   paymentReference: { type: String, unique: true, sparse: true },
-  gatewayReference: String,
+  gatewayReference: { type: String, unique: true, sparse: true },
   failureReason: String,
   createdAt: { type: Date, default: Date.now },
   completedAt: Date,
@@ -31,9 +31,12 @@ const PaymentTransactionSchema = new mongoose.Schema({
   originalPayment: { type: mongoose.Schema.Types.ObjectId, ref: 'PaymentTransaction' }
 }, { timestamps: true });
 
-PaymentTransactionSchema.index({ paymentReference: 1 });
-PaymentTransactionSchema.index({ gatewayReference: 1 });
 PaymentTransactionSchema.index({ request: 1 });
+PaymentTransactionSchema.index({ request: 1 }, {
+  unique: true,
+  partialFilterExpression: { status: { $in: ['Successful', 'Refunded'] } },
+  name: 'one_successful_payment_per_request'
+});
 PaymentTransactionSchema.index({ student: 1, createdAt: -1 });
 PaymentTransactionSchema.index({ status: 1, method: 1 });
 

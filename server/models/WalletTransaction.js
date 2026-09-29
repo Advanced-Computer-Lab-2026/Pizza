@@ -16,8 +16,8 @@ const WalletTransactionSchema = new mongoose.Schema({
     enum: ['Credit', 'Debit'],
     required: true
   },
-  amount: { type: Number, required: true },
-  balanceAfter: { type: Number, required: true },
+  amount: { type: Number, required: true, min: 0.01 },
+  balanceAfter: { type: Number, required: true, min: 0 },
   relatedRequest: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Request'
@@ -32,5 +32,8 @@ const WalletTransactionSchema = new mongoose.Schema({
 
 WalletTransactionSchema.index({ wallet: 1, createdAt: -1 });
 WalletTransactionSchema.index({ student: 1, createdAt: -1 });
+WalletTransactionSchema.index({ relatedPayment: 1, type: 1 }, {
+  unique: true, partialFilterExpression: { relatedPayment: { $type: 'objectId' } }
+});
 
 module.exports = mongoose.model('WalletTransaction', WalletTransactionSchema);

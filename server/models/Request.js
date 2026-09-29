@@ -15,7 +15,7 @@ const RequestSchema = new mongoose.Schema({
     type: String,
     enum: [
       'Pending', 'Approved', 'Rejected', 'Withdrawn', 'Completed', 'Expired',
-      'AwaitingPayment', 'Paid', 'Deferred', 'Refunded'
+      'AwaitingPayment', 'Paid', 'Deferred', 'Refunded', 'Cancelled'
     ],
     default: 'Pending'
   },
@@ -67,8 +67,9 @@ const ExtraHourRequest = Request.discriminator('ExtraHour', new mongoose.Schema(
   }],
   totalHours: Number,
   totalCost: Number,
-  settlementOption: { type: String, enum: ['Wallet', 'Deferred'] },
-  settlementStatus: { type: String, enum: ['Pending', 'Settled', 'Refunded'] },
+  settlementOption: { type: String, enum: ['Wallet', 'Gateway', 'Deferred'] },
+  settlementStatus: { type: String, enum: ['Pending', 'Processing', 'Settled', 'Refunded', 'Cancelled'] },
+  settlementPayment: { type: mongoose.Schema.Types.ObjectId, ref: 'PaymentTransaction' },
   advisor: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
 }));
 

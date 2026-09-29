@@ -46,6 +46,7 @@ const ScheduleSchema = new mongoose.Schema({
       enum: ['Mandatory', 'Regular', 'Extra', 'BachelorProject'],
       required: true
     },
+    // Each slot identifies a group, including all of that group's weekly meetings.
     lectureSlotId: String,
     tutorialSlotId: String,
     labSlotId: String

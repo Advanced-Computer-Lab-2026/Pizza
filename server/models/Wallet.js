@@ -7,7 +7,7 @@ const WalletSchema = new mongoose.Schema({
     required: true,
     unique: true
   },
-  balance: { type: Number, default: 0 },
+  balance: { type: Number, default: 0, min: 0 },
   currency: { type: String, default: 'EGP' }
 }, { timestamps: true });
 
