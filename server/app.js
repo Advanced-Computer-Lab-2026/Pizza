@@ -1,0 +1,200 @@
+const express = require('express');
+const cors = require('cors');
+const mongoose = require('mongoose');
+const { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } = require('node:crypto');
+const User = require('./models/User');
+const AuthSession = require('./models/AuthSession');
+const AuthRateLimit = require('./models/AuthRateLimit');
+const StudentProfile = require('./models/StudentProfile');
+const AcademicTerm = require('./models/AcademicTerm');
+const Schedule = require('./models/Schedule');
+const Notification = require('./models/Notification');
+const { hashPassword, verifyPassword, validatePassword } = require('./utils/passwords');
+const sendResetEmail = require('./services/resetEmail');
+
+const tokenHash = token => createHash('sha256').update(token).digest('hex');
+const normalizeEmail = value => typeof value === 'string' ? value.trim().toLowerCase() : '';
+const validEmail = email => /^[^\s@]+@(student\.)?guc\.edu\.eg$/.test(email) && email.length <= 254;
+const validRoleEmail = user => user.email.endsWith(user.role === 'Student' ? '@student.guc.edu.eg' : '@guc.edu.eg');
+const safeUser = user => ({ id: String(user._id), fullName: user.fullName, email: user.email, role: user.role });
+function readToken(req) {
+  const cookie = (req.headers.cookie || '').split(';').map(part => part.trim()).find(part => part.startsWith('guc_session='));
+  const token = cookie?.slice('guc_session='.length);
+  return /^[a-f0-9]{64}$/.test(token || '') ? token : null;
+}
+function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIENT_ORIGIN || 'http://localhost:5173',
+  sendEmail = sendResetEmail, rateLimit = true } = {}) {
+  if (!secret || secret.length < 32) throw new Error('AUTH_SECRET must contain at least 32 characters');
+  const app = express();
+  app.disable('x-powered-by');
+  app.use(cors({ origin, credentials: true }));
+  app.use(express.json({ limit: '16kb' }));
+  app.use('/api', (req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) &&
+        (req.get('X-Requested-With') !== 'GUC-Portal' || (req.get('Origin') && req.get('Origin') !== origin))) {
+      return res.status(403).json({ message: 'Request origin could not be verified.' });
+    }
+    next();
+  });
+  const digest = value => createHmac('sha256', secret).update(value).digest('hex');
+  const cookieOptions = { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'strict', path: '/' };
+  const clearCookie = res => res.clearCookie('guc_session', cookieOptions);
+  const otpHash = (email, code) => digest('reset:' + email + ':' + code);
+  const dummyHash = hashPassword(randomBytes(32).toString('hex'));
+
+  async function throttle(req, res, next) {
+    if (!rateLimit) return next();
+    const window = Math.floor(Date.now() / 900000);
+    const email = normalizeEmail(req.body?.email);
+    for (const [kind, value, limit] of [['ip', req.ip, 60], ['email', email, 10]]) {
+      const key = digest(req.path + ':' + kind + ':' + value + ':' + window);
+      let record;
+      try {
+        record = await AuthRateLimit.findOneAndUpdate({ _id: key }, {
+          $inc: { count: 1 }, $setOnInsert: { expiresAt: new Date((window + 1) * 900000) }
+        }, { upsert: true, returnDocument: 'after' });
+      } catch (error) {
+        if (error.code !== 11000) throw error;
+        record = await AuthRateLimit.findOneAndUpdate({ _id: key }, { $inc: { count: 1 } }, { returnDocument: 'after' });
+      }
+      if (record.count > limit) {
+        res.set('Retry-After', String(Math.ceil(((window + 1) * 900000 - Date.now()) / 1000)));
+        return res.status(429).json({ message: 'Too many attempts. Please try again later.' });
+      }
+    }
+    next();
+  }
+  async function authenticated(req, res, next) {
+    const token = readToken(req);
+    const session = token && await AuthSession.findOne({ tokenHash: tokenHash(token), expiresAt: { $gt: new Date() } });
+    const user = session && await User.findById(session.user).select('+authVersion');
+    if (!user || user.accountStatus !== 'Active' || !validRoleEmail(user) || (user.authVersion || 0) !== session.authVersion) {
+      clearCookie(res);
+      return res.status(401).json({ message: 'Please log in to continue.' });
+    }
+    req.user = user;
+    next();
+  }
+  app.get('/', (req, res) => res.send('Backend is running!'));
+  app.get('/api/message', (req, res) => res.json({ message: 'Hello from the Express backend!' }));
+
+  app.post('/api/auth/login', throttle, async (req, res) => {
+    const email = normalizeEmail(req.body?.email), password = req.body?.password;
+    if (!validEmail(email) || typeof password !== 'string' || password.length < 1 || password.length > 128) {
+      return res.status(400).json({ message: 'Enter a valid GUC email and password.' });
+    }
+    const user = await User.findOne({ email }).select('+password +authVersion');
+    const matches = await verifyPassword(password, user?.password || await dummyHash);
+    if (!user || !matches || user.accountStatus !== 'Active' || !validRoleEmail(user)) {
+      return res.status(401).json({ message: 'Invalid credentials or inactive account.' });
+    }
+    const token = randomBytes(32).toString('hex');
+    const existing = readToken(req);
+    if (existing) await AuthSession.deleteOne({ tokenHash: tokenHash(existing) });
+    const expiresAt = new Date(Date.now() + 8 * 3600000);
+    await AuthSession.create({ tokenHash: tokenHash(token), user: user._id, authVersion: user.authVersion || 0, expiresAt });
+    res.cookie('guc_session', token, { ...cookieOptions, maxAge: 8 * 3600000 });
+    res.json({ user: safeUser(user) });
+  });
+
+  app.post('/api/auth/password-reset/request', throttle, async (req, res) => {
+    const email = normalizeEmail(req.body?.email);
+    if (!validEmail(email)) return res.status(400).json({ message: 'Enter a valid GUC email.' });
+    const code = String(randomInt(0, 1000000)).padStart(6, '0');
+    const hash = otpHash(email, code);
+    const user = await User.findOneAndUpdate({ email, accountStatus: 'Active', $or: [
+      { passwordResetSentAt: { $exists: false } }, { passwordResetSentAt: { $lt: new Date(Date.now() - 60000) } }
+    ] }, { $set: { passwordResetToken: hash, passwordResetExpires: new Date(Date.now() + 600000),
+      passwordResetAttempts: 0, passwordResetSentAt: new Date() } }, { returnDocument: 'after' });
+    if (user && validRoleEmail(user)) {
+      try { await sendEmail({ email: user.email, code }); }
+      catch {
+        await User.updateOne({ _id: user._id, passwordResetToken: hash }, { $unset: {
+          passwordResetToken: '', passwordResetExpires: '', passwordResetSentAt: ''
+        } });
+        console.error('Password reset email delivery failed. Check SMTP configuration.');
+      }
+    }
+    res.status(202).json({ message: 'If an active account exists, a reset code will be sent to its GUC email.' });
+  });
+
+  app.post('/api/auth/password-reset/confirm', throttle, async (req, res) => {
+    const email = normalizeEmail(req.body?.email), code = req.body?.code, password = req.body?.password;
+    if (!validEmail(email) || typeof code !== 'string' || !/^\d{6}$/.test(code) || !validatePassword(password)) {
+      return res.status(400).json({ message: 'Enter your GUC email, six-digit code and a password of 12–128 characters.' });
+    }
+    const invalid = () => res.status(400).json({ message: 'The code is invalid, expired or has too many failed attempts.' });
+    const user = await User.findOneAndUpdate({ email, accountStatus: 'Active', passwordResetExpires: { $gt: new Date() },
+      passwordResetToken: { $exists: true }, passwordResetAttempts: { $lt: 5 }
+    }, { $inc: { passwordResetAttempts: 1 } }, { returnDocument: 'after' }).select('+passwordResetToken');
+    if (!user || !validRoleEmail(user)) return invalid();
+    const expected = Buffer.from(user.passwordResetToken, 'hex'), supplied = Buffer.from(otpHash(email, code), 'hex');
+    if (expected.length !== supplied.length || !timingSafeEqual(expected, supplied)) return invalid();
+    const hashedPassword = await hashPassword(password);
+    // Consume the challenge and invalidate all sessions in one atomic write.
+    const result = await User.updateOne({ _id: user._id, accountStatus: 'Active', passwordResetToken: user.passwordResetToken,
+      passwordResetExpires: { $gt: new Date() }, passwordResetAttempts: { $lte: 5 }
+    }, { $set: { password: hashedPassword }, $inc: { authVersion: 1 },
+      $unset: { passwordResetToken: '', passwordResetExpires: '', passwordResetSentAt: '', passwordResetAttempts: '' } });
+    if (!result.modifiedCount) return invalid();
+    clearCookie(res);
+    res.json({ message: 'Password reset. Log in with your new password.' });
+  });
+
+  app.post('/api/auth/logout', async (req, res) => {
+    const token = readToken(req);
+    if (token) await AuthSession.deleteOne({ tokenHash: tokenHash(token) });
+    clearCookie(res);
+    res.sendStatus(204);
+  });
+
+  app.get('/api/me', authenticated, async (req, res) => {
+    const profile = safeUser(req.user);
+    if (req.user.role === 'Student') {
+      const student = await StudentProfile.findOne({ user: req.user._id }).populate('assignedAdvisor', 'fullName email');
+      if (!student) return res.status(409).json({ message: 'Your student profile has not been configured. Please contact administration.' });
+      const term = await AcademicTerm.findOne({ isCurrent: true }).sort({ termStart: -1 });
+      const schedule = term && await Schedule.findOne({ student: student._id, term: term._id }).select('status');
+      profile.student = {
+        studentId: student.studentId, studentType: student.studentType, major: student.major,
+        currentSemester: student.currentSemester, academicStanding: student.academicStanding || 'Not recorded',
+        assignedAdvisor: student.assignedAdvisor ? { fullName: student.assignedAdvisor.fullName, email: student.assignedAdvisor.email } : null,
+        scheduleStatus: schedule?.status || (term ? 'Not Started' : 'No current term')
+      };
+    }
+    res.json({ profile });
+  });
+
+  app.get('/api/notifications', authenticated, async (req, res) => {
+    const before = req.query.before;
+    if (before && (typeof before !== 'string' || !mongoose.isObjectIdOrHexString(before))) return res.status(400).json({ message: 'Invalid notification cursor.' });
+    const filter = { recipient: req.user._id, channel: 'InApp' };
+    const notifications = await Notification.find({ ...filter, ...(before ? { _id: { $lt: before } } : {}) })
+      .sort({ _id: -1 }).limit(21).select('title message type isRead readAt createdAt').lean();
+    const hasMore = notifications.length > 20;
+    const items = notifications.slice(0, 20);
+    res.json({ notifications: items, nextCursor: hasMore ? String(items.at(-1)._id) : null,
+      unreadCount: await Notification.countDocuments({ ...filter, isRead: false }) });
+  });
+  app.patch('/api/notifications/:id/read', authenticated, async (req, res) => {
+    if (!mongoose.isObjectIdOrHexString(req.params.id)) return res.status(400).json({ message: 'Invalid notification ID.' });
+    const filter = { _id: req.params.id, recipient: req.user._id, channel: 'InApp' };
+    const notification = await Notification.findOneAndUpdate({ ...filter, isRead: false }, {
+      $set: { isRead: true, readAt: new Date() }
+    }, { returnDocument: 'after' }).select('title message type isRead readAt createdAt') ||
+      await Notification.findOne(filter).select('title message type isRead readAt createdAt');
+    if (!notification) return res.status(404).json({ message: 'Notification not found.' });
+    res.json({ notification });
+  });
+  app.use('/api', (req, res) => res.status(404).json({ message: 'Endpoint not found.' }));
+  app.use((error, req, res, next) => {
+    if (res.headersSent) return next(error);
+    const status = error.type === 'entity.too.large' ? 413 : error instanceof SyntaxError ? 400 : 500;
+    if (status === 500) console.error('API request failed:', error.name);
+    res.status(status).json({ message: status === 500 ? 'Something went wrong. Please try again.' : 'Invalid request body.' });
+  });
+  return app;
+}
+module.exports = createApp;
+

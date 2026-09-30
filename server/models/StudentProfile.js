@@ -35,7 +35,6 @@ const StudentProfileSchema = new mongoose.Schema({
   lastUpdate: { type: Date, default: Date.now }
 }, { timestamps: true });
 
-StudentProfileSchema.index({ studentId: 1 });
 StudentProfileSchema.index({ major: 1, currentSemester: 1 });
 
 module.exports = mongoose.model('StudentProfile', StudentProfileSchema);
