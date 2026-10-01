@@ -26,6 +26,14 @@ function App() {
   const [nextCursor, setNextCursor] = useState(null);
   const [unread, setUnread] = useState(0);
 
+  // Student Management State
+  const [students, setStudents] = useState([]);
+  const [studentCursor, setStudentCursor] = useState(null);
+  const [selectedStudent, setSelectedStudent] = useState(null);
+  const [filters, setFilters] = useState({
+    search: '', studentType: '', assignedAdvisor: '', major: '', semester: '', standing: '', workflowStatus: '', blockingStep: '', accountStatus: ''
+  });
+
   useEffect(() => {
     let active = true;
     api('/me').then(data => { if (active) setProfile(data.profile); })
@@ -43,12 +51,14 @@ function App() {
     }
     setError(err.message);
   }
+
   async function loadNotifications(cursor) {
     const data = await api('/notifications' + (cursor ? '?before=' + encodeURIComponent(cursor) : ''));
     setNotifications(current => cursor ? [...current, ...data.notifications] : data.notifications);
     setNextCursor(data.nextCursor);
     setUnread(data.unreadCount);
   }
+
   async function login(event) {
     event.preventDefault(); setBusy(true); setError(''); setNotice('');
     try {
@@ -59,6 +69,7 @@ function App() {
       await loadNotifications();
     } catch (err) { handleError(err); } finally { setBusy(false); }
   }
+
   async function requestCode(event) {
     event.preventDefault(); setBusy(true); setError(''); setNotice('');
     try {
@@ -66,6 +77,7 @@ function App() {
       setNotice(data.message); setMode('reset'); setCode(''); setPassword(''); setConfirm('');
     } catch (err) { handleError(err); } finally { setBusy(false); }
   }
+
   async function resetPassword(event) {
     event.preventDefault(); setError(''); setNotice('');
     if (password !== confirm) { setError('The passwords do not match.'); return; }
@@ -75,6 +87,7 @@ function App() {
       setMode('login'); setNotice(data.message); setPassword(''); setConfirm(''); setCode('');
     } catch (err) { handleError(err); } finally { setBusy(false); }
   }
+
   async function logout() {
     setBusy(true); setError('');
     try {
@@ -83,10 +96,12 @@ function App() {
       setMode('login'); setNotice('You have been logged out.');
     } catch (err) { handleError(err); } finally { setBusy(false); }
   }
+
   async function refreshNotifications(cursor) {
     setBusy(true); setError('');
     try { await loadNotifications(cursor); } catch (err) { handleError(err); } finally { setBusy(false); }
   }
+
   async function markRead(id) {
     setBusy(true); setError('');
     try {
@@ -95,6 +110,28 @@ function App() {
       setUnread(current => Math.max(0, current - 1));
     } catch (err) { handleError(err); } finally { setBusy(false); }
   }
+
+  async function loadStudents(cursor = null) {
+    setBusy(true); setError('');
+    try {
+      const query = new URLSearchParams();
+      Object.entries(filters).forEach(([key, val]) => { if (val) query.append(key, val); });
+      if (cursor) query.append('cursor', cursor);
+
+      const data = await api('/students?' + query.toString());
+      setStudents(current => cursor ? [...current, ...data.students] : data.students);
+      setStudentCursor(data.nextCursor);
+    } catch (err) { handleError(err); } finally { setBusy(false); }
+  }
+
+  async function selectStudent(id) {
+    setBusy(true); setError('');
+    try {
+      const data = await api('/students/' + id);
+      setSelectedStudent(data);
+    } catch (err) { handleError(err); } finally { setBusy(false); }
+  }
+
   function switchMode(value) {
     setMode(value); setError(''); setNotice(''); setPassword(''); setConfirm(''); setCode('');
   }
@@ -120,7 +157,7 @@ function App() {
           <label htmlFor="email">GUC email</label>
           <input id="email" name="email" type="email" autoComplete="username" maxLength={254} required value={email} disabled={busy} onChange={e => setEmail(e.target.value)} placeholder="name@student.guc.edu.eg" />
           {mode === 'reset' && <><label htmlFor="code">One-time code</label><input id="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} disabled={busy} onChange={e => setCode(e.target.value)} placeholder="6-digit code" /></>}
-          {mode !== 'forgot' && <><label htmlFor="password">{mode === 'reset' ? 'New password' : 'Password'}</label><input id="password" name="password" type="password" autoComplete={mode === 'reset' ? 'new-password' : 'current-password'} minLength={mode === 'reset' ? 12 : 1} maxLength={128} required value={password} disabled={busy} onChange={e => setPassword(e.target.value)} /></>}
+          {mode !== 'forgot' && <><label htmlFor="password">{mode === 'reset' ? 'New password' : 'Password'}</label><input id="password" name="password" type="password" autoComplete={mode === 'reset' ? 'new-password' : 'current-password'} minLength={mode === 'reset' ? 12 : 1} maxLength={128} required value={password} disabled={busy} onChange={e => setPassword(e.target.value)} placeholder="Enter your password" /></>}
           {mode === 'reset' && <><p className="field-hint">Use 12–128 characters.</p><label htmlFor="confirm">Confirm new password</label><input id="confirm" type="password" autoComplete="new-password" minLength={12} maxLength={128} required disabled={busy} value={confirm} onChange={e => setConfirm(e.target.value)} /></>}
           <button className="primary" disabled={busy}>{busy ? 'Please wait…' : mode === 'login' ? 'Log in' : mode === 'forgot' ? 'Send reset code' : 'Save new password'}</button>
         </form>
@@ -129,20 +166,85 @@ function App() {
         <p className="account-note">Accounts are provided by the university. Only active accounts can log in.</p>
       </section>
     </main> : <main className="account-layout">
-      <aside><p className="eyebrow">MY ACCOUNT</p><button className={tab === 'profile' ? 'nav active' : 'nav'} onClick={() => { setTab('profile'); setError(''); }}>My profile</button>
-        <button className={tab === 'notifications' ? 'nav active' : 'nav'} disabled={busy} onClick={() => { setTab('notifications'); refreshNotifications(); }}>Notifications {unread > 0 && <span className="badge">{unread}</span>}</button></aside>
+      <aside>
+        <p className="eyebrow">MY ACCOUNT</p>
+        <button className={tab === 'profile' ? 'nav active' : 'nav'} onClick={() => { setTab('profile'); setError(''); }}>My profile</button>
+        <button className={tab === 'notifications' ? 'nav active' : 'nav'} disabled={busy} onClick={() => { setTab('notifications'); refreshNotifications(); }}>Notifications {unread > 0 && <span className="badge">{unread}</span>}</button>
+        {(profile.role === 'Coordinator' || profile.role === 'Administrator') && (
+          <button className={tab === 'students' ? 'nav active' : 'nav'} disabled={busy} onClick={() => { setTab('students'); setStudents([]); setStudentCursor(null); loadStudents(); }}>Students</button>
+        )}
+      </aside>
       <section className="account-content">
-        <p className="eyebrow">{profile.role}</p><h1>{tab === 'profile' ? 'My profile' : 'Notifications'}</h1>
-        <p className="muted">{tab === 'profile' ? 'Your university account and academic information.' : 'Updates for your account, all in one place.'}</p>
+        <p className="eyebrow">{profile.role}</p>
+        <h1 style={{ marginBottom: '1rem' }}>{tab === 'profile' ? 'My profile' : tab === 'notifications' ? 'Notifications' : 'Student Management'}</h1>
+        <p className="muted">{tab === 'profile' ? 'Your university account and academic information.' : tab === 'notifications' ? 'Updates for your account, all in one place.' : 'Search and manage students across the university.'}</p>
         {error && <p className="alert error" role="alert">{error}</p>}
-        {tab === 'profile' ? <section className="profile-card"><div className="profile-heading"><div className="avatar">{profile.fullName?.split(' ').map(part => part[0]).slice(0, 2).join('')}</div><div><h2>{profile.fullName}</h2><p className="muted">{profile.student ? profile.student.studentType + ' student' : profile.role}</p></div></div>
+
+        {tab === 'profile' ? <section className="profile-card">
+          <div className="profile-heading"><div className="avatar">{profile.fullName?.split(' ').map(part => part[0]).slice(0, 2).join('')}</div><div><h2>{profile.fullName}</h2><p className="muted">{profile.student ? profile.student.studentType + ' student' : profile.role}</p></div></div>
           <dl className="details"><div><dt>Full name</dt><dd>{profile.fullName}</dd></div><div><dt>GUC email</dt><dd>{profile.email}</dd></div><div><dt>Role</dt><dd>{profile.role}</dd></div>
             {profile.student && <><div><dt>Student ID</dt><dd>{profile.student.studentId}</dd></div><div><dt>Student type</dt><dd>{profile.student.studentType}</dd></div><div><dt>Major</dt><dd>{profile.student.major}</dd></div><div><dt>Current semester</dt><dd>{profile.student.currentSemester}</dd></div><div><dt>Academic standing</dt><dd>{profile.student.academicStanding}</dd></div><div><dt>Assigned advisor</dt><dd>{profile.student.assignedAdvisor ? <>{profile.student.assignedAdvisor.fullName}<br /><a href={'mailto:' + profile.student.assignedAdvisor.email}>{profile.student.assignedAdvisor.email}</a></> : 'Not assigned'}</dd></div><div><dt>Schedule status</dt><dd>{displayStatus(profile.student.scheduleStatus)}</dd></div></>}
-          </dl></section> : <section className="notification-section" aria-busy={busy}>
+          </dl></section> :
+        tab === 'notifications' ? <section className="notification-section" aria-busy={busy}>
           <div className="list-heading"><span>{unread} unread</span><button className="secondary" disabled={busy} onClick={() => refreshNotifications()}>Refresh</button></div>
           {!notifications.length && <div className="empty"><h2>{busy ? 'Loading updates…' : 'You are all caught up'}</h2><p>Your in-app notifications will appear here.</p></div>}
           <ul className="notification-list">{notifications.map(item => <li key={item._id} className={item.isRead ? '' : 'unread'}><div><div className="notification-title"><h2>{item.title || 'University update'}</h2><span>{item.isRead ? 'Read' : 'Unread'}</span></div><p>{item.message}</p><time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString()}</time></div>{!item.isRead && <button className="secondary" disabled={busy} onClick={() => markRead(item._id)}>Mark as read</button>}</li>)}</ul>
           {nextCursor && <button className="secondary" disabled={busy} onClick={() => refreshNotifications(nextCursor)}>Load older notifications</button>}
+        </section> :
+        <section className="student-management">
+          <div className="filters-grid">
+            <input className="search-input" placeholder="Search ID, Name or Email..." value={filters.search} onChange={e => setFilters({ ...filters, search: e.target.value })} onKeyDown={e => e.key === 'Enter' && loadStudents()} />
+            <select value={filters.studentType} onChange={e => setFilters({ ...filters, studentType: e.target.value })}>
+              <option value="">All Types</option><option value="Normal">Normal</option><option value="Advising">Advising</option>
+            </select>
+            <select value={filters.assignedAdvisor} onChange={e => setFilters({ ...filters, assignedAdvisor: e.target.value })}>
+              <option value="">All Advisors</option>
+            </select>
+            <select value={filters.major} onChange={e => setFilters({ ...filters, major: e.target.value })}>
+              <option value="">All Majors</option><option value="Computer Science">Computer Science</option>
+            </select>
+            <select value={filters.semester} onChange={e => setFilters({ ...filters, semester: e.target.value })}>
+              <option value="">All Semesters</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option>
+            </select>
+            <select value={filters.standing} onChange={e => setFilters({ ...filters, standing: e.target.value })}>
+              <option value="">All Standings</option><option value="Good">Good</option><option value="Warning">Warning</option><option value="Probation">Probation</option>
+            </select>
+            <select value={filters.workflowStatus} onChange={e => setFilters({ ...filters, workflowStatus: e.target.value })}>
+              <option value="">All Statuses</option><option value="ReadyForReview">Ready for Review</option><option value="PendingApproval">Pending Approval</option>
+            </select>
+            <input className="filter-input" placeholder="Blocking Step..." value={filters.blockingStep} onChange={e => setFilters({ ...filters, blockingStep: e.target.value })} />
+            <select value={filters.accountStatus} onChange={e => setFilters({ ...filters, accountStatus: e.target.value })}>
+              <option value="">All Account Statuses</option><option value="Active">Active</option><option value="Inactive">Inactive</option>
+            </select>
+            <button className="primary" disabled={busy} onClick={() => { setStudents([]); setStudentCursor(null); loadStudents(); }}>Apply Filters</button>
+            <button className="secondary" onClick={() => { setFilters({ search: '', studentType: '', assignedAdvisor: '', major: '', semester: '', standing: '', workflowStatus: '', blockingStep: '', accountStatus: '' }); setStudents([]); setStudentCursor(null); loadStudents(); }}>Clear</button>
+          </div>
+
+          {selectedStudent ? (
+            <div className="detail-view">
+              <button className="text-button" onClick={() => setSelectedStudent(null)}>← Back to list</button>
+              <section className="profile-card">
+                <div className="profile-heading"><div className="avatar">{selectedStudent.user.fullName?.split(' ').map(part => part[0]).slice(0, 2).join('')}</div><div><h2>{selectedStudent.user.fullName}</h2><p className="muted">{selectedStudent.student.studentType} student</p></div></div>
+                <dl className="details"><div><dt>Student ID</dt><dd>{selectedStudent.student.studentId}</dd></div><div><dt>GUC Email</dt><dd>{selectedStudent.user.email}</dd></div><div><dt>Major</dt><dd>{selectedStudent.student.major}</dd></div><div><dt>Semester</dt><dd>{selectedStudent.student.currentSemester}</dd></div><div><dt>Standing</dt><dd>{selectedStudent.student.academicStanding}</dd></div><div><dt>Workflow Status</dt><dd>{displayStatus(selectedStudent.student.workflowStatus)}</dd></div><div><dt>Blocking Step</dt><dd>{selectedStudent.student.blockingStep || 'None'}</dd></div></dl>
+              </section>
+            </div>
+          ) : (
+            <div className="table-container">
+              <table className="student-table">
+                <thead><tr><th>Student ID</th><th>Name</th><th>Email</th><th>Type</th><th>Status</th><th>Blocking Step</th><th>Action</th></tr></thead>
+                <tbody>
+                  {students.map(s => (
+                    <tr key={s._id}>
+                      <td>{s.studentId}</td><td>{s.user.fullName}</td><td>{s.user.email}</td><td>{s.studentType}</td><td>{displayStatus(s.workflowStatus)}</td><td>{s.blockingStep || '—'}</td>
+                      <td><button className="text-button" disabled={busy} onClick={() => selectStudent(s._id)}>View</button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {!students.length && !busy && <div className="empty"><h2>No students found</h2><p>Try adjusting your filters.</p></div>}
+              {studentCursor && <button className="secondary" disabled={busy} onClick={() => loadStudents(studentCursor)}>Load more students</button>}
+            </div>
+          )}
         </section>}
       </section>
     </main>}

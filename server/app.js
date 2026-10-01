@@ -76,6 +76,14 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
     req.user = user;
     next();
   }
+
+  function authorize(roles) {
+    return (req, res, next) => {
+      if (!roles.includes(req.user.role)) return res.status(403).json({ message: 'You do not have permission to perform this action.' });
+      next();
+    };
+  }
+
   app.get('/', (req, res) => res.send('Backend is running!'));
   app.get('/api/message', (req, res) => res.json({ message: 'Hello from the Express backend!' }));
 
@@ -132,7 +140,6 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
     const expected = Buffer.from(user.passwordResetToken, 'hex'), supplied = Buffer.from(otpHash(email, code), 'hex');
     if (expected.length !== supplied.length || !timingSafeEqual(expected, supplied)) return invalid();
     const hashedPassword = await hashPassword(password);
-    // Consume the challenge and invalidate all sessions in one atomic write.
     const result = await User.updateOne({ _id: user._id, accountStatus: 'Active', passwordResetToken: user.passwordResetToken,
       passwordResetExpires: { $gt: new Date() }, passwordResetAttempts: { $lte: 5 }
     }, { $set: { password: hashedPassword }, $inc: { authVersion: 1 },
@@ -177,6 +184,91 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
     res.json({ notifications: items, nextCursor: hasMore ? String(items.at(-1)._id) : null,
       unreadCount: await Notification.countDocuments({ ...filter, isRead: false }) });
   });
+
+  app.get('/api/students', authenticated, authorize(['Coordinator', 'Administrator']), async (req, res) => {
+    const { search, studentType, advisorId, major, semester, standing, workflowStatus, blockingStep, accountStatus, cursor } = req.query;
+
+    const match = {};
+
+    // 1. Profile Filters
+    if (studentType) match.studentType = studentType;
+    if (advisorId && mongoose.isObjectIdOrHexString(advisorId)) match.assignedAdvisor = advisorId;
+    if (major) match.major = major;
+    if (semester) match.currentSemester = parseInt(semester);
+    if (standing) match.academicStanding = standing;
+    if (workflowStatus) match.workflowStatus = workflowStatus;
+    if (blockingStep) match.blockingStep = blockingStep;
+
+    // 2. Pagination (Cursor)
+    if (cursor && mongoose.isObjectIdOrHexString(cursor)) {
+      match._id = { $lt: new mongoose.Types.ObjectId(cursor) };
+    }
+
+    // Build Aggregation Pipeline
+    const pipeline = [
+      { $match: match },
+      {
+        $lookup: {
+          from: 'users',
+          localField: 'user',
+          foreignField: '_id',
+          as: 'user'
+        }
+      },
+      { $unwind: '$user' },
+    ];
+
+    // 3. User-level filters (Account Status & Search)
+    const userMatch = {};
+    if (accountStatus) userMatch['user.accountStatus'] = accountStatus;
+
+    if (search) {
+      const regex = new RegExp(search, 'i');
+      const searchOr = [
+        { 'user.fullName': regex },
+        { 'user.email': regex },
+        { studentId: regex }
+      ];
+
+      if (Object.keys(userMatch).length > 0) {
+        // Combine accountStatus AND search
+        pipeline.push({ $match: { $and: [ { 'user.accountStatus': accountStatus }, { $or: searchOr } ] } });
+      } else {
+        pipeline.push({ $match: { $or: searchOr } });
+      }
+    } else if (Object.keys(userMatch).length > 0) {
+      pipeline.push({ $match: userMatch });
+    }
+
+    pipeline.push({ $sort: { _id: -1 } });
+    pipeline.push({ $limit: 21 });
+
+    try {
+      const results = await StudentProfile.aggregate(pipeline);
+
+      const hasMore = results.length >= 20;
+      const items = results.slice(0, 20).map(s => ({
+        ...s,
+        user: safeUser(s.user)
+      }));
+
+      res.json({
+        students: items,
+        nextCursor: hasMore ? String(items.at(-1)._id) : null
+      });
+    } catch (error) {
+      console.error('Aggregation failed:', error);
+      res.status(500).json({ message: 'Internal server error during student fetch.' });
+    }
+  });
+
+  app.get('/api/students/:id', authenticated, authorize(['Coordinator', 'Administrator']), async (req, res) => {
+    if (!mongoose.isObjectIdOrHexString(req.params.id)) return res.status(400).json({ message: 'Invalid student ID.' });
+    const student = await StudentProfile.findById(req.params.id).populate('user');
+    if (!student || !student.user) return res.status(404).json({ message: 'Student not found.' });
+    res.json({ student, user: safeUser(student.user) });
+  });
+
   app.patch('/api/notifications/:id/read', authenticated, async (req, res) => {
     if (!mongoose.isObjectIdOrHexString(req.params.id)) return res.status(400).json({ message: 'Invalid notification ID.' });
     const filter = { _id: req.params.id, recipient: req.user._id, channel: 'InApp' };
@@ -187,6 +279,7 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
     if (!notification) return res.status(404).json({ message: 'Notification not found.' });
     res.json({ notification });
   });
+
   app.use('/api', (req, res) => res.status(404).json({ message: 'Endpoint not found.' }));
   app.use((error, req, res, next) => {
     if (res.headersSent) return next(error);
@@ -197,4 +290,3 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
   return app;
 }
 module.exports = createApp;
-
