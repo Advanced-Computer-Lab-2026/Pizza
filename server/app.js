@@ -1,0 +1,558 @@
+const express = require('express');
+const cors = require('cors');
+const mongoose = require('mongoose');
+const { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } = require('node:crypto');
+const User = require('./models/User');
+const AuthSession = require('./models/AuthSession');
+const AuthRateLimit = require('./models/AuthRateLimit');
+const StudentProfile = require('./models/StudentProfile');
+const AcademicTerm = require('./models/AcademicTerm');
+const Schedule = require('./models/Schedule');
+const Notification = require('./models/Notification');
+const AdvisorAssignmentHistory = require('./models/AdvisorAssignmentHistory');
+const transaction = require('./services/transactions');
+const { hashPassword, verifyPassword, validatePassword } = require('./utils/passwords');
+const sendResetEmail = require('./services/resetEmail');
+const { generateAdvisorPassword, nameFromEmail, sendAdvisingSystemEmail } = require('./services/advisingEmail');
+
+const tokenHash = token => createHash('sha256').update(token).digest('hex');
+const normalizeEmail = value => typeof value === 'string' ? value.trim().toLowerCase() : '';
+const validEmail = email => /^[^\s@]+@(student\.)?guc\.edu\.eg$/.test(email) && email.length <= 254;
+const validRoleEmail = user => user.email.endsWith(user.role === 'Student' ? '@student.guc.edu.eg' : '@guc.edu.eg');
+const safeUser = user => ({ id: String(user._id), fullName: user.fullName, email: user.email, role: user.role });
+function readToken(req) {
+  const cookie = (req.headers.cookie || '').split(';').map(part => part.trim()).find(part => part.startsWith('guc_session='));
+  const token = cookie?.slice('guc_session='.length);
+  return /^[a-f0-9]{64}$/.test(token || '') ? token : null;
+}
+function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIENT_ORIGIN || 'http://localhost:5173',
+  sendEmail = sendResetEmail, rateLimit = true } = {}) {
+  if (!secret || secret.length < 32) throw new Error('AUTH_SECRET must contain at least 32 characters');
+  const app = express();
+  app.disable('x-powered-by');
+  app.use(cors({ origin, credentials: true }));
+  app.use(express.json({ limit: '16kb' }));
+  app.use('/api', (req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) &&
+        (req.get('X-Requested-With') !== 'GUC-Portal' || (req.get('Origin') && req.get('Origin') !== origin))) {
+      return res.status(403).json({ message: 'Request origin could not be verified.' });
+    }
+    next();
+  });
+  const digest = value => createHmac('sha256', secret).update(value).digest('hex');
+  const cookieOptions = { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'strict', path: '/' };
+  const clearCookie = res => res.clearCookie('guc_session', cookieOptions);
+  const otpHash = (email, code) => digest('reset:' + email + ':' + code);
+  const dummyHash = hashPassword(randomBytes(32).toString('hex'));
+
+  async function throttle(req, res, next) {
+    if (!rateLimit) return next();
+    const window = Math.floor(Date.now() / 900000);
+    const email = normalizeEmail(req.body?.email);
+    for (const [kind, value, limit] of [['ip', req.ip, 60], ['email', email, 10]]) {
+      const key = digest(req.path + ':' + kind + ':' + value + ':' + window);
+      let record;
+      try {
+        record = await AuthRateLimit.findOneAndUpdate({ _id: key }, {
+          $inc: { count: 1 }, $setOnInsert: { expiresAt: new Date((window + 1) * 900000) }
+        }, { upsert: true, returnDocument: 'after' });
+      } catch (error) {
+        if (error.code !== 11000) throw error;
+        record = await AuthRateLimit.findOneAndUpdate({ _id: key }, { $inc: { count: 1 } }, { returnDocument: 'after' });
+      }
+      if (record.count > limit) {
+        res.set('Retry-After', String(Math.ceil(((window + 1) * 900000 - Date.now()) / 1000)));
+        return res.status(429).json({ message: 'Too many attempts. Please try again later.' });
+      }
+    }
+    next();
+  }
+  async function authenticated(req, res, next) {
+    const token = readToken(req);
+    const session = token && await AuthSession.findOne({ tokenHash: tokenHash(token), expiresAt: { $gt: new Date() } });
+    const user = session && await User.findById(session.user).select('+authVersion');
+    if (!user || user.accountStatus !== 'Active' || !validRoleEmail(user) || (user.authVersion || 0) !== session.authVersion) {
+      clearCookie(res);
+      return res.status(401).json({ message: 'Please log in to continue.' });
+    }
+    if (user.role === 'Advisor' && !user.inAdvisingSystem) {
+      clearCookie(res);
+      return res.status(401).json({ message: 'Your advisor account is not active in the advising system.' });
+    }
+    req.user = user;
+    next();
+  }
+
+  function authorize(roles) {
+    return (req, res, next) => {
+      if (!roles.includes(req.user.role)) return res.status(403).json({ message: 'You do not have permission to perform this action.' });
+      next();
+    };
+  }
+
+  app.get('/', (req, res) => res.send('Backend is running!'));
+  app.get('/api/message', (req, res) => res.json({ message: 'Hello from the Express backend!' }));
+
+  app.post('/api/auth/login', throttle, async (req, res) => {
+    const email = normalizeEmail(req.body?.email), password = req.body?.password;
+    if (!validEmail(email) || typeof password !== 'string' || password.length < 1 || password.length > 128) {
+      return res.status(400).json({ message: 'Enter a valid GUC email and password.' });
+    }
+    const user = await User.findOne({ email }).select('+password +authVersion');
+    const matches = await verifyPassword(password, user?.password || await dummyHash);
+    if (!user || !matches || user.accountStatus !== 'Active' || !validRoleEmail(user)) {
+      return res.status(401).json({ message: 'Invalid credentials or inactive account.' });
+    }
+    if (user.role === 'Advisor' && !user.inAdvisingSystem) {
+      return res.status(403).json({ message: 'Your advisor account has not been added to the advising system by a coordinator.' });
+    }
+    const token = randomBytes(32).toString('hex');
+    const existing = readToken(req);
+    if (existing) await AuthSession.deleteOne({ tokenHash: tokenHash(existing) });
+    const expiresAt = new Date(Date.now() + 8 * 3600000);
+    await AuthSession.create({ tokenHash: tokenHash(token), user: user._id, authVersion: user.authVersion || 0, expiresAt });
+    res.cookie('guc_session', token, { ...cookieOptions, maxAge: 8 * 3600000 });
+    res.json({ user: safeUser(user) });
+  });
+
+  app.post('/api/auth/password-reset/request', throttle, async (req, res) => {
+    const email = normalizeEmail(req.body?.email);
+    if (!validEmail(email)) return res.status(400).json({ message: 'Enter a valid GUC email.' });
+    const code = String(randomInt(0, 1000000)).padStart(6, '0');
+    const hash = otpHash(email, code);
+    const user = await User.findOneAndUpdate({ email, accountStatus: 'Active', $or: [
+      { passwordResetSentAt: { $exists: false } }, { passwordResetSentAt: { $lt: new Date(Date.now() - 60000) } }
+    ] }, { $set: { passwordResetToken: hash, passwordResetExpires: new Date(Date.now() + 600000),
+      passwordResetAttempts: 0, passwordResetSentAt: new Date() } }, { returnDocument: 'after' });
+    if (user && validRoleEmail(user)) {
+      try { await sendEmail({ email: user.email, code }); }
+      catch {
+        await User.updateOne({ _id: user._id, passwordResetToken: hash }, { $unset: {
+          passwordResetToken: '', passwordResetExpires: '', passwordResetSentAt: ''
+        } });
+        console.error('Password reset email delivery failed. Check SMTP configuration.');
+      }
+    }
+    res.status(202).json({ message: 'If an active account exists, a reset code will be sent to its GUC email.' });
+  });
+
+  app.post('/api/auth/password-reset/confirm', throttle, async (req, res) => {
+    const email = normalizeEmail(req.body?.email), code = req.body?.code, password = req.body?.password;
+    if (!validEmail(email) || typeof code !== 'string' || !/^\d{6}$/.test(code) || !validatePassword(password)) {
+      return res.status(400).json({ message: 'Enter your GUC email, six-digit code and a password of 12–128 characters.' });
+    }
+    const invalid = () => res.status(400).json({ message: 'The code is invalid, expired or has too many failed attempts.' });
+    const user = await User.findOneAndUpdate({ email, accountStatus: 'Active', passwordResetExpires: { $gt: new Date() },
+      passwordResetToken: { $exists: true }, passwordResetAttempts: { $lt: 5 }
+    }, { $inc: { passwordResetAttempts: 1 } }, { returnDocument: 'after' }).select('+passwordResetToken');
+    if (!user || !validRoleEmail(user)) return invalid();
+    const expected = Buffer.from(user.passwordResetToken, 'hex'), supplied = Buffer.from(otpHash(email, code), 'hex');
+    if (expected.length !== supplied.length || !timingSafeEqual(expected, supplied)) return invalid();
+    const hashedPassword = await hashPassword(password);
+    const result = await User.updateOne({ _id: user._id, accountStatus: 'Active', passwordResetToken: user.passwordResetToken,
+      passwordResetExpires: { $gt: new Date() }, passwordResetAttempts: { $lte: 5 }
+    }, { $set: { password: hashedPassword }, $inc: { authVersion: 1 },
+      $unset: { passwordResetToken: '', passwordResetExpires: '', passwordResetSentAt: '', passwordResetAttempts: '' } });
+    if (!result.modifiedCount) return invalid();
+    clearCookie(res);
+    res.json({ message: 'Password reset. Log in with your new password.' });
+  });
+
+  app.post('/api/auth/logout', async (req, res) => {
+    const token = readToken(req);
+    if (token) await AuthSession.deleteOne({ tokenHash: tokenHash(token) });
+    clearCookie(res);
+    res.sendStatus(204);
+  });
+
+  app.get('/api/me', authenticated, async (req, res) => {
+    const profile = safeUser(req.user);
+    if (req.user.role === 'Student') {
+      const student = await StudentProfile.findOne({ user: req.user._id }).populate('assignedAdvisor', 'fullName email');
+      if (!student) return res.status(409).json({ message: 'Your student profile has not been configured. Please contact administration.' });
+      const term = await AcademicTerm.findOne({ isCurrent: true }).sort({ termStart: -1 });
+      const schedule = term && await Schedule.findOne({ student: student._id, term: term._id }).select('status');
+      profile.student = {
+        studentId: student.studentId, studentType: student.studentType, major: student.major,
+        currentSemester: student.currentSemester, academicStanding: student.academicStanding || 'Not recorded',
+        assignedAdvisor: student.assignedAdvisor ? { fullName: student.assignedAdvisor.fullName, email: student.assignedAdvisor.email } : null,
+        scheduleStatus: schedule?.status || (term ? 'Not Started' : 'No current term')
+      };
+    }
+    res.json({ profile });
+  });
+
+  app.get('/api/notifications', authenticated, async (req, res) => {
+    const before = req.query.before;
+    if (before && (typeof before !== 'string' || !mongoose.isObjectIdOrHexString(before))) return res.status(400).json({ message: 'Invalid notification cursor.' });
+    const filter = { recipient: req.user._id, channel: 'InApp' };
+    const notifications = await Notification.find({ ...filter, ...(before ? { _id: { $lt: before } } : {}) })
+      .sort({ _id: -1 }).limit(21).select('title message type isRead readAt createdAt').lean();
+    const hasMore = notifications.length > 20;
+    const items = notifications.slice(0, 20);
+    res.json({ notifications: items, nextCursor: hasMore ? String(items.at(-1)._id) : null,
+      unreadCount: await Notification.countDocuments({ ...filter, isRead: false }) });
+  });
+
+  app.get('/api/students', authenticated, authorize(['Coordinator', 'Administrator']), async (req, res) => {
+    const { search, studentType, advisorId, major, semester, standing, workflowStatus, blockingStep, accountStatus, cursor } = req.query;
+
+    const match = {};
+
+    // 1. Profile Filters
+    if (studentType) match.studentType = studentType;
+    if (advisorId && mongoose.isObjectIdOrHexString(advisorId)) match.assignedAdvisor = advisorId;
+    if (major) match.major = major;
+    if (semester) match.currentSemester = parseInt(semester);
+    if (standing) match.academicStanding = standing;
+    if (workflowStatus) match.workflowStatus = workflowStatus;
+    if (blockingStep) match.blockingStep = blockingStep;
+
+    // 2. Pagination (Cursor)
+    if (cursor && mongoose.isObjectIdOrHexString(cursor)) {
+      match._id = { $lt: new mongoose.Types.ObjectId(cursor) };
+    }
+
+    // Build Aggregation Pipeline
+    const pipeline = [
+      { $match: match },
+      {
+        $lookup: {
+          from: 'users',
+          localField: 'user',
+          foreignField: '_id',
+          as: 'user'
+        }
+      },
+      { $unwind: '$user' },
+    ];
+
+    // 3. User-level filters (Account Status & Search)
+    const userMatch = {};
+    if (accountStatus) userMatch['user.accountStatus'] = accountStatus;
+
+    if (search) {
+      const regex = new RegExp(search, 'i');
+      const searchOr = [
+        { 'user.fullName': regex },
+        { 'user.email': regex },
+        { studentId: regex }
+      ];
+
+      if (Object.keys(userMatch).length > 0) {
+        // Combine accountStatus AND search
+        pipeline.push({ $match: { $and: [ { 'user.accountStatus': accountStatus }, { $or: searchOr } ] } });
+      } else {
+        pipeline.push({ $match: { $or: searchOr } });
+      }
+    } else if (Object.keys(userMatch).length > 0) {
+      pipeline.push({ $match: userMatch });
+    }
+
+    pipeline.push({ $sort: { _id: -1 } });
+    pipeline.push({ $limit: 21 });
+
+    try {
+      const results = await StudentProfile.aggregate(pipeline);
+
+      const hasMore = results.length >= 20;
+      const items = results.slice(0, 20).map(s => ({
+        ...s,
+        user: { ...safeUser(s.user), accountStatus: s.user.accountStatus }
+      }));
+
+      res.json({
+        students: items,
+        nextCursor: hasMore ? String(items.at(-1)._id) : null
+      });
+    } catch (error) {
+      console.error('Aggregation failed:', error);
+      res.status(500).json({ message: 'Internal server error during student fetch.' });
+    }
+  });
+
+  app.get('/api/students/:id', authenticated, authorize(['Coordinator', 'Administrator']), async (req, res) => {
+    if (!mongoose.isObjectIdOrHexString(req.params.id)) return res.status(400).json({ message: 'Invalid student ID.' });
+    const student = await StudentProfile.findById(req.params.id).populate('user').populate('assignedAdvisor', 'fullName email');
+    if (!student || !student.user) return res.status(404).json({ message: 'Student not found.' });
+    // Include accountStatus so the Administrator can toggle it from the detail view
+    res.json({ student, user: { ...safeUser(student.user), accountStatus: student.user.accountStatus } });
+  });
+
+  // Req 14: Change only the assignment; academic and scheduling records stay intact.
+  app.patch('/api/students/:id/advisor', authenticated, authorize(['Coordinator']), async (req, res) => {
+    const advisorId = req.body?.advisorId;
+    if (!mongoose.isObjectIdOrHexString(req.params.id) || !mongoose.isObjectIdOrHexString(advisorId)) {
+      return res.status(400).json({ message: 'Select a valid student and advisor.' });
+    }
+    const result = await transaction(async session => {
+      const student = await StudentProfile.findById(req.params.id).session(session);
+      if (!student) return { status: 404, message: 'Student not found.' };
+      if (student.studentType !== 'Advising') return { status: 400, message: 'Only advising students can be assigned an advisor.' };
+      const advisor = await User.findOne({ _id: advisorId, role: 'Advisor', accountStatus: 'Active', inAdvisingSystem: true }).session(session);
+      if (!advisor || !validRoleEmail(advisor)) return { status: 400, message: 'Choose an active advisor in the advising system.' };
+      const assignedAdvisor = { _id: advisor._id, fullName: advisor.fullName, email: advisor.email };
+      if (String(student.assignedAdvisor) === String(advisor._id)) return { assignedAdvisor, message: 'This advisor is already assigned.' };
+      const now = new Date();
+      const previous = student.assignedAdvisor;
+      const closed = await AdvisorAssignmentHistory.updateMany({ student: student._id, removedAt: null }, { $set: { removedAt: now } }, { session });
+      // Retain a legacy assignment even when it predates assignment auditing.
+      if (previous && !closed.matchedCount) {
+        await AdvisorAssignmentHistory.create([{ student: student._id, advisor: previous,
+          assignedAt: now, assignmentStartUnknown: true, removedAt: now }], { session });
+      }
+      student.assignedAdvisor = advisor._id;
+      student.lastUpdate = now;
+      await student.save({ session });
+      await AdvisorAssignmentHistory.create([{ student: student._id, advisor: advisor._id, assignedAt: now, assignedBy: req.user._id }], { session });
+      return { assignedAdvisor, message: previous ? 'Advisor reassigned successfully.' : 'Advisor assigned successfully.' };
+    });
+    res.status(result.status || 200).json(result);
+  });
+
+  // Req 10: Activate or deactivate a user account (Administrator only)
+  // Deactivation prevents login without deleting academic, scheduling or audit history.
+  app.patch('/api/users/:id/status', authenticated, authorize(['Administrator']), async (req, res) => {
+    if (!mongoose.isObjectIdOrHexString(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid user ID.' });
+    }
+
+    const { accountStatus } = req.body;
+    if (accountStatus !== 'Active' && accountStatus !== 'Inactive') {
+      return res.status(400).json({ message: 'accountStatus must be "Active" or "Inactive".' });
+    }
+
+    // An Administrator cannot deactivate their own account
+    if (String(req.user._id) === req.params.id && accountStatus === 'Inactive') {
+      return res.status(403).json({ message: 'You cannot deactivate your own account.' });
+    }
+
+    const user = await User.findById(req.params.id);
+    if (!user) return res.status(404).json({ message: 'User not found.' });
+
+    // No-op if already in the requested state
+    if (user.accountStatus === accountStatus) {
+      return res.json({ user: safeUser(user), message: `Account is already ${accountStatus}.` });
+    }
+
+    user.accountStatus = accountStatus;
+    await user.save();
+
+    // On deactivation: immediately invalidate all active sessions so the user
+    // is forced out on their next request without waiting for token expiry.
+    if (accountStatus === 'Inactive') {
+      await AuthSession.deleteMany({ user: user._id });
+    }
+
+    res.json({ user: safeUser(user), message: `Account has been ${accountStatus === 'Active' ? 'activated' : 'deactivated'}.` });
+  });
+
+  // Req 11: Add an advisor using the advisor's GUC email (Coordinator / Administrator)
+  // Note: When a valid email is entered, the advisor's full name is displayed.
+  // Advisor's account is created in database upon addition.
+  app.get('/api/advisors/lookup', authenticated, authorize(['Coordinator', 'Administrator']), async (req, res) => {
+    const email = normalizeEmail(req.query.email);
+    if (!email || !email.endsWith('@guc.edu.eg')) {
+      return res.status(400).json({ message: 'Enter a valid staff GUC email (@guc.edu.eg).' });
+    }
+    const user = await User.findOne({ email });
+    if (user) {
+      return res.json({
+        found: true,
+        existsInDb: true,
+        user: {
+          id: String(user._id),
+          fullName: user.fullName,
+          email: user.email,
+          role: user.role,
+          inAdvisingSystem: !!user.inAdvisingSystem,
+          accountStatus: user.accountStatus
+        }
+      });
+    }
+
+    // If account does not exist yet in DB, derive full name from GUC email prefix
+    const derivedName = nameFromEmail(email);
+    res.json({
+      found: true,
+      existsInDb: false,
+      user: {
+        fullName: derivedName,
+        email,
+        role: 'Advisor',
+        inAdvisingSystem: false,
+        accountStatus: 'Active'
+      }
+    });
+  });
+
+  app.post('/api/advisors', authenticated, authorize(['Coordinator', 'Administrator']), async (req, res) => {
+    const email = normalizeEmail(req.body?.email);
+    if (!email || !email.endsWith('@guc.edu.eg')) {
+      return res.status(400).json({ message: 'Enter a valid staff GUC email (@guc.edu.eg).' });
+    }
+
+    let user = await User.findOne({ email });
+
+    if (user && user.accountStatus === 'Inactive') {
+      return res.status(400).json({ message: 'Cannot add an inactive user account to the advising system.' });
+    }
+
+    if (user && user.role === 'Advisor' && user.inAdvisingSystem) {
+      return res.status(409).json({ message: `${user.fullName} is already an active advisor in the advising system.` });
+    }
+
+    // Generate credentials matching project pattern (AdvisorPass<6digits>!)
+    const generatedPassword = generateAdvisorPassword();
+
+    if (!user) {
+      // Create new advisor account in database
+      const fullName = (typeof req.body?.fullName === 'string' && req.body.fullName.trim()) || nameFromEmail(email);
+      user = new User({
+        fullName,
+        email,
+        password: generatedPassword,
+        role: 'Advisor',
+        inAdvisingSystem: true,
+        accountStatus: 'Active'
+      });
+      await user.save();
+    } else {
+      // Update existing account
+      user.role = 'Advisor';
+      user.inAdvisingSystem = true;
+      user.password = generatedPassword;
+      await user.save();
+    }
+
+    // Send advising email and print prominent banner to server terminal (Req 13)
+    await sendAdvisingSystemEmail({
+      email: user.email,
+      advisorName: user.fullName,
+      action: 'added',
+      coordinatorName: req.user.fullName,
+      password: generatedPassword
+    });
+
+    // Create InApp notification for the added advisor
+    await Notification.create({
+      recipient: user._id,
+      type: 'AdvisingSystem',
+      channel: 'InApp',
+      title: 'Added to Advising System',
+      message: `You have been added to the advising system as an advisor by ${req.user.fullName}.`
+    });
+
+    res.status(201).json({
+      message: `${user.fullName} has been successfully added to the advising system.`,
+      advisor: {
+        id: String(user._id),
+        fullName: user.fullName,
+        email: user.email,
+        role: user.role,
+        inAdvisingSystem: user.inAdvisingSystem,
+        accountStatus: user.accountStatus
+      },
+      generatedPassword
+    });
+  });
+
+  // Req 12: Remove an advisor from the advising system using the advisor's GUC email
+  // Note: Removing an advisor does not delete the advisor's previous actions from schedule activity history.
+  // Req 13: Advisor receives email when removed.
+  app.delete('/api/advisors', authenticated, authorize(['Coordinator', 'Administrator']), async (req, res) => {
+    const email = normalizeEmail(req.body?.email || req.query.email);
+    if (!email || !email.endsWith('@guc.edu.eg')) {
+      return res.status(400).json({ message: 'Enter a valid staff GUC email (@guc.edu.eg).' });
+    }
+
+    const user = await User.findOne({ email });
+    if (!user) {
+      return res.status(404).json({ message: 'Advisor not found with this email.' });
+    }
+
+    if (!user.inAdvisingSystem) {
+      return res.status(400).json({ message: `${user.fullName} is not currently an active advisor in the advising system.` });
+    }
+
+    // Mark as removed from advising system
+    user.inAdvisingSystem = false;
+    await user.save();
+
+    // Immediately revoke all active sessions for this advisor (forcing logout)
+    await AuthSession.deleteMany({ user: user._id });
+
+    // Unassign this advisor from active student profiles
+    await StudentProfile.updateMany({ assignedAdvisor: user._id }, { $unset: { assignedAdvisor: '' } });
+
+    // CRITICAL: ScheduleActivity records and audit trails are 100% PRESERVED.
+    // No activity logs are deleted.
+
+    // Send removal email & print notice to console terminal (Req 13)
+    await sendAdvisingSystemEmail({
+      email: user.email,
+      advisorName: user.fullName,
+      action: 'removed',
+      coordinatorName: req.user.fullName
+    });
+
+    // Create InApp notification for the removed advisor
+    await Notification.create({
+      recipient: user._id,
+      type: 'AdvisingSystem',
+      channel: 'InApp',
+      title: 'Removed from Advising System',
+      message: `You have been removed from the active advising system by ${req.user.fullName}. Your past schedule activity history has been preserved.`
+    });
+
+    res.json({
+      message: `${user.fullName} has been removed from the advising system. All schedule activity history has been retained.`,
+      advisor: {
+        id: String(user._id),
+        fullName: user.fullName,
+        email: user.email,
+        inAdvisingSystem: false
+      }
+    });
+  });
+
+  app.get('/api/advisors', authenticated, async (req, res) => {
+    const advisors = await User.find({ role: 'Advisor', inAdvisingSystem: true })
+      .select('fullName email role accountStatus inAdvisingSystem createdAt')
+      .sort({ fullName: 1 });
+
+    res.json({
+      advisors: advisors.map(a => ({
+        id: String(a._id),
+        fullName: a.fullName,
+        email: a.email,
+        role: a.role,
+        inAdvisingSystem: !!a.inAdvisingSystem,
+        accountStatus: a.accountStatus,
+        createdAt: a.createdAt
+      }))
+    });
+  });
+
+  app.patch('/api/notifications/:id/read', authenticated, async (req, res) => {
+    if (!mongoose.isObjectIdOrHexString(req.params.id)) return res.status(400).json({ message: 'Invalid notification ID.' });
+    const filter = { _id: req.params.id, recipient: req.user._id, channel: 'InApp' };
+    const notification = await Notification.findOneAndUpdate({ ...filter, isRead: false }, {
+      $set: { isRead: true, readAt: new Date() }
+    }, { returnDocument: 'after' }).select('title message type isRead readAt createdAt') ||
+      await Notification.findOne(filter).select('title message type isRead readAt createdAt');
+    if (!notification) return res.status(404).json({ message: 'Notification not found.' });
+    res.json({ notification });
+  });
+
+  app.use('/api', (req, res) => res.status(404).json({ message: 'Endpoint not found.' }));
+  app.use((error, req, res, next) => {
+    if (res.headersSent) return next(error);
+    const status = error.type === 'entity.too.large' ? 413 : error instanceof SyntaxError ? 400 : 500;
+    if (status === 500) console.error('API request failed:', error.name);
+    res.status(status).json({ message: status === 500 ? 'Something went wrong. Please try again.' : 'Invalid request body.' });
+  });
+  return app;
+}
+module.exports = createApp;

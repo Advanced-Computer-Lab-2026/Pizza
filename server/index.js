@@ -1,30 +1,13 @@
-const express = require("express");
-const cors = require("cors");
-const dotenv = require("dotenv");
-
+require('dotenv').config();
 const connectDB = require("./config/db");
-
-dotenv.config();
-
-const app = express();
-
-app.use(cors());
-app.use(express.json());
-
-connectDB();
-
-app.get("/", (req, res) => {
-    res.send("Backend is running!");
-});
-
-app.get("/api/message", (req, res) => {
-    res.json({
-        message: "Hello from the Express backend!"
-    });
-});
-
-const PORT = 5000;
-
-app.listen(PORT, () => {
-    console.log(`Server running on http://localhost:${PORT}`);
-});
+const createApp = require('./app');
+const AuthSession = require('./models/AuthSession');
+const AuthRateLimit = require('./models/AuthRateLimit');
+async function start() {
+    const app = createApp();
+    await connectDB();
+    await Promise.all([AuthSession.init(), AuthRateLimit.init()]);
+    const port = Number(process.env.PORT || 5000);
+    app.listen(port, () => console.log(`Server running on http://localhost:${port}`));
+}
+start().catch(error => { console.error('Server could not start:', error.message); process.exitCode = 1; });

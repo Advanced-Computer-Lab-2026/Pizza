@@ -32,10 +32,10 @@ const StudentProfileSchema = new mongoose.Schema({
     enum: ['Probation', 'MultipleFailures', 'UnattendedCourses', 'UndeclaredMajor', 'Transfer']
   }],
   workflowStatus: { type: String },
+  blockingStep: { type: String },
   lastUpdate: { type: Date, default: Date.now }
 }, { timestamps: true });
 
-StudentProfileSchema.index({ studentId: 1 });
 StudentProfileSchema.index({ major: 1, currentSemester: 1 });
 
 module.exports = mongoose.model('StudentProfile', StudentProfileSchema);
