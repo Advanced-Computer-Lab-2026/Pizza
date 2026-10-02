@@ -1,6 +1,7 @@
 const express = require('express');
 const cors = require('cors');
 const mongoose = require('mongoose');
+const { parse } = require('csv-parse/sync');
 const { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } = require('node:crypto');
 const User = require('./models/User');
 const AuthSession = require('./models/AuthSession');
@@ -25,6 +26,189 @@ function readToken(req) {
   const cookie = (req.headers.cookie || '').split(';').map(part => part.trim()).find(part => part.startsWith('guc_session='));
   const token = cookie?.slice('guc_session='.length);
   return /^[a-f0-9]{64}$/.test(token || '') ? token : null;
+}
+
+function validateCourseCsv(csvText) {
+  const requiredColumns = [
+    'course code',
+    'name',
+    'credit hours',
+    'course type',
+    'faculty/major',
+    'recommended semester',
+    'offering season',
+    'prerequisites'
+  ];
+
+  let rows;
+
+  try {
+    rows = parse(csvText, {
+      columns: true,
+      skip_empty_lines: true,
+      trim: true,
+      bom: true
+    });
+  } catch (error) {
+    return {
+      valid: false,
+      errors: [
+        {
+          row: 1,
+          message: `Invalid CSV format: ${error.message}`
+        }
+      ]
+    };
+  }
+
+  if (rows.length === 0) {
+    return {
+      valid: false,
+      errors: [
+        {
+          row: 1,
+          message: 'CSV file contains no data rows.'
+        }
+      ]
+    };
+  }
+
+  const actualColumns = Object.keys(rows[0]).map(column =>
+    column.trim().toLowerCase()
+  );
+
+  const missingColumns = requiredColumns.filter(
+    column => !actualColumns.includes(column)
+  );
+
+  if (missingColumns.length > 0) {
+    return {
+      valid: false,
+      errors: [
+        {
+          row: 1,
+          message: `Missing required columns: ${missingColumns.join(', ')}.`
+        }
+      ]
+    };
+  }
+
+  const errors = [];
+  const seenCourseCodes = new Set();
+  const validatedRows = [];
+
+  rows.forEach((row, index) => {
+    const rowNumber = index + 2;
+
+    const courseCode = String(row['course code'] || '').trim();
+    const name = String(row['name'] || '').trim();
+    const creditHours = String(row['credit hours'] || '').trim();
+    const courseType = String(row['course type'] || '').trim();
+    const facultyMajor = String(row['faculty/major'] || '').trim();
+    const recommendedSemester = String(
+      row['recommended semester'] || ''
+    ).trim();
+    const offeringSeason = String(
+      row['offering season'] || ''
+    ).trim();
+    const prerequisites = String(
+      row['prerequisites'] || ''
+    ).trim();
+
+    if (!courseCode) {
+      errors.push({
+        row: rowNumber,
+        message: 'Course code is required.'
+      });
+    }
+
+    if (!name) {
+      errors.push({
+        row: rowNumber,
+        message: 'Course name is required.'
+      });
+    }
+
+    const credits = Number(creditHours);
+
+    if (!creditHours || !Number.isFinite(credits) || credits <= 0) {
+      errors.push({
+        row: rowNumber,
+        message: 'Credit hours must be a positive number.'
+      });
+    }
+
+    const normalizedType =
+      courseType.charAt(0).toUpperCase() +
+      courseType.slice(1).toLowerCase();
+
+    if (!['Core', 'Elective', 'Huma'].includes(normalizedType)) {
+      errors.push({
+        row: rowNumber,
+        message: 'Course type must be Core, Elective, or Huma.'
+      });
+    }
+
+    if (!facultyMajor) {
+      errors.push({
+        row: rowNumber,
+        message: 'Faculty/major is required.'
+      });
+    }
+
+    const semester = Number(recommendedSemester);
+
+    if (
+      !recommendedSemester ||
+      !Number.isInteger(semester) ||
+      semester <= 0
+    ) {
+      errors.push({
+        row: rowNumber,
+        message: 'Recommended semester must be a positive integer.'
+      });
+    }
+
+    const normalizedSeason =
+      offeringSeason.charAt(0).toUpperCase() +
+      offeringSeason.slice(1).toLowerCase();
+
+    if (!['Winter', 'Spring', 'Summer'].includes(normalizedSeason)) {
+      errors.push({
+        row: rowNumber,
+        message: 'Offering season must be Winter, Spring, or Summer.'
+      });
+    }
+
+    const normalizedCode = courseCode.toUpperCase();
+
+    if (seenCourseCodes.has(normalizedCode)) {
+      errors.push({
+        row: rowNumber,
+        message: `Duplicate course code "${courseCode}" in CSV.`
+      });
+    }
+
+    seenCourseCodes.add(normalizedCode);
+
+    validatedRows.push({
+      courseCode,
+      title: name,
+      credits,
+      courseType: normalizedType,
+      faculty: facultyMajor,
+      major: facultyMajor,
+      recommendedSemester: semester,
+      offeringSeason: normalizedSeason,
+      prerequisites
+    });
+  });
+
+  return {
+    valid: errors.length === 0,
+    errors,
+    rows: validatedRows
+  };
 }
 function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIENT_ORIGIN || 'http://localhost:5173',
   sendEmail = sendResetEmail, rateLimit = true } = {}) {
@@ -942,6 +1126,38 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
       console.error('Delete course failed:', error);
       res.status(500).json({
         message: 'Failed to delete course.'
+      });
+    }
+  });
+
+    // REQ 128 - Validate Course CSV
+  app.post('/api/courses/import/validate', authenticated, authorize(['Administrator']), (req, res) => {
+    try {
+      const csvText = req.body?.csv;
+
+      if (typeof csvText !== 'string' || !csvText.trim()) {
+        return res.status(400).json({
+          message: 'CSV content is required.'
+        });
+      }
+
+      const result = validateCourseCsv(csvText);
+
+      if (!result.valid) {
+        return res.status(400).json({
+          message: 'CSV validation failed.',
+          errors: result.errors
+        });
+      }
+
+      res.json({
+        message: 'CSV validation successful.',
+        rows: result.rows
+      });
+    } catch (error) {
+      console.error('CSV validation failed:', error);
+      res.status(500).json({
+        message: 'Failed to validate CSV.'
       });
     }
   });
