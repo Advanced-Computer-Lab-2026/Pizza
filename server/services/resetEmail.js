@@ -1,6 +1,12 @@
 const nodemailer = require('nodemailer');
 async function sendResetEmail({ email, code }) {
-  if (!process.env.SMTP_HOST || !process.env.SMTP_FROM) throw new Error('Configure SMTP_HOST and SMTP_FROM');
+  if (!process.env.SMTP_HOST || !process.env.SMTP_FROM) {
+    if (process.env.NODE_ENV !== 'production') {
+      console.log(`\n========================================\n[DEV / LOCAL] Password Reset OTP for ${email}: ${code}\n========================================\n`);
+      return;
+    }
+    throw new Error('Configure SMTP_HOST and SMTP_FROM');
+  }
   const transport = nodemailer.createTransport({
     host: process.env.SMTP_HOST, port: Number(process.env.SMTP_PORT || 587),
     secure: process.env.SMTP_SECURE === 'true',
