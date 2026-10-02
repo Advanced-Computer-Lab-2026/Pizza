@@ -132,6 +132,20 @@ function App() {
     } catch (err) { handleError(err); } finally { setBusy(false); }
   }
 
+  async function toggleAccountStatus(userId, currentStatus) {
+    const next = currentStatus === 'Active' ? 'Inactive' : 'Active';
+    if (!window.confirm(`Are you sure you want to ${next === 'Inactive' ? 'deactivate' : 'activate'} this account?`)) return;
+    setBusy(true); setError('');
+    try {
+      const data = await api('/users/' + userId + '/status', { method: 'PATCH', body: { accountStatus: next } });
+      // Update the detail view with the new status
+      setSelectedStudent(prev => prev ? { ...prev, user: { ...prev.user, accountStatus: data.user.accountStatus } } : prev);
+      // Also update the student in the list so the table stays in sync
+      setStudents(prev => prev.map(s => s.user.id === userId ? { ...s, user: { ...s.user, accountStatus: data.user.accountStatus } } : s));
+      setNotice(data.message);
+    } catch (err) { handleError(err); } finally { setBusy(false); }
+  }
+
   function switchMode(value) {
     setMode(value); setError(''); setNotice(''); setPassword(''); setConfirm(''); setCode('');
   }
@@ -222,20 +236,56 @@ function App() {
 
           {selectedStudent ? (
             <div className="detail-view">
-              <button className="text-button" onClick={() => setSelectedStudent(null)}>← Back to list</button>
+              <button className="text-button" onClick={() => { setSelectedStudent(null); setNotice(''); setError(''); }}>← Back to list</button>
               <section className="profile-card">
-                <div className="profile-heading"><div className="avatar">{selectedStudent.user.fullName?.split(' ').map(part => part[0]).slice(0, 2).join('')}</div><div><h2>{selectedStudent.user.fullName}</h2><p className="muted">{selectedStudent.student.studentType} student</p></div></div>
-                <dl className="details"><div><dt>Student ID</dt><dd>{selectedStudent.student.studentId}</dd></div><div><dt>GUC Email</dt><dd>{selectedStudent.user.email}</dd></div><div><dt>Major</dt><dd>{selectedStudent.student.major}</dd></div><div><dt>Semester</dt><dd>{selectedStudent.student.currentSemester}</dd></div><div><dt>Standing</dt><dd>{selectedStudent.student.academicStanding}</dd></div><div><dt>Workflow Status</dt><dd>{displayStatus(selectedStudent.student.workflowStatus)}</dd></div><div><dt>Blocking Step</dt><dd>{selectedStudent.student.blockingStep || 'None'}</dd></div></dl>
+                <div className="profile-heading">
+                  <div className="avatar">{selectedStudent.user.fullName?.split(' ').map(part => part[0]).slice(0, 2).join('')}</div>
+                  <div>
+                    <h2>{selectedStudent.user.fullName}</h2>
+                    <p className="muted">{selectedStudent.student.studentType} student</p>
+                    <span className={`status-badge ${selectedStudent.user.accountStatus === 'Active' ? 'badge-active' : 'badge-inactive'}`}>
+                      {selectedStudent.user.accountStatus}
+                    </span>
+                  </div>
+                </div>
+                <dl className="details">
+                  <div><dt>Student ID</dt><dd>{selectedStudent.student.studentId}</dd></div>
+                  <div><dt>GUC Email</dt><dd>{selectedStudent.user.email}</dd></div>
+                  <div><dt>Major</dt><dd>{selectedStudent.student.major}</dd></div>
+                  <div><dt>Semester</dt><dd>{selectedStudent.student.currentSemester}</dd></div>
+                  <div><dt>Standing</dt><dd>{selectedStudent.student.academicStanding}</dd></div>
+                  <div><dt>Workflow Status</dt><dd>{displayStatus(selectedStudent.student.workflowStatus)}</dd></div>
+                  <div><dt>Blocking Step</dt><dd>{selectedStudent.student.blockingStep || 'None'}</dd></div>
+                  <div><dt>Account Status</dt><dd>{selectedStudent.user.accountStatus}</dd></div>
+                </dl>
+                {profile.role === 'Administrator' && (
+                  <div className="status-action">
+                    <button
+                      id="toggle-account-status-btn"
+                      className={selectedStudent.user.accountStatus === 'Active' ? 'danger' : 'primary'}
+                      disabled={busy}
+                      onClick={() => toggleAccountStatus(selectedStudent.user.id, selectedStudent.user.accountStatus)}
+                    >
+                      {selectedStudent.user.accountStatus === 'Active' ? 'Deactivate account' : 'Activate account'}
+                    </button>
+                    <p className="field-hint">
+                      {selectedStudent.user.accountStatus === 'Active'
+                        ? 'Deactivating prevents login but preserves all academic, scheduling and audit history.'
+                        : 'Activating allows the user to log in again.'}
+                    </p>
+                  </div>
+                )}
               </section>
             </div>
           ) : (
             <div className="table-container">
               <table className="student-table">
-                <thead><tr><th>Student ID</th><th>Name</th><th>Email</th><th>Type</th><th>Status</th><th>Blocking Step</th><th>Action</th></tr></thead>
+                <thead><tr><th>Student ID</th><th>Name</th><th>Email</th><th>Type</th><th>Status</th><th>Account</th><th>Action</th></tr></thead>
                 <tbody>
                   {students.map(s => (
                     <tr key={s._id}>
-                      <td>{s.studentId}</td><td>{s.user.fullName}</td><td>{s.user.email}</td><td>{s.studentType}</td><td>{displayStatus(s.workflowStatus)}</td><td>{s.blockingStep || '—'}</td>
+                      <td>{s.studentId}</td><td>{s.user.fullName}</td><td>{s.user.email}</td><td>{s.studentType}</td><td>{displayStatus(s.workflowStatus)}</td>
+                      <td><span className={`status-badge ${s.user.accountStatus === 'Active' ? 'badge-active' : 'badge-inactive'}`}>{s.user.accountStatus}</span></td>
                       <td><button className="text-button" disabled={busy} onClick={() => selectStudent(s._id)}>View</button></td>
                     </tr>
                   ))}

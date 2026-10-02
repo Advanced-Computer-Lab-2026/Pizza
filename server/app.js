@@ -249,7 +249,7 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
       const hasMore = results.length >= 20;
       const items = results.slice(0, 20).map(s => ({
         ...s,
-        user: safeUser(s.user)
+        user: { ...safeUser(s.user), accountStatus: s.user.accountStatus }
       }));
 
       res.json({
@@ -266,7 +266,45 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
     if (!mongoose.isObjectIdOrHexString(req.params.id)) return res.status(400).json({ message: 'Invalid student ID.' });
     const student = await StudentProfile.findById(req.params.id).populate('user');
     if (!student || !student.user) return res.status(404).json({ message: 'Student not found.' });
-    res.json({ student, user: safeUser(student.user) });
+    // Include accountStatus so the Administrator can toggle it from the detail view
+    res.json({ student, user: { ...safeUser(student.user), accountStatus: student.user.accountStatus } });
+  });
+
+  // Req 10: Activate or deactivate a user account (Administrator only)
+  // Deactivation prevents login without deleting academic, scheduling or audit history.
+  app.patch('/api/users/:id/status', authenticated, authorize(['Administrator']), async (req, res) => {
+    if (!mongoose.isObjectIdOrHexString(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid user ID.' });
+    }
+
+    const { accountStatus } = req.body;
+    if (accountStatus !== 'Active' && accountStatus !== 'Inactive') {
+      return res.status(400).json({ message: 'accountStatus must be "Active" or "Inactive".' });
+    }
+
+    // An Administrator cannot deactivate their own account
+    if (String(req.user._id) === req.params.id && accountStatus === 'Inactive') {
+      return res.status(403).json({ message: 'You cannot deactivate your own account.' });
+    }
+
+    const user = await User.findById(req.params.id);
+    if (!user) return res.status(404).json({ message: 'User not found.' });
+
+    // No-op if already in the requested state
+    if (user.accountStatus === accountStatus) {
+      return res.json({ user: safeUser(user), message: `Account is already ${accountStatus}.` });
+    }
+
+    user.accountStatus = accountStatus;
+    await user.save();
+
+    // On deactivation: immediately invalidate all active sessions so the user
+    // is forced out on their next request without waiting for token expiry.
+    if (accountStatus === 'Inactive') {
+      await AuthSession.deleteMany({ user: user._id });
+    }
+
+    res.json({ user: safeUser(user), message: `Account has been ${accountStatus === 'Active' ? 'activated' : 'deactivated'}.` });
   });
 
   app.patch('/api/notifications/:id/read', authenticated, async (req, res) => {

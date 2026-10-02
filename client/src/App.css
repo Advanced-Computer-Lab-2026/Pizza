@@ -67,3 +67,10 @@ time { font-size:11px; color:#879187; }
 .student-table td { padding:12px 16px; border-bottom:1px solid #f2f5f3; color:#253530; }
 .student-table tr:hover { background:#f9fcfb; }
 .detail-view { display:flex; flex-direction:column; gap:20px; }
+.status-badge { display:inline-flex; align-items:center; padding:3px 10px; border-radius:20px; font-size:11px; font-weight:700; letter-spacing:.5px; text-transform:uppercase; }
+.badge-active { background:#e4f4eb; color:#1c6a3e; border:1px solid #b6dfc8; }
+.badge-inactive { background:#fdeeed; color:#8b2929; border:1px solid #f0c0bc; }
+.status-action { margin-top:28px; padding-top:24px; border-top:1px solid #e7ece8; display:flex; flex-direction:column; gap:10px; align-items:flex-start; }
+.danger { border:0; border-radius:6px; padding:12px 22px; background:#b92626; color:white; font-weight:600; font-size:14px; }
+.danger:hover:not(:disabled) { background:#9a1e1e; }
+button:disabled { opacity:.55; cursor:not-allowed; }
