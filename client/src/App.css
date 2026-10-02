@@ -74,3 +74,22 @@ time { font-size:11px; color:#879187; }
 .danger { border:0; border-radius:6px; padding:12px 22px; background:#b92626; color:white; font-weight:600; font-size:14px; }
 .danger:hover:not(:disabled) { background:#9a1e1e; }
 button:disabled { opacity:.55; cursor:not-allowed; }
+
+.advisor-management { display:flex; flex-direction:column; gap:24px; }
+.add-advisor-card { background:white; border:1px solid #dfe6e0; border-radius:8px; padding:24px; }
+.add-advisor-card h2 { font-size:18px; margin-bottom:6px; color:#253530; }
+.advisor-form { margin-top:16px; }
+.advisor-input-row { display:flex; gap:12px; align-items:center; }
+.advisor-input-row input { flex:1; margin-bottom:0; }
+.advisor-input-row button { white-space:nowrap; }
+.advisor-preview-box { margin-top:16px; padding:16px; background:#f4f9f5; border:1px solid #cce4d4; border-radius:6px; }
+.preview-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; }
+.preview-label { font-size:11px; font-weight:700; color:#3b7653; text-transform:uppercase; letter-spacing:0.5px; }
+.preview-name { font-size:16px; color:#183626; margin-bottom:6px; }
+.preview-name span { font-weight:700; }
+.preview-meta { display:flex; gap:20px; font-size:13px; color:#526458; }
+.management-table { width:100%; border-collapse:collapse; text-align:left; font-size:13px; }
+.management-table th { background:#f8fcfb; padding:12px 16px; border-bottom:1px solid #dfe6e0; color:#6a786e; font-weight:600; }
+.management-table td { padding:12px 16px; border-bottom:1px solid #f2f5f3; color:#253530; }
+.management-table tr:hover { background:#f9fcfb; }
+

@@ -34,9 +34,23 @@ function App() {
     search: '', studentType: '', assignedAdvisor: '', major: '', semester: '', standing: '', workflowStatus: '', blockingStep: '', accountStatus: ''
   });
 
+  // Advisor Management State (Req 11)
+  const [advisors, setAdvisors] = useState([]);
+  const [advisorEmail, setAdvisorEmail] = useState('');
+  const [lookupUser, setLookupUser] = useState(null);
+  const [lookupError, setLookupError] = useState('');
+  const [lookupBusy, setLookupBusy] = useState(false);
+
   useEffect(() => {
     let active = true;
-    api('/me').then(data => { if (active) setProfile(data.profile); })
+    api('/me').then(data => {
+      if (active) {
+        setProfile(data.profile);
+        if (data.profile?.role === 'Coordinator' || data.profile?.role === 'Administrator') {
+          loadAdvisors();
+        }
+      }
+    })
       .catch(err => { if (active && err.status !== 401) setError(err.message); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -146,6 +160,56 @@ function App() {
     } catch (err) { handleError(err); } finally { setBusy(false); }
   }
 
+  async function loadAdvisors() {
+    try {
+      const data = await api('/advisors');
+      setAdvisors(data.advisors || []);
+    } catch (err) {
+      console.error('Failed to load advisors:', err);
+    }
+  }
+
+  async function handleAdvisorEmailChange(val) {
+    const emailVal = val.trim().toLowerCase();
+    setAdvisorEmail(emailVal);
+    setLookupError('');
+    setLookupUser(null);
+    if (!emailVal || !emailVal.endsWith('@guc.edu.eg')) {
+      return;
+    }
+    setLookupBusy(true);
+    try {
+      const res = await api('/advisors/lookup?email=' + encodeURIComponent(emailVal));
+      setLookupUser(res.user);
+    } catch (err) {
+      setLookupError(err.message || 'Staff member not found.');
+    } finally {
+      setLookupBusy(false);
+    }
+  }
+
+  async function handleAddAdvisor(e) {
+    e.preventDefault();
+    if (!advisorEmail) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const res = await api('/advisors', {
+        method: 'POST',
+        body: { email: advisorEmail }
+      });
+      setNotice(res.message);
+      setAdvisorEmail('');
+      setLookupUser(null);
+      await loadAdvisors();
+    } catch (err) {
+      handleError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function switchMode(value) {
     setMode(value); setError(''); setNotice(''); setPassword(''); setConfirm(''); setCode('');
   }
@@ -185,13 +249,17 @@ function App() {
         <button className={tab === 'profile' ? 'nav active' : 'nav'} onClick={() => { setTab('profile'); setError(''); }}>My profile</button>
         <button className={tab === 'notifications' ? 'nav active' : 'nav'} disabled={busy} onClick={() => { setTab('notifications'); refreshNotifications(); }}>Notifications {unread > 0 && <span className="badge">{unread}</span>}</button>
         {(profile.role === 'Coordinator' || profile.role === 'Administrator') && (
-          <button className={tab === 'students' ? 'nav active' : 'nav'} disabled={busy} onClick={() => { setTab('students'); setStudents([]); setStudentCursor(null); loadStudents(); }}>Students</button>
+          <>
+            <button className={tab === 'advisors' ? 'nav active' : 'nav'} disabled={busy} onClick={() => { setTab('advisors'); setError(''); setNotice(''); loadAdvisors(); }}>Advisors</button>
+            <button className={tab === 'students' ? 'nav active' : 'nav'} disabled={busy} onClick={() => { setTab('students'); setError(''); setNotice(''); setStudents([]); setStudentCursor(null); loadStudents(); }}>Students</button>
+          </>
         )}
       </aside>
       <section className="account-content">
         <p className="eyebrow">{profile.role}</p>
-        <h1 style={{ marginBottom: '1rem' }}>{tab === 'profile' ? 'My profile' : tab === 'notifications' ? 'Notifications' : 'Student Management'}</h1>
-        <p className="muted">{tab === 'profile' ? 'Your university account and academic information.' : tab === 'notifications' ? 'Updates for your account, all in one place.' : 'Search and manage students across the university.'}</p>
+        <h1 style={{ marginBottom: '1rem' }}>{tab === 'profile' ? 'My profile' : tab === 'notifications' ? 'Notifications' : tab === 'advisors' ? 'Advisor Management' : 'Student Management'}</h1>
+        <p className="muted">{tab === 'profile' ? 'Your university account and academic information.' : tab === 'notifications' ? 'Updates for your account, all in one place.' : tab === 'advisors' ? 'Add advisors to the advising system and view active advisors.' : 'Search and manage students across the university.'}</p>
+        {notice && <p className="alert success" role="status">{notice}</p>}
         {error && <p className="alert error" role="alert">{error}</p>}
 
         {tab === 'profile' ? <section className="profile-card">
@@ -205,6 +273,101 @@ function App() {
           <ul className="notification-list">{notifications.map(item => <li key={item._id} className={item.isRead ? '' : 'unread'}><div><div className="notification-title"><h2>{item.title || 'University update'}</h2><span>{item.isRead ? 'Read' : 'Unread'}</span></div><p>{item.message}</p><time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString()}</time></div>{!item.isRead && <button className="secondary" disabled={busy} onClick={() => markRead(item._id)}>Mark as read</button>}</li>)}</ul>
           {nextCursor && <button className="secondary" disabled={busy} onClick={() => refreshNotifications(nextCursor)}>Load older notifications</button>}
         </section> :
+        tab === 'advisors' ? <section className="advisor-management">
+          <div className="add-advisor-card">
+            <h2>Add an Advisor</h2>
+            <p className="muted">Enter the advisor's GUC staff email address (@guc.edu.eg) to look up their account and add them to the advising system.</p>
+            
+            <form onSubmit={handleAddAdvisor} className="advisor-form">
+              <label htmlFor="advisor-email">Advisor GUC Email</label>
+              <div className="advisor-input-row">
+                <input
+                  id="advisor-email"
+                  type="email"
+                  placeholder="e.g. tarek.mahmoud@guc.edu.eg"
+                  value={advisorEmail}
+                  disabled={busy}
+                  onChange={e => handleAdvisorEmailChange(e.target.value)}
+                  required
+                />
+                <button 
+                  type="submit" 
+                  className="primary" 
+                  disabled={busy || !lookupUser || (lookupUser.role === 'Advisor' && lookupUser.inAdvisingSystem)}
+                >
+                  {busy ? 'Adding…' : 'Add to Advising System'}
+                </button>
+              </div>
+
+              {lookupBusy && <p className="field-hint">Looking up staff member…</p>}
+              {lookupError && <p className="field-hint" style={{ color: '#ef4444' }}>{lookupError}</p>}
+              
+              {lookupUser && (
+                <div className="advisor-preview-box">
+                  <div className="preview-header">
+                    <span className="preview-label">Advisor Details</span>
+                    <span className={`status-badge ${lookupUser.accountStatus === 'Active' ? 'badge-active' : 'badge-inactive'}`}>
+                      {lookupUser.accountStatus}
+                    </span>
+                  </div>
+                  <div className="preview-name">
+                    <strong>Full Name:</strong> <span>{lookupUser.fullName}</span>
+                  </div>
+                  <div className="preview-meta">
+                    <span><strong>Email:</strong> {lookupUser.email}</span>
+                    <span><strong>System Status:</strong> {lookupUser.role === 'Advisor' && lookupUser.inAdvisingSystem ? 'Already in Advising System' : 'Eligible to Add'}</span>
+                  </div>
+                  {lookupUser.role === 'Advisor' && lookupUser.inAdvisingSystem && (
+                    <p className="field-hint" style={{ color: '#b45309', marginTop: '0.5rem', fontWeight: 600 }}>
+                      Note: This staff member is already an active advisor in the advising system.
+                    </p>
+                  )}
+                </div>
+              )}
+            </form>
+          </div>
+
+          <div className="advisors-list-section">
+            <div className="list-heading">
+              <h2>Active Advisors in Advising System ({advisors.length})</h2>
+              <button className="secondary" disabled={busy} onClick={loadAdvisors}>Refresh List</button>
+            </div>
+
+            {!advisors.length ? (
+              <div className="empty">
+                <h2>No advisors in advising system</h2>
+                <p>Add an advisor using the form above.</p>
+              </div>
+            ) : (
+              <div className="table-container">
+                <table className="management-table">
+                  <thead>
+                    <tr>
+                      <th>Full Name</th>
+                      <th>GUC Email</th>
+                      <th>Advising Status</th>
+                      <th>Account</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {advisors.map(adv => (
+                      <tr key={adv.id}>
+                        <td><strong>{adv.fullName}</strong></td>
+                        <td>{adv.email}</td>
+                        <td><span className="status-badge badge-active">In Advising System</span></td>
+                        <td>
+                          <span className={`status-badge ${adv.accountStatus === 'Active' ? 'badge-active' : 'badge-inactive'}`}>
+                            {adv.accountStatus}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </section> :
         <section className="student-management">
           <div className="filters-grid">
             <input className="search-input" placeholder="Search ID, Name or Email..." value={filters.search} onChange={e => setFilters({ ...filters, search: e.target.value })} onKeyDown={e => e.key === 'Enter' && loadStudents()} />
@@ -213,6 +376,7 @@ function App() {
             </select>
             <select value={filters.assignedAdvisor} onChange={e => setFilters({ ...filters, assignedAdvisor: e.target.value })}>
               <option value="">All Advisors</option>
+              {advisors.map(a => <option key={a.id} value={a.id}>{a.fullName}</option>)}
             </select>
             <select value={filters.major} onChange={e => setFilters({ ...filters, major: e.target.value })}>
               <option value="">All Majors</option><option value="Computer Science">Computer Science</option>

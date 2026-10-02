@@ -307,6 +307,96 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
     res.json({ user: safeUser(user), message: `Account has been ${accountStatus === 'Active' ? 'activated' : 'deactivated'}.` });
   });
 
+  // Req 11: Add an advisor using the advisor's GUC email (Coordinator / Administrator)
+  // Note: When a valid email is entered, the advisor's full name is displayed.
+  app.get('/api/advisors/lookup', authenticated, authorize(['Coordinator', 'Administrator']), async (req, res) => {
+    const email = normalizeEmail(req.query.email);
+    if (!email || !email.endsWith('@guc.edu.eg')) {
+      return res.status(400).json({ message: 'Enter a valid staff GUC email (@guc.edu.eg).' });
+    }
+    const user = await User.findOne({ email });
+    if (!user) {
+      return res.status(404).json({ message: 'No staff account found with this GUC email.' });
+    }
+    res.json({
+      user: {
+        id: String(user._id),
+        fullName: user.fullName,
+        email: user.email,
+        role: user.role,
+        inAdvisingSystem: !!user.inAdvisingSystem,
+        accountStatus: user.accountStatus
+      }
+    });
+  });
+
+  app.post('/api/advisors', authenticated, authorize(['Coordinator', 'Administrator']), async (req, res) => {
+    const email = normalizeEmail(req.body?.email);
+    if (!email || !email.endsWith('@guc.edu.eg')) {
+      return res.status(400).json({ message: 'Enter a valid staff GUC email (@guc.edu.eg).' });
+    }
+
+    const user = await User.findOne({ email });
+    if (!user) {
+      return res.status(404).json({ message: 'No staff account found with this GUC email.' });
+    }
+
+    if (user.accountStatus === 'Inactive') {
+      return res.status(400).json({ message: 'Cannot add an inactive user account to the advising system.' });
+    }
+
+    if (user.role === 'Advisor' && user.inAdvisingSystem) {
+      return res.status(409).json({ message: `${user.fullName} is already an active advisor in the advising system.` });
+    }
+
+    user.role = 'Advisor';
+    user.inAdvisingSystem = true;
+    await user.save();
+
+    // Create InApp notification for the added advisor
+    await Notification.create({
+      recipient: user._id,
+      type: 'AdvisingSystem',
+      channel: 'InApp',
+      title: 'Added to Advising System',
+      message: `You have been added to the advising system as an advisor by ${req.user.fullName}.`
+    });
+
+    if (process.env.NODE_ENV !== 'production') {
+      console.log(`\n[ADVISING SYSTEM] ${user.fullName} (${user.email}) added as Advisor by ${req.user.fullName}.\n`);
+    }
+
+    res.status(201).json({
+      message: `${user.fullName} has been successfully added to the advising system.`,
+      advisor: {
+        id: String(user._id),
+        fullName: user.fullName,
+        email: user.email,
+        role: user.role,
+        inAdvisingSystem: user.inAdvisingSystem,
+        accountStatus: user.accountStatus
+      }
+    });
+  });
+
+  app.get('/api/advisors', authenticated, async (req, res) => {
+    const advisors = await User.find({ role: 'Advisor', inAdvisingSystem: true })
+      .select('fullName email role accountStatus inAdvisingSystem createdAt')
+      .sort({ fullName: 1 });
+
+    res.json({
+      advisors: advisors.map(a => ({
+        id: String(a._id),
+        fullName: a.fullName,
+        email: a.email,
+        role: a.role,
+        inAdvisingSystem: !!a.inAdvisingSystem,
+        accountStatus: a.accountStatus,
+        createdAt: a.createdAt
+      }))
+    });
+  });
+
   app.patch('/api/notifications/:id/read', authenticated, async (req, res) => {
     if (!mongoose.isObjectIdOrHexString(req.params.id)) return res.status(400).json({ message: 'Invalid notification ID.' });
     const filter = { _id: req.params.id, recipient: req.user._id, channel: 'InApp' };

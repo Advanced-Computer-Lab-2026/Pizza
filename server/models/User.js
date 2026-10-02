@@ -22,6 +22,12 @@ const UserSchema = new mongoose.Schema({
     enum: ['Active', 'Inactive'],
     default: 'Active'
   },
+  inAdvisingSystem: {
+    type: Boolean,
+    default: function() {
+      return this.role === 'Advisor';
+    }
+  },
   passwordResetToken: { type: String, select: false },
   passwordResetExpires: Date,
   passwordResetAttempts: { type: Number, default: 0, select: false },
