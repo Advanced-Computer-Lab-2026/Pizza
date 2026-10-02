@@ -81,6 +81,7 @@ button:disabled { opacity:.55; cursor:not-allowed; }
 .advisor-form { margin-top:16px; }
 .advisor-input-row { display:flex; gap:12px; align-items:center; }
 .advisor-input-row input { flex:1; margin-bottom:0; }
+.advisor-input-row select { flex:1; min-width:0; margin-bottom:0; }
 .advisor-input-row button { white-space:nowrap; }
 .advisor-preview-box { margin-top:16px; padding:16px; background:#f4f9f5; border:1px solid #cce4d4; border-radius:6px; }
 .preview-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; }

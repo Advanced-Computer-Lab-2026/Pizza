@@ -9,6 +9,8 @@ const StudentProfile = require('./models/StudentProfile');
 const AcademicTerm = require('./models/AcademicTerm');
 const Schedule = require('./models/Schedule');
 const Notification = require('./models/Notification');
+const AdvisorAssignmentHistory = require('./models/AdvisorAssignmentHistory');
+const transaction = require('./services/transactions');
 const { hashPassword, verifyPassword, validatePassword } = require('./utils/passwords');
 const sendResetEmail = require('./services/resetEmail');
 const { generateAdvisorPassword, nameFromEmail, sendAdvisingSystemEmail } = require('./services/advisingEmail');
@@ -272,10 +274,41 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
 
   app.get('/api/students/:id', authenticated, authorize(['Coordinator', 'Administrator']), async (req, res) => {
     if (!mongoose.isObjectIdOrHexString(req.params.id)) return res.status(400).json({ message: 'Invalid student ID.' });
-    const student = await StudentProfile.findById(req.params.id).populate('user');
+    const student = await StudentProfile.findById(req.params.id).populate('user').populate('assignedAdvisor', 'fullName email');
     if (!student || !student.user) return res.status(404).json({ message: 'Student not found.' });
     // Include accountStatus so the Administrator can toggle it from the detail view
     res.json({ student, user: { ...safeUser(student.user), accountStatus: student.user.accountStatus } });
+  });
+
+  // Req 14: Change only the assignment; academic and scheduling records stay intact.
+  app.patch('/api/students/:id/advisor', authenticated, authorize(['Coordinator']), async (req, res) => {
+    const advisorId = req.body?.advisorId;
+    if (!mongoose.isObjectIdOrHexString(req.params.id) || !mongoose.isObjectIdOrHexString(advisorId)) {
+      return res.status(400).json({ message: 'Select a valid student and advisor.' });
+    }
+    const result = await transaction(async session => {
+      const student = await StudentProfile.findById(req.params.id).session(session);
+      if (!student) return { status: 404, message: 'Student not found.' };
+      if (student.studentType !== 'Advising') return { status: 400, message: 'Only advising students can be assigned an advisor.' };
+      const advisor = await User.findOne({ _id: advisorId, role: 'Advisor', accountStatus: 'Active', inAdvisingSystem: true }).session(session);
+      if (!advisor || !validRoleEmail(advisor)) return { status: 400, message: 'Choose an active advisor in the advising system.' };
+      const assignedAdvisor = { _id: advisor._id, fullName: advisor.fullName, email: advisor.email };
+      if (String(student.assignedAdvisor) === String(advisor._id)) return { assignedAdvisor, message: 'This advisor is already assigned.' };
+      const now = new Date();
+      const previous = student.assignedAdvisor;
+      const closed = await AdvisorAssignmentHistory.updateMany({ student: student._id, removedAt: null }, { $set: { removedAt: now } }, { session });
+      // Retain a legacy assignment even when it predates assignment auditing.
+      if (previous && !closed.matchedCount) {
+        await AdvisorAssignmentHistory.create([{ student: student._id, advisor: previous,
+          assignedAt: now, assignmentStartUnknown: true, removedAt: now }], { session });
+      }
+      student.assignedAdvisor = advisor._id;
+      student.lastUpdate = now;
+      await student.save({ session });
+      await AdvisorAssignmentHistory.create([{ student: student._id, advisor: advisor._id, assignedAt: now, assignedBy: req.user._id }], { session });
+      return { assignedAdvisor, message: previous ? 'Advisor reassigned successfully.' : 'Advisor assigned successfully.' };
+    });
+    res.status(result.status || 200).json(result);
   });
 
   // Req 10: Activate or deactivate a user account (Administrator only)

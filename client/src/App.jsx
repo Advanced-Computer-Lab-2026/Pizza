@@ -30,6 +30,7 @@ function App() {
   const [students, setStudents] = useState([]);
   const [studentCursor, setStudentCursor] = useState(null);
   const [selectedStudent, setSelectedStudent] = useState(null);
+  const [assignmentAdvisorId, setAssignmentAdvisorId] = useState('');
   const [filters, setFilters] = useState({
     search: '', studentType: '', assignedAdvisor: '', major: '', semester: '', standing: '', workflowStatus: '', blockingStep: '', accountStatus: ''
   });
@@ -144,6 +145,22 @@ function App() {
     try {
       const data = await api('/students/' + id);
       setSelectedStudent(data);
+      setAssignmentAdvisorId(data.student.assignedAdvisor?._id || '');
+      const available = await api('/advisors');
+      setAdvisors(available.advisors || []);
+    } catch (err) { handleError(err); } finally { setBusy(false); }
+  }
+
+  async function assignAdvisor(event) {
+    event.preventDefault(); setBusy(true); setError(''); setNotice('');
+    try {
+      const data = await api('/students/' + selectedStudent.student._id + '/advisor', {
+        method: 'PATCH', body: { advisorId: assignmentAdvisorId },
+      });
+      setSelectedStudent(current => ({ ...current, student: { ...current.student, assignedAdvisor: data.assignedAdvisor } }));
+      setStudents(current => current.map(student => student._id === selectedStudent.student._id
+        ? { ...student, assignedAdvisor: data.assignedAdvisor._id } : student));
+      setNotice(data.message);
     } catch (err) { handleError(err); } finally { setBusy(false); }
   }
 
@@ -500,7 +517,26 @@ function App() {
                   <div><dt>Workflow Status</dt><dd>{displayStatus(selectedStudent.student.workflowStatus)}</dd></div>
                   <div><dt>Blocking Step</dt><dd>{selectedStudent.student.blockingStep || 'None'}</dd></div>
                   <div><dt>Account Status</dt><dd>{selectedStudent.user.accountStatus}</dd></div>
+                  {selectedStudent.student.studentType === 'Advising' && <div><dt>Assigned advisor</dt><dd>{selectedStudent.student.assignedAdvisor
+                    ? <>{selectedStudent.student.assignedAdvisor.fullName}<br /><a href={'mailto:' + selectedStudent.student.assignedAdvisor.email}>{selectedStudent.student.assignedAdvisor.email}</a></>
+                    : 'Not assigned'}</dd></div>}
                 </dl>
+                {profile.role === 'Coordinator' && selectedStudent.student.studentType === 'Advising' && (
+                  <form className="advisor-form" onSubmit={assignAdvisor}>
+                    <label htmlFor="assignment-advisor">{selectedStudent.student.assignedAdvisor ? 'Reassign advisor' : 'Assign advisor'}</label>
+                    <div className="advisor-input-row">
+                      <select id="assignment-advisor" required disabled={busy} value={assignmentAdvisorId} onChange={event => setAssignmentAdvisorId(event.target.value)}>
+                        <option value="">Choose an active advisor</option>
+                        {advisors.filter(advisor => advisor.accountStatus === 'Active').map(advisor => <option key={advisor.id} value={advisor.id}>{advisor.fullName} — {advisor.email}</option>)}
+                      </select>
+                      <button className="primary" disabled={busy || !assignmentAdvisorId || assignmentAdvisorId === selectedStudent.student.assignedAdvisor?._id}>
+                        {busy ? 'Saving…' : 'Save advisor assignment'}
+                      </button>
+                    </div>
+                    {!advisors.some(advisor => advisor.accountStatus === 'Active') && <p className="field-hint">Add an active advisor from the Advisors tab first.</p>}
+                    <p className="field-hint">Reassignment preserves the student's schedule, requests, plans and advisor history.</p>
+                  </form>
+                )}
                 {profile.role === 'Administrator' && (
                   <div className="status-action">
                     <button

@@ -12,6 +12,8 @@ const AdvisorAssignmentHistorySchema = new mongoose.Schema({
     required: true
   },
   assignedAt: { type: Date, default: Date.now, required: true },
+  // Legacy assignments are recorded when observed; their original start is unknown.
+  assignmentStartUnknown: { type: Boolean, default: false },
   removedAt: Date,
   assignedBy: {
     type: mongoose.Schema.Types.ObjectId,

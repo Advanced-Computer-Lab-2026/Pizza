@@ -30,6 +30,18 @@ All student accounts have active student profiles and are enrolled in Computer S
 
 ## 🛠️ Testing Workflows
 
+### Advising student for requirements 14 and 15 — pending database creation
+
+Database creation has not been verified. Run `node scripts/add-advising-student.js`
+from the `server` directory to create this account without reseeding existing data.
+
+| Full Name | Student ID | Student Type | Email | Password |
+| :--- | :--- | :--- | :--- | :--- |
+| Layla Ahmed | `64-10003` | Advising | `layla.advising@student.guc.edu.eg` | `LaylaAdvising123456!` |
+
+The new profile starts without an assigned advisor. Assign one as Coordinator
+through **Students → View**, then log in as Layla and check **My profile**.
+
 ### 1. Test Req 11.0 & 13.0 (Coordinator Adds Advisor & Account Creation)
 1. Log in with: `coordinator@guc.edu.eg` / `CoordinatorPass123456!`
 2. Navigate to the **Advisors** tab in the sidebar.
