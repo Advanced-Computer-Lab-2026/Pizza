@@ -210,6 +210,44 @@ function validateCourseCsv(csvText) {
     rows: validatedRows
   };
 }
+
+async function resolveCoursePrerequisites(prerequisiteText) {
+  if (!prerequisiteText || !prerequisiteText.trim()) {
+    return [];
+  }
+
+  const prerequisiteCodes = prerequisiteText
+    .split(';')
+    .map(code => code.trim().toUpperCase())
+    .filter(Boolean);
+
+  const uniqueCodes = [...new Set(prerequisiteCodes)];
+
+  const courses = await Course.find({
+    courseCode: { $in: uniqueCodes }
+  }).select('_id courseCode');
+
+  const courseMap = new Map(
+    courses.map(course => [
+      course.courseCode.toUpperCase(),
+      course._id
+    ])
+  );
+
+  const missingCodes = uniqueCodes.filter(
+    code => !courseMap.has(code)
+  );
+
+  if (missingCodes.length > 0) {
+    return {
+      error: `Prerequisite course(s) not found: ${missingCodes.join(', ')}.`
+    };
+  }
+
+  return {
+    prerequisites: uniqueCodes.map(code => courseMap.get(code))
+  };
+}
 function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIENT_ORIGIN || 'http://localhost:5173',
   sendEmail = sendResetEmail, rateLimit = true } = {}) {
   if (!secret || secret.length < 32) throw new Error('AUTH_SECRET must contain at least 32 characters');
@@ -1158,6 +1196,105 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
       console.error('CSV validation failed:', error);
       res.status(500).json({
         message: 'Failed to validate CSV.'
+      });
+    }
+  });
+
+    // REQ 128 - Import Courses from CSV
+  app.post('/api/courses/import', authenticated, authorize(['Administrator']), async (req, res) => {
+    try {
+      const csvText = req.body?.csv;
+
+      if (typeof csvText !== 'string' || !csvText.trim()) {
+        return res.status(400).json({
+          message: 'CSV content is required.'
+        });
+      }
+
+      // Step 1: Validate the ENTIRE CSV before changing the database.
+      const validation = validateCourseCsv(csvText);
+
+      if (!validation.valid) {
+        return res.status(400).json({
+          message: 'CSV validation failed. No courses were imported.',
+          errors: validation.errors
+        });
+      }
+
+      // Step 2: Resolve all prerequisites before changing the database.
+      const preparedCourses = [];
+
+      for (const row of validation.rows) {
+        const prerequisiteResult =
+          await resolveCoursePrerequisites(row.prerequisites);
+
+        if (prerequisiteResult.error) {
+          return res.status(400).json({
+            message: 'CSV validation failed. No courses were imported.',
+            errors: [
+              {
+                message: prerequisiteResult.error,
+                courseCode: row.courseCode
+              }
+            ]
+          });
+        }
+
+        preparedCourses.push({
+          ...row,
+          prerequisites: prerequisiteResult.prerequisites
+        });
+      }
+
+      // Step 3: Create new courses or update existing courses.
+      let created = 0;
+      let updated = 0;
+
+      for (const courseData of preparedCourses) {
+        const existingCourse = await Course.findOne({
+          courseCode: courseData.courseCode
+        });
+
+        if (existingCourse) {
+          existingCourse.title = courseData.title;
+          existingCourse.credits = courseData.credits;
+          existingCourse.courseType = courseData.courseType;
+          existingCourse.faculty = courseData.faculty;
+          existingCourse.major = courseData.major;
+          existingCourse.recommendedSemester =
+            courseData.recommendedSemester;
+          existingCourse.offeringSeason =
+            courseData.offeringSeason;
+          existingCourse.prerequisites =
+            courseData.prerequisites;
+
+          await existingCourse.save();
+          updated++;
+        } else {
+          await Course.create(courseData);
+          created++;
+        }
+      }
+
+      res.status(200).json({
+        message: 'Courses imported successfully.',
+        summary: {
+          created,
+          updated,
+          total: preparedCourses.length
+        }
+      });
+    } catch (error) {
+      console.error('Course CSV import failed:', error);
+
+      if (error.code === 11000) {
+        return res.status(409).json({
+          message: 'Course import failed because a duplicate course code was detected.'
+        });
+      }
+
+      res.status(500).json({
+        message: 'Failed to import courses.'
       });
     }
   });
