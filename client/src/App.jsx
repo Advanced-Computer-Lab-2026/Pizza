@@ -34,12 +34,13 @@ function App() {
     search: '', studentType: '', assignedAdvisor: '', major: '', semester: '', standing: '', workflowStatus: '', blockingStep: '', accountStatus: ''
   });
 
-  // Advisor Management State (Req 11)
+  // Advisor Management State (Req 11, 12, 13)
   const [advisors, setAdvisors] = useState([]);
   const [advisorEmail, setAdvisorEmail] = useState('');
   const [lookupUser, setLookupUser] = useState(null);
   const [lookupError, setLookupError] = useState('');
   const [lookupBusy, setLookupBusy] = useState(false);
+  const [createdCredentials, setCreatedCredentials] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -189,19 +190,55 @@ function App() {
   }
 
   async function handleAddAdvisor(e) {
-    e.preventDefault();
+    if (e) e.preventDefault();
     if (!advisorEmail) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    setCreatedCredentials(null);
+    try {
+      const res = await api('/advisors', {
+        method: 'POST',
+        body: { email: advisorEmail, fullName: lookupUser?.fullName }
+      });
+      setNotice(res.message);
+      if (res.generatedPassword) {
+        setCreatedCredentials({
+          fullName: res.advisor.fullName,
+          email: res.advisor.email,
+          password: res.generatedPassword
+        });
+      }
+      setAdvisorEmail('');
+      setLookupUser(null);
+      await loadAdvisors();
+    } catch (err) {
+      handleError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRemoveAdvisor(targetEmail, targetName) {
+    const emailToRemove = targetEmail || advisorEmail;
+    const nameToRemove = targetName || lookupUser?.fullName || emailToRemove;
+    if (!window.confirm(`Are you sure you want to remove ${nameToRemove} from the advising system? This will revoke their access, but will NOT delete their past schedule activity history.`)) {
+      return;
+    }
     setBusy(true);
     setError('');
     setNotice('');
     try {
       const res = await api('/advisors', {
-        method: 'POST',
-        body: { email: advisorEmail }
+        method: 'DELETE',
+        body: { email: emailToRemove }
       });
       setNotice(res.message);
-      setAdvisorEmail('');
-      setLookupUser(null);
+      setCreatedCredentials(null);
+      if (advisorEmail === emailToRemove) {
+        setAdvisorEmail('');
+        setLookupUser(null);
+      }
       await loadAdvisors();
     } catch (err) {
       handleError(err);
@@ -315,16 +352,47 @@ function App() {
                   </div>
                   <div className="preview-meta">
                     <span><strong>Email:</strong> {lookupUser.email}</span>
-                    <span><strong>System Status:</strong> {lookupUser.role === 'Advisor' && lookupUser.inAdvisingSystem ? 'Already in Advising System' : 'Eligible to Add'}</span>
+                    <span><strong>System Status:</strong> {lookupUser.role === 'Advisor' && lookupUser.inAdvisingSystem ? 'Already in Advising System' : 'Eligible to Add (Account will be created/activated)'}</span>
                   </div>
-                  {lookupUser.role === 'Advisor' && lookupUser.inAdvisingSystem && (
-                    <p className="field-hint" style={{ color: '#b45309', marginTop: '0.5rem', fontWeight: 600 }}>
-                      Note: This staff member is already an active advisor in the advising system.
+                  {lookupUser.role === 'Advisor' && lookupUser.inAdvisingSystem ? (
+                    <div style={{ marginTop: '14px', display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        className="danger"
+                        disabled={busy}
+                        onClick={() => handleRemoveAdvisor(lookupUser.email, lookupUser.fullName)}
+                      >
+                        Remove from Advising System
+                      </button>
+                      <span className="field-hint" style={{ margin: 0 }}>Past schedule activity history will be retained.</span>
+                    </div>
+                  ) : (
+                    <p className="field-hint" style={{ color: '#059669', marginTop: '0.5rem', fontWeight: 600 }}>
+                      Click "Add to Advising System" to create this account with a generated password and notify them via email.
                     </p>
                   )}
                 </div>
               )}
             </form>
+
+            {createdCredentials && (
+              <div className="advisor-preview-box" style={{ background: '#ecfdf5', borderColor: '#a7f3d0', marginTop: '16px' }}>
+                <div className="preview-header">
+                  <span className="preview-label" style={{ color: '#065f46' }}>✅ Advisor Account Created & Added</span>
+                  <button className="text-button" onClick={() => setCreatedCredentials(null)}>Dismiss</button>
+                </div>
+                <p style={{ margin: '4px 0 10px', fontSize: '13px', color: '#047857' }}>
+                  The advisor account has been saved in MongoDB and an email has been sent. Credentials were also printed to the server terminal.
+                </p>
+                <div className="preview-name">
+                  <strong>Full Name:</strong> <span>{createdCredentials.fullName}</span>
+                </div>
+                <div className="preview-meta" style={{ flexDirection: 'column', gap: '6px', marginTop: '8px' }}>
+                  <span><strong>Login Email:</strong> <code>{createdCredentials.email}</code></span>
+                  <span><strong>Generated Password:</strong> <code style={{ background: '#d1fae5', padding: '2px 8px', borderRadius: '4px', fontWeight: 'bold' }}>{createdCredentials.password}</code></span>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="advisors-list-section">
@@ -347,6 +415,7 @@ function App() {
                       <th>GUC Email</th>
                       <th>Advising Status</th>
                       <th>Account</th>
+                      <th>Action</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -359,6 +428,16 @@ function App() {
                           <span className={`status-badge ${adv.accountStatus === 'Active' ? 'badge-active' : 'badge-inactive'}`}>
                             {adv.accountStatus}
                           </span>
+                        </td>
+                        <td>
+                          <button
+                            className="secondary danger"
+                            style={{ padding: '6px 14px', fontSize: '12px' }}
+                            disabled={busy}
+                            onClick={() => handleRemoveAdvisor(adv.email, adv.fullName)}
+                          >
+                            Remove
+                          </button>
                         </td>
                       </tr>
                     ))}

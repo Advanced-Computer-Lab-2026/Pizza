@@ -11,7 +11,8 @@ This document contains the credentials for all seeded user accounts in the syste
 | **Admin User** | Administrator | `admin@guc.edu.eg` | `AdminPass123456!` | — | Full administrative access (can toggle user account status, view all students) |
 | **Prof. Mohamed Abdelrahman** | Coordinator | `coordinator@guc.edu.eg` | `CoordinatorPass123456!` | — | Coordinator access (can add advisors, assign advisors, filter students) |
 | **Dr. Sarah Smith** | Advisor | `sarah.smith@guc.edu.eg` | `AdvisorPass123456!` | **Active** | Pre-seeded active advisor in the advising system |
-| **Dr. Tarek Mahmoud** | Advisor / Faculty | `tarek.mahmoud@guc.edu.eg` | `StaffPass123456!` | **Not in system yet** | Pre-seeded for testing **Req 11.0** (Add Advisor via GUC email) |
+| **Dr. Hassan Ali** | Advisor / Faculty | `hassan.ali@guc.edu.eg` | `StaffPass123456!` | **Not in system yet** | Pre-seeded for testing **Req 11.0** (Add Advisor via GUC email) |
+
 
 ---
 
@@ -29,24 +30,39 @@ All student accounts have active student profiles and are enrolled in Computer S
 
 ## 🛠️ Testing Workflows
 
-### 1. Test Req 11.0 (Coordinator Adds Advisor)
+### 1. Test Req 11.0 & 13.0 (Coordinator Adds Advisor & Account Creation)
 1. Log in with: `coordinator@guc.edu.eg` / `CoordinatorPass123456!`
 2. Navigate to the **Advisors** tab in the sidebar.
-3. In the email field, enter `tarek.mahmoud@guc.edu.eg`.
+3. In the email field, enter `tarek.mahmoud@guc.edu.eg` (or any new staff email, e.g. `hassan.ali@guc.edu.eg`).
 4. Observe the live preview box immediately showing:
-   - **Full Name:** `Dr. Tarek Mahmoud`
-   - **Status:** `Eligible to Add`
+   - **Full Name:** `Dr. Tarek Mahmoud` (or `Hassan Ali` derived from email)
+   - **Status:** `Eligible to Add (Account will be created/activated)`
 5. Click **"Add to Advising System"**.
-6. Verify that `Dr. Tarek Mahmoud` now appears in the Active Advisors table.
+6. Observe:
+   - Success box displays the advisor's **Login Email** and **Generated Password** (e.g. `AdvisorPass749201!`).
+   - The server terminal console prints the formatted credentials banner.
+   - The advisor is added to the Active Advisors table.
+7. Open an incognito window or log out, then log in with the new advisor credentials (`tarek.mahmoud@guc.edu.eg` / `AdvisorPass...`) -> Access granted!
 
-### 2. Test Req 10.0 (Administrator Toggles User Status)
+### 2. Test Req 12.0 & 13.0 (Coordinator Removes Advisor & History Preservation)
+1. Log in as Coordinator (`coordinator@guc.edu.eg`).
+2. In the **Advisors** tab:
+   - Either enter `tarek.mahmoud@guc.edu.eg` in the search box to view the preview and click **"Remove from Advising System"**, OR click **"Remove"** directly on their row in the Active Advisors table.
+3. Confirm the popup alert.
+4. Observe:
+   - The server terminal prints the removal notice.
+   - The advisor is removed from the active table.
+   - All `ScheduleActivity` audit history in the database is **100% preserved**.
+5. Try logging in as `tarek.mahmoud@guc.edu.eg` -> Blocked with `403 Forbidden` (*"Your advisor account has not been added to the advising system by a coordinator"*).
+
+### 3. Test Req 10.0 (Administrator Toggles User Status)
 1. Log in with: `admin@guc.edu.eg` / `AdminPass123456!`
 2. Navigate to the **Students** tab.
 3. Select any student (e.g. `Nour Mohamed`).
 4. Click **"Deactivate Account"** and confirm.
 5. In another browser tab / window, try logging in with that deactivated account — observe the error: *"Invalid credentials or inactive account."*
 
-### 3. Test Req 2.0 (Password Reset via OTP)
+### 4. Test Req 2.0 (Password Reset via OTP)
 1. On the login screen, click **"Forgot your password?"**.
 2. Enter any active user's email (e.g. `admin@guc.edu.eg`).
 3. If SMTP is configured in `.env`, check the inbox; otherwise, copy the 6-digit OTP from the server terminal console.

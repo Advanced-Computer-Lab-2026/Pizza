@@ -11,6 +11,7 @@ const Schedule = require('./models/Schedule');
 const Notification = require('./models/Notification');
 const { hashPassword, verifyPassword, validatePassword } = require('./utils/passwords');
 const sendResetEmail = require('./services/resetEmail');
+const { generateAdvisorPassword, nameFromEmail, sendAdvisingSystemEmail } = require('./services/advisingEmail');
 
 const tokenHash = token => createHash('sha256').update(token).digest('hex');
 const normalizeEmail = value => typeof value === 'string' ? value.trim().toLowerCase() : '';
@@ -73,6 +74,10 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
       clearCookie(res);
       return res.status(401).json({ message: 'Please log in to continue.' });
     }
+    if (user.role === 'Advisor' && !user.inAdvisingSystem) {
+      clearCookie(res);
+      return res.status(401).json({ message: 'Your advisor account is not active in the advising system.' });
+    }
     req.user = user;
     next();
   }
@@ -96,6 +101,9 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
     const matches = await verifyPassword(password, user?.password || await dummyHash);
     if (!user || !matches || user.accountStatus !== 'Active' || !validRoleEmail(user)) {
       return res.status(401).json({ message: 'Invalid credentials or inactive account.' });
+    }
+    if (user.role === 'Advisor' && !user.inAdvisingSystem) {
+      return res.status(403).json({ message: 'Your advisor account has not been added to the advising system by a coordinator.' });
     }
     const token = randomBytes(32).toString('hex');
     const existing = readToken(req);
@@ -309,23 +317,39 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
 
   // Req 11: Add an advisor using the advisor's GUC email (Coordinator / Administrator)
   // Note: When a valid email is entered, the advisor's full name is displayed.
+  // Advisor's account is created in database upon addition.
   app.get('/api/advisors/lookup', authenticated, authorize(['Coordinator', 'Administrator']), async (req, res) => {
     const email = normalizeEmail(req.query.email);
     if (!email || !email.endsWith('@guc.edu.eg')) {
       return res.status(400).json({ message: 'Enter a valid staff GUC email (@guc.edu.eg).' });
     }
     const user = await User.findOne({ email });
-    if (!user) {
-      return res.status(404).json({ message: 'No staff account found with this GUC email.' });
+    if (user) {
+      return res.json({
+        found: true,
+        existsInDb: true,
+        user: {
+          id: String(user._id),
+          fullName: user.fullName,
+          email: user.email,
+          role: user.role,
+          inAdvisingSystem: !!user.inAdvisingSystem,
+          accountStatus: user.accountStatus
+        }
+      });
     }
+
+    // If account does not exist yet in DB, derive full name from GUC email prefix
+    const derivedName = nameFromEmail(email);
     res.json({
+      found: true,
+      existsInDb: false,
       user: {
-        id: String(user._id),
-        fullName: user.fullName,
-        email: user.email,
-        role: user.role,
-        inAdvisingSystem: !!user.inAdvisingSystem,
-        accountStatus: user.accountStatus
+        fullName: derivedName,
+        email,
+        role: 'Advisor',
+        inAdvisingSystem: false,
+        accountStatus: 'Active'
       }
     });
   });
@@ -336,22 +360,47 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
       return res.status(400).json({ message: 'Enter a valid staff GUC email (@guc.edu.eg).' });
     }
 
-    const user = await User.findOne({ email });
-    if (!user) {
-      return res.status(404).json({ message: 'No staff account found with this GUC email.' });
-    }
+    let user = await User.findOne({ email });
 
-    if (user.accountStatus === 'Inactive') {
+    if (user && user.accountStatus === 'Inactive') {
       return res.status(400).json({ message: 'Cannot add an inactive user account to the advising system.' });
     }
 
-    if (user.role === 'Advisor' && user.inAdvisingSystem) {
+    if (user && user.role === 'Advisor' && user.inAdvisingSystem) {
       return res.status(409).json({ message: `${user.fullName} is already an active advisor in the advising system.` });
     }
 
-    user.role = 'Advisor';
-    user.inAdvisingSystem = true;
-    await user.save();
+    // Generate credentials matching project pattern (AdvisorPass<6digits>!)
+    const generatedPassword = generateAdvisorPassword();
+
+    if (!user) {
+      // Create new advisor account in database
+      const fullName = (typeof req.body?.fullName === 'string' && req.body.fullName.trim()) || nameFromEmail(email);
+      user = new User({
+        fullName,
+        email,
+        password: generatedPassword,
+        role: 'Advisor',
+        inAdvisingSystem: true,
+        accountStatus: 'Active'
+      });
+      await user.save();
+    } else {
+      // Update existing account
+      user.role = 'Advisor';
+      user.inAdvisingSystem = true;
+      user.password = generatedPassword;
+      await user.save();
+    }
+
+    // Send advising email and print prominent banner to server terminal (Req 13)
+    await sendAdvisingSystemEmail({
+      email: user.email,
+      advisorName: user.fullName,
+      action: 'added',
+      coordinatorName: req.user.fullName,
+      password: generatedPassword
+    });
 
     // Create InApp notification for the added advisor
     await Notification.create({
@@ -362,10 +411,6 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
       message: `You have been added to the advising system as an advisor by ${req.user.fullName}.`
     });
 
-    if (process.env.NODE_ENV !== 'production') {
-      console.log(`\n[ADVISING SYSTEM] ${user.fullName} (${user.email}) added as Advisor by ${req.user.fullName}.\n`);
-    }
-
     res.status(201).json({
       message: `${user.fullName} has been successfully added to the advising system.`,
       advisor: {
@@ -375,6 +420,66 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
         role: user.role,
         inAdvisingSystem: user.inAdvisingSystem,
         accountStatus: user.accountStatus
+      },
+      generatedPassword
+    });
+  });
+
+  // Req 12: Remove an advisor from the advising system using the advisor's GUC email
+  // Note: Removing an advisor does not delete the advisor's previous actions from schedule activity history.
+  // Req 13: Advisor receives email when removed.
+  app.delete('/api/advisors', authenticated, authorize(['Coordinator', 'Administrator']), async (req, res) => {
+    const email = normalizeEmail(req.body?.email || req.query.email);
+    if (!email || !email.endsWith('@guc.edu.eg')) {
+      return res.status(400).json({ message: 'Enter a valid staff GUC email (@guc.edu.eg).' });
+    }
+
+    const user = await User.findOne({ email });
+    if (!user) {
+      return res.status(404).json({ message: 'Advisor not found with this email.' });
+    }
+
+    if (!user.inAdvisingSystem) {
+      return res.status(400).json({ message: `${user.fullName} is not currently an active advisor in the advising system.` });
+    }
+
+    // Mark as removed from advising system
+    user.inAdvisingSystem = false;
+    await user.save();
+
+    // Immediately revoke all active sessions for this advisor (forcing logout)
+    await AuthSession.deleteMany({ user: user._id });
+
+    // Unassign this advisor from active student profiles
+    await StudentProfile.updateMany({ assignedAdvisor: user._id }, { $unset: { assignedAdvisor: '' } });
+
+    // CRITICAL: ScheduleActivity records and audit trails are 100% PRESERVED.
+    // No activity logs are deleted.
+
+    // Send removal email & print notice to console terminal (Req 13)
+    await sendAdvisingSystemEmail({
+      email: user.email,
+      advisorName: user.fullName,
+      action: 'removed',
+      coordinatorName: req.user.fullName
+    });
+
+    // Create InApp notification for the removed advisor
+    await Notification.create({
+      recipient: user._id,
+      type: 'AdvisingSystem',
+      channel: 'InApp',
+      title: 'Removed from Advising System',
+      message: `You have been removed from the active advising system by ${req.user.fullName}. Your past schedule activity history has been preserved.`
+    });
+
+    res.json({
+      message: `${user.fullName} has been removed from the advising system. All schedule activity history has been retained.`,
+      advisor: {
+        id: String(user._id),
+        fullName: user.fullName,
+        email: user.email,
+        inAdvisingSystem: false
       }
     });
   });
