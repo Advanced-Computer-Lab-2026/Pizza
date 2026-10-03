@@ -44,6 +44,8 @@ function App() {
   // Course Catalogue State (REQ 18, 19, 20, 21, 128)
   const [courses, setCourses] = useState([]);
   const [selectedCourse, setSelectedCourse] = useState(null);
+  const [csvFile, setCsvFile] = useState(null);
+  const [csvValidation, setCsvValidation] = useState(null);
   const [courseForm, setCourseForm] = useState({
     courseCode: '',
     title: '',
@@ -307,6 +309,132 @@ function App() {
         offeringSeason: 'Winter',
         prerequisites: ''
       });
+
+      await loadCourses();
+    } catch (err) {
+      handleError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deleteCourse(course) {
+    const confirmed = window.confirm(
+      `Are you sure you want to delete ${course.courseCode}?`
+    );
+
+    if (!confirmed) return;
+
+    setBusy(true);
+    setError('');
+    setNotice('');
+
+    try {
+      const data = await api('/courses/' + course._id, {
+        method: 'DELETE'
+      });
+
+      setNotice(data.message || 'Course deleted successfully.');
+
+      if (selectedCourse?._id === course._id) {
+        setSelectedCourse(null);
+      }
+
+      setCourseForm({
+        courseCode: '',
+        title: '',
+        credits: '',
+        courseType: 'Core',
+        faculty: '',
+        major: '',
+        recommendedSemester: '',
+        offeringSeason: 'Winter',
+        prerequisites: ''
+      });
+
+      await loadCourses();
+    } catch (err) {
+      handleError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function validateCourseCsv() {
+    if (!csvFile) {
+      setError('Please select a CSV file first.');
+      return;
+    }
+
+    setBusy(true);
+    setError('');
+    setNotice('');
+    setCsvValidation(null);
+
+    try {
+      const csvText = await csvFile.text();
+
+      const data = await api('/courses/import/validate', {
+        method: 'POST',
+        body: {
+          csv: csvText
+        }
+      });
+
+      const validationResult = {
+        ...data,
+        valid: true
+      };
+
+      setCsvValidation(validationResult);
+      setNotice('CSV is valid and ready to import.');
+    } catch (err) {
+      if (err.errors?.length) {
+        setCsvValidation({
+          valid: false,
+          errors: err.errors
+        });
+        setError('CSV validation failed. Please fix the errors and validate again.');
+      } else {
+        handleError(err);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function importCoursesCsv() {
+    if (!csvFile) {
+      setError('Please select a CSV file first.');
+      return;
+    }
+
+    if (!csvValidation?.valid) {
+      setError('Please validate a valid CSV before importing.');
+      return;
+    }
+
+    setBusy(true);
+    setError('');
+    setNotice('');
+
+    try {
+      const csvText = await csvFile.text();
+
+      const data = await api('/courses/import', {
+        method: 'POST',
+        body: {
+          csv: csvText
+        }
+      });
+
+      setNotice(
+        data.message ||
+        `Import complete. Created: ${data.summary?.created || 0}, Updated: ${data.summary?.updated || 0}.`
+      );
+
+      setCsvFile(null);
+      setCsvValidation(null);
 
       await loadCourses();
     } catch (err) {
@@ -1217,7 +1345,7 @@ function App() {
                             value={courseForm.offeringSeason}
                             disabled={busy}
                             onChange={e =>
-                              setCourseForm({
+                              setCourseFtalogueorm({
                                 ...courseForm,
                                 offeringSeason: e.target.value
                               })
@@ -1259,6 +1387,66 @@ function App() {
                             : 'Create Course'}
                       </button>
                     </form>
+
+                    <div className="advisor-form">
+                      <h2>Import Courses from CSV</h2>
+
+                      <input
+                        type="file"
+                        accept=".csv"
+                        disabled={busy}
+                        onChange={e => {
+                          setCsvFile(e.target.files[0] || null);
+                          setCsvValidation(null);
+                          setError('');
+                          setNotice('');
+                        }}
+                      />
+
+                      <button
+                        className="primary"
+                        type="button"
+                        disabled={busy || !csvFile}
+                        onClick={validateCourseCsv}
+                      >
+                        {busy ? 'Validating…' : 'Validate CSV'}
+                      </button>
+
+                      {csvValidation && (
+                        <div className="form-message">
+                          {csvValidation.valid ? (
+                            <p>
+                              CSV is valid. {csvValidation.rows?.length || 0} course(s) are ready
+                              to import.
+                            </p>
+                          ) : (
+                            <div>
+                              <p>CSV has validation errors:</p>
+
+                              <ul>
+                                {csvValidation.errors?.map((item, index) => (
+                                  <li key={index}>
+                                    Row {item.row}: {item.message}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+
+                      {csvValidation?.valid && (
+                        <button
+                          className="primary"
+                          type="button"
+                          disabled={busy}
+                          onClick={importCoursesCsv}
+                        >
+                          {busy ? 'Importing…' : 'Import Courses'}
+                        </button>
+                      )}
+                    </div>
 
                     {!courses.length ? (
                       <div className="empty">
@@ -1328,6 +1516,15 @@ function App() {
                                     disabled={busy}
                                   >
                                     Edit
+                                  </button>
+
+
+                                  <button
+                                    className="table-action"
+                                    onClick={() => deleteCourse(course)}
+                                    disabled={busy}
+                                  >
+                                    Delete
                                   </button>
                                 </td>
                               </tr>
