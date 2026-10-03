@@ -8,6 +8,7 @@ export async function api(path, { method = 'GET', body } = {}) {
   if (!response.ok) {
     const error = new Error(data?.message || 'Request failed. Please try again.');
     error.status = response.status;
+    error.errors = data?.errors || [];
     throw error;
   }
   return data;

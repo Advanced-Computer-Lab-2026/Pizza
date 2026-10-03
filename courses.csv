@@ -1,0 +1,67 @@
+course code,name,credit hours,course type,faculty/major,recommended semester,offering season,prerequisites
+CSEN102,Introduction to Computer Science,6,core,MET,1,Winter,
+MATH103,Maths,8,core,MET,1,Winter,
+CHEMp102,Chemistry,2,core,MET,1,Winter,
+CHEMt102,Chemistry,4,core,MET,1,Winter,
+PHYS101,Physics,5,core,MET,1,Winter,
+EDPT201,Production Technology,3,core,MET,1,Winter,
+MATH203,Mathematics I,8,core,MET,2,Spring,MATH103
+PHYS202,Physics II,5,core,MET,2,Spring,PHYS101
+CSEN202,Introduction to Computer Programming,6,core,MET,2,Spring,CSEN102
+ENGD301,Engineering Drawing & Design,3,core,MET,2,Spring,
+ELCT201,Digital Logic Design,4,core,MET,2,Spring,
+MATH301,Mathematics III,8,core,MET,3,Winter,MATH103;MATH203
+PHYSp301,Physics III (p),2,core,MET,3,Winter,
+PHYSt301,Physics III (t),5,core,MET,3,Winter,PHYS101;PHYS202
+ELCT301,Electric Circuits I,6,core,MET,3,Winter,
+CSEN301,Data Structures and Algorithms,6,core,MET,3,Winter,CSEN102;CSEN202
+MATH401,Mathematics IV Probability and Statistics,4,core,MET,4,Spring,MATH103;MATH203;MATH301
+CSEN403,Concepts of Programming Languages,4,core,MET,4,Spring,CSEN202
+CSIS402,Computer Organization and System Programming,4,core,MET,4,Spring,ELCT201
+CSEN401,Computer Programming Lab,4,core,MET,4,Spring,CSEN202;CSEN301
+ELCT401,Electric Circuits II,6,core,MET,4,Spring,ELCT301
+COMM401,Signal and System Theory,6,core,MET,4,Spring,MATH103
+MATH501,Mathematics V (Discrete Math),4,core,MET,5,Winter,
+DMET501,Introduction to Media Engineering,4,core,MET,5,Winter,CSEN202
+CSEN501,Data Base I,6,core,MET,5,Winter,
+CSEN503,Introduction to Communication Networks,4,core,MET,5,Winter,CSEN301
+CSEN605,Digital System Design,4,core,MET,5,Winter,
+CSEN502,Theory of Computation,6,core,Computer Science,5,Winter,CSEN202
+DMET502,Computer Graphics,6,core,DMET,5,Winter,CSEN202;CSEN301
+CSEN601,Computer System Architecture,6,core,MET,6,Spring,ELCT201;CSIS402
+CSEN602,Operating Systems,4,core,MET,6,Spring,CSEN301
+MNGT601,Introduction to Management,2,huma,MET,6,Spring,
+DMET602,Network and Media lab,4,core,MET,6,Spring,CSEN503
+CSEN603,Software Engineering,4,core,Computer Science,6,Spring,
+CSEN604,Data Bases II,4,core,Computer Science,6,Spring,CSEN501
+DMET601,Web Technologies and Usability,4,core,DMET,6,Spring,CSEN202
+DMET603,Digital Signal Processing,4,core,DMET,6,Spring,COMM401
+CSEN701,Embedded System Architecture,5,core,MET,7,Winter,
+CSEN703,Analysis and Design of Algorithms,4,core,Computer Science,7,Winter,
+CSEN702,Microprocessors,5,core,Computer Science,7,Winter,CSEN601
+CSEN704,Advanced Computer Lab,4,core,Computer Science,7,Winter,
+DMET702,Visualization and Animation,7,core,DMET,7,Winter,CSEN202;CSEN301;DMET502
+DMET703,Video and Audio Technology,4,core,DMET,7,Winter,DMET603
+DMET704,Multimedia & Networking,4,core,DMET,7,Winter,CSEN503
+DMET706,Advanced Media Lab,4,core,DMET,7,Winter,
+DMET901,Computer Vision,4,core,MET,9,Winter,DMET502
+CSEN901,Artificial Intelligence,4,core,Computer Science,9,Winter,CSEN301
+CSEN903,Advanced Computer Lab,4,core,Computer Science,9,Winter,
+DMET902,Advanced Video Processing,4,core,DMET,9,Winter,DMET603;DMET703
+DMET904,Advanced Media Lab,4,core,DMET,9,Winter,
+HUMA1001,Project Management,4,huma,MET,10,Spring,
+SEMN1001,Seminar,2,huma,MET,10,Spring,
+CSEN1001,Computer and Network Security,4,core,Computer Science,10,Spring,
+CSEN1002,Advanced Computer Lab,4,core,Computer Science,10,Spring,
+CSEN1003,Compiler,4,core,Computer Science,10,Spring,CSEN502
+DMET1001,Image Processing,4,core,DMET,10,Spring,DMET603
+DMET1002,Advanced Media Lab,4,core,DMET,10,Spring,
+DMET1003,Audio and Acoustics,4,core,DMET,10,Spring,DMET603;COMM401
+AS102,English for Academic Purposes,2,huma,MET,1,Winter,
+SM101,Scientific Methods,2,huma,MET,1,Winter,
+CPS402,Communication and Presentation Skills,2,huma,MET,4,Spring,
+RPW401,Research Paper Writing,2,huma,MET,4,Spring,
+DE101,German 1,4,huma,MET,1,Winter,
+DE202,German 2,4,huma,MET,2,Spring,
+DE303,German 3,4,huma,MET,3,Winter,
+DE404,German 4,4,huma,MET,4,Spring,

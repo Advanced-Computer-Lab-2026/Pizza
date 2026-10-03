@@ -1,12 +1,14 @@
 const express = require('express');
 const cors = require('cors');
 const mongoose = require('mongoose');
+const { parse } = require('csv-parse/sync');
 const { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } = require('node:crypto');
 const User = require('./models/User');
 const AuthSession = require('./models/AuthSession');
 const AuthRateLimit = require('./models/AuthRateLimit');
 const StudentProfile = require('./models/StudentProfile');
 const AcademicTerm = require('./models/AcademicTerm');
+const Course = require('./models/Course');
 const Schedule = require('./models/Schedule');
 const Notification = require('./models/Notification');
 const AdvisorAssignmentHistory = require('./models/AdvisorAssignmentHistory');
@@ -25,13 +27,234 @@ function readToken(req) {
   const token = cookie?.slice('guc_session='.length);
   return /^[a-f0-9]{64}$/.test(token || '') ? token : null;
 }
+
+function validateCourseCsv(csvText) {
+  const requiredColumns = [
+    'course code',
+    'name',
+    'credit hours',
+    'course type',
+    'faculty/major',
+    'recommended semester',
+    'offering season',
+    'prerequisites'
+  ];
+
+  let rows;
+
+  try {
+    rows = parse(csvText, {
+      columns: true,
+      skip_empty_lines: true,
+      trim: true,
+      bom: true
+    });
+  } catch (error) {
+    return {
+      valid: false,
+      errors: [
+        {
+          row: 1,
+          message: `Invalid CSV format: ${error.message}`
+        }
+      ]
+    };
+  }
+
+  if (rows.length === 0) {
+    return {
+      valid: false,
+      errors: [
+        {
+          row: 1,
+          message: 'CSV file contains no data rows.'
+        }
+      ]
+    };
+  }
+
+  const actualColumns = Object.keys(rows[0]).map(column =>
+    column.trim().toLowerCase()
+  );
+
+  const missingColumns = requiredColumns.filter(
+    column => !actualColumns.includes(column)
+  );
+
+  if (missingColumns.length > 0) {
+    return {
+      valid: false,
+      errors: [
+        {
+          row: 1,
+          message: `Missing required columns: ${missingColumns.join(', ')}.`
+        }
+      ]
+    };
+  }
+
+  const errors = [];
+  const seenCourseCodes = new Set();
+  const validatedRows = [];
+
+  rows.forEach((row, index) => {
+    const rowNumber = index + 2;
+
+    const courseCode = String(row['course code'] || '').trim();
+    const name = String(row['name'] || '').trim();
+    const creditHours = String(row['credit hours'] || '').trim();
+    const courseType = String(row['course type'] || '').trim();
+    const facultyMajor = String(row['faculty/major'] || '').trim();
+    const recommendedSemester = String(
+      row['recommended semester'] || ''
+    ).trim();
+    const offeringSeason = String(
+      row['offering season'] || ''
+    ).trim();
+    const prerequisites = String(
+      row['prerequisites'] || ''
+    ).trim();
+
+    if (!courseCode) {
+      errors.push({
+        row: rowNumber,
+        message: 'Course code is required.'
+      });
+    }
+
+    if (!name) {
+      errors.push({
+        row: rowNumber,
+        message: 'Course name is required.'
+      });
+    }
+
+    const credits = Number(creditHours);
+
+    if (!creditHours || !Number.isFinite(credits) || credits <= 0) {
+      errors.push({
+        row: rowNumber,
+        message: 'Credit hours must be a positive number.'
+      });
+    }
+
+    const normalizedType =
+      courseType.charAt(0).toUpperCase() +
+      courseType.slice(1).toLowerCase();
+
+    if (!['Core', 'Elective', 'Huma'].includes(normalizedType)) {
+      errors.push({
+        row: rowNumber,
+        message: 'Course type must be Core, Elective, or Huma.'
+      });
+    }
+
+    if (!facultyMajor) {
+      errors.push({
+        row: rowNumber,
+        message: 'Faculty/major is required.'
+      });
+    }
+
+    const semester = Number(recommendedSemester);
+
+    if (
+      !recommendedSemester ||
+      !Number.isInteger(semester) ||
+      semester <= 0
+    ) {
+      errors.push({
+        row: rowNumber,
+        message: 'Recommended semester must be a positive integer.'
+      });
+    }
+
+    const normalizedSeason =
+      offeringSeason.charAt(0).toUpperCase() +
+      offeringSeason.slice(1).toLowerCase();
+
+    if (!['Winter', 'Spring', 'Summer'].includes(normalizedSeason)) {
+      errors.push({
+        row: rowNumber,
+        message: 'Offering season must be Winter, Spring, or Summer.'
+      });
+    }
+
+    const normalizedCode = courseCode.toUpperCase();
+
+    if (seenCourseCodes.has(normalizedCode)) {
+      errors.push({
+        row: rowNumber,
+        message: `Duplicate course code "${courseCode}" in CSV.`
+      });
+    }
+
+    seenCourseCodes.add(normalizedCode);
+
+    validatedRows.push({
+      courseCode,
+      title: name,
+      credits,
+      courseType: normalizedType,
+      faculty: facultyMajor,
+      major: facultyMajor,
+      recommendedSemester: semester,
+      offeringSeason: normalizedSeason,
+      prerequisites
+    });
+  });
+
+  return {
+    valid: errors.length === 0,
+    errors,
+    rows: validatedRows
+  };
+}
+
+async function resolveCoursePrerequisites(prerequisiteText) {
+  if (!prerequisiteText || !prerequisiteText.trim()) {
+    return { prerequisites: [] };
+  }
+
+  const prerequisiteCodes = prerequisiteText
+    .split(';')
+    .map(code => code.trim().toUpperCase())
+    .filter(Boolean);
+
+  const uniqueCodes = [...new Set(prerequisiteCodes)];
+
+  const courses = await Course.find({
+    courseCode: { $in: uniqueCodes }
+  }).select('_id courseCode');
+
+  const courseMap = new Map(
+    courses.map(course => [
+      course.courseCode.toUpperCase(),
+      course._id
+    ])
+  );
+
+  const missingCodes = uniqueCodes.filter(
+    code => !courseMap.has(code)
+  );
+
+  if (missingCodes.length > 0) {
+    return {
+      error: `Prerequisite course(s) not found: ${missingCodes.join(', ')}.`
+    };
+  }
+
+  return {
+    prerequisites: uniqueCodes.map(code => courseMap.get(code))
+  };
+}
 function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIENT_ORIGIN || 'http://localhost:5173',
   sendEmail = sendResetEmail, rateLimit = true } = {}) {
   if (!secret || secret.length < 32) throw new Error('AUTH_SECRET must contain at least 32 characters');
   const app = express();
   app.disable('x-powered-by');
   app.use(cors({ origin, credentials: true }));
-  app.use(express.json({ limit: '16kb' }));
+  app.use(express.json({ limit: '2mb' }));
   app.use('/api', (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) &&
@@ -544,6 +767,571 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
       await Notification.findOne(filter).select('title message type isRead readAt createdAt');
     if (!notification) return res.status(404).json({ message: 'Notification not found.' });
     res.json({ notification });
+  });
+  
+    // REQ 16 - Create Academic Term
+  app.post('/api/academic-terms', authenticated, authorize(['Administrator']), async (req, res) => {
+    try {
+      const {
+        year,
+        season,
+        termCode,
+        termStart,
+        termEnd,
+        teachingStart,
+        teachingEnd,
+        advisingDeadline,
+        swapDeadline
+      } = req.body;
+
+      if (
+        year === undefined ||
+        !season ||
+        !termCode ||
+        !termStart ||
+        !termEnd ||
+        !teachingStart ||
+        !teachingEnd ||
+        !advisingDeadline ||
+        !swapDeadline
+      ) {
+        return res.status(400).json({
+          message: 'All academic term fields are required.'
+        });
+      }
+
+      const existingTerm = await AcademicTerm.findOne({
+        $or: [
+          { termCode },
+          { year: Number(year), season }
+        ]
+      });
+
+      if (existingTerm) {
+        return res.status(409).json({
+          message: 'An academic term with this code or year and season already exists.'
+        });
+      }
+
+      const term = await AcademicTerm.create({
+        year: Number(year),
+        season,
+        termCode,
+        termStart: new Date(termStart),
+        termEnd: new Date(termEnd),
+        teachingStart: new Date(teachingStart),
+        teachingEnd: new Date(teachingEnd),
+        advisingDeadline: new Date(advisingDeadline),
+        swapDeadline: new Date(swapDeadline)
+      });
+
+      res.status(201).json({ term });
+    } catch (error) {
+      console.error('Create academic term failed:', error);
+      res.status(500).json({
+        message: 'Failed to create academic term.'
+      });
+    }
+  });
+
+    // REQ 17/Academic Terms - View Academic Terms
+  app.get('/api/academic-terms', authenticated, authorize(['Administrator']), async (req, res) => {
+    try {
+      const terms = await AcademicTerm.find()
+        .sort({ termStart: -1 });
+
+      res.json({ terms });
+    } catch (error) {
+      console.error('Get academic terms failed:', error);
+      res.status(500).json({
+        message: 'Failed to retrieve academic terms.'
+      });
+    }
+  });
+
+    
+  app.patch('/api/academic-terms/:id', authenticated, authorize(['Administrator']), async (req, res) => {
+    try {
+      if (!mongoose.isObjectIdOrHexString(req.params.id)) {
+        return res.status(400).json({
+          message: 'Invalid academic term ID.'
+        });
+      }
+
+      const allowedFields = [
+        'year',
+        'season',
+        'termCode',
+        'termStart',
+        'termEnd',
+        'teachingStart',
+        'teachingEnd',
+        'advisingDeadline',
+        'swapDeadline'
+      ];
+
+      const updates = {};
+
+      for (const field of allowedFields) {
+        if (req.body[field] !== undefined) {
+          updates[field] = req.body[field];
+        }
+      }
+
+      if (updates.year !== undefined) {
+        updates.year = Number(updates.year);
+      }
+
+      const dateFields = [
+        'termStart',
+        'termEnd',
+        'teachingStart',
+        'teachingEnd',
+        'advisingDeadline',
+        'swapDeadline'
+      ];
+
+      for (const field of dateFields) {
+        if (updates[field] !== undefined) {
+          updates[field] = new Date(updates[field]);
+        }
+      }
+
+      if (Object.keys(updates).length === 0) {
+        return res.status(400).json({
+          message: 'No valid fields were provided for update.'
+        });
+      }
+
+      const term = await AcademicTerm.findByIdAndUpdate(
+        req.params.id,
+        updates,
+        {
+          new: true,
+          runValidators: true
+        }
+      );
+
+      if (!term) {
+        return res.status(404).json({
+          message: 'Academic term not found.'
+        });
+      }
+
+      res.json({ term });
+    } catch (error) {
+      console.error('Update academic term failed:', error);
+
+      if (error.code === 11000) {
+        return res.status(409).json({
+          message: 'An academic term with this code or year and season already exists.'
+        });
+      }
+
+      res.status(500).json({
+        message: 'Failed to update academic term.'
+      });
+    }
+  });
+
+  
+  app.post('/api/courses', authenticated, authorize(['Administrator']), async (req, res) => {
+    try {
+      const {
+        courseCode,
+        title,
+        credits,
+        courseType,
+        faculty,
+        major,
+        recommendedSemester,
+        offeringSeason,
+        prerequisites
+      } = req.body;
+
+      if (
+        !courseCode ||
+        !title ||
+        credits === undefined ||
+        !courseType
+      ) {
+        return res.status(400).json({
+          message: 'Course code, title, credits, and course type are required.'
+        });
+      }
+
+      const existingCourse = await Course.findOne({
+        courseCode: courseCode.trim()
+      });
+
+      if (existingCourse) {
+        return res.status(409).json({
+          message: 'A course with this code already exists.'
+        });
+      }
+
+      const course = await Course.create({
+        courseCode: courseCode.trim(),
+        title: title.trim(),
+        credits: Number(credits),
+        courseType,
+        faculty: faculty?.trim() || undefined,
+        major: major?.trim() || undefined,
+        recommendedSemester:
+          recommendedSemester === undefined
+            ? undefined
+            : Number(recommendedSemester),
+        offeringSeason: offeringSeason || undefined,
+        prerequisites: Array.isArray(prerequisites) ? prerequisites : []
+      });
+
+      res.status(201).json({ course });
+    } catch (error) {
+      console.error('Create course failed:', error);
+
+      if (error.code === 11000) {
+        return res.status(409).json({
+          message: 'A course with this code already exists.'
+        });
+      }
+
+      res.status(500).json({
+        message: 'Failed to create course.'
+      });
+    }
+  });
+
+    
+  app.get('/api/courses', authenticated, authorize(['Administrator']), async (req, res) => {
+    try {
+      const courses = await Course.find()
+        .populate('prerequisites', 'courseCode title')
+        .sort({ courseCode: 1 });
+
+      res.json({ courses });
+    } catch (error) {
+      console.error('Get courses failed:', error);
+      res.status(500).json({
+        message: 'Failed to retrieve course catalogue.'
+      });
+    }
+  });
+
+    
+  app.get('/api/courses/:id', authenticated, authorize(['Administrator']), async (req, res) => {
+    try {
+      if (!mongoose.isObjectIdOrHexString(req.params.id)) {
+        return res.status(400).json({
+          message: 'Invalid course ID.'
+        });
+      }
+
+      const course = await Course.findById(req.params.id)
+        .populate('prerequisites', 'courseCode title');
+
+      if (!course) {
+        return res.status(404).json({
+          message: 'Course not found.'
+        });
+      }
+
+      res.json({ course });
+    } catch (error) {
+      console.error('Get course details failed:', error);
+      res.status(500).json({
+        message: 'Failed to retrieve course details.'
+      });
+    }
+  });
+
+    // REQ 20 - Update Course
+  app.patch('/api/courses/:id', authenticated, authorize(['Administrator']), async (req, res) => {
+    try {
+      if (!mongoose.isObjectIdOrHexString(req.params.id)) {
+        return res.status(400).json({
+          message: 'Invalid course ID.'
+        });
+      }
+
+      const allowedFields = [
+        'courseCode',
+        'title',
+        'credits',
+        'courseType',
+        'faculty',
+        'major',
+        'recommendedSemester',
+        'offeringSeason',
+        'prerequisites'
+      ];
+
+      const updates = {};
+
+      for (const field of allowedFields) {
+        if (req.body[field] !== undefined) {
+          updates[field] = req.body[field];
+        }
+      }
+
+      if (updates.courseCode !== undefined) {
+        updates.courseCode = updates.courseCode.trim();
+      }
+
+      if (updates.title !== undefined) {
+        updates.title = updates.title.trim();
+      }
+
+      if (updates.faculty !== undefined && typeof updates.faculty === 'string') {
+        updates.faculty = updates.faculty.trim();
+      }
+
+      if (updates.major !== undefined && typeof updates.major === 'string') {
+        updates.major = updates.major.trim();
+      }
+
+      if (updates.credits !== undefined) {
+        updates.credits = Number(updates.credits);
+      }
+
+      if (updates.recommendedSemester !== undefined) {
+        updates.recommendedSemester = Number(updates.recommendedSemester);
+      }
+
+      if (updates.prerequisites !== undefined && !Array.isArray(updates.prerequisites)) {
+        return res.status(400).json({
+          message: 'Prerequisites must be an array.'
+        });
+      }
+
+      if (Object.keys(updates).length === 0) {
+        return res.status(400).json({
+          message: 'No valid fields were provided for update.'
+        });
+      }
+
+      const course = await Course.findByIdAndUpdate(
+        req.params.id,
+        updates,
+        {
+          new: true,
+          runValidators: true
+        }
+      ).populate('prerequisites', 'courseCode title');
+
+      if (!course) {
+        return res.status(404).json({
+          message: 'Course not found.'
+        });
+      }
+
+      res.json({ course });
+    } catch (error) {
+      console.error('Update course failed:', error);
+
+      if (error.code === 11000) {
+        return res.status(409).json({
+          message: 'A course with this code already exists.'
+        });
+      }
+
+      res.status(500).json({
+        message: 'Failed to update course.'
+      });
+    }
+  });
+
+    // REQ 21 - Delete Course
+  app.delete('/api/courses/:id', authenticated, authorize(['Administrator']), async (req, res) => {
+    try {
+      if (!mongoose.isObjectIdOrHexString(req.params.id)) {
+        return res.status(400).json({
+          message: 'Invalid course ID.'
+        });
+      }
+
+      const course = await Course.findByIdAndDelete(req.params.id);
+
+      if (!course) {
+        return res.status(404).json({
+          message: 'Course not found.'
+        });
+      }
+
+      res.json({
+        message: 'Course deleted successfully.'
+      });
+    } catch (error) {
+      console.error('Delete course failed:', error);
+      res.status(500).json({
+        message: 'Failed to delete course.'
+      });
+    }
+  });
+
+    // REQ 128 - Validate Course CSV
+  app.post('/api/courses/import/validate', authenticated, authorize(['Administrator']), (req, res) => {
+    try {
+      const csvText = req.body?.csv;
+
+      if (typeof csvText !== 'string' || !csvText.trim()) {
+        return res.status(400).json({
+          message: 'CSV content is required.'
+        });
+      }
+
+      const result = validateCourseCsv(csvText);
+
+      if (!result.valid) {
+        return res.status(400).json({
+          message: 'CSV validation failed.',
+          errors: result.errors
+        });
+      }
+
+      res.json({
+        message: 'CSV validation successful.',
+        rows: result.rows
+      });
+    } catch (error) {
+      console.error('CSV validation failed:', error);
+      res.status(500).json({
+        message: 'Failed to validate CSV.'
+      });
+    }
+  });
+
+    // REQ 128 - Import Courses from CSV
+  app.post('/api/courses/import', authenticated, authorize(['Administrator']), async (req, res) => {
+    try {
+      const csvText = req.body?.csv;
+
+      if (typeof csvText !== 'string' || !csvText.trim()) {
+        return res.status(400).json({
+          message: 'CSV content is required.'
+        });
+      }
+
+      // Step 1: Validate the ENTIRE CSV before changing the database.
+      const validation = validateCourseCsv(csvText);
+
+      if (!validation.valid) {
+        return res.status(400).json({
+          message: 'CSV validation failed. No courses were imported.',
+          errors: validation.errors
+        });
+      }
+
+      const rows = validation.rows;
+
+      // Build a set of all course codes in this CSV so we can allow
+      // intra-CSV prerequisite references (e.g. row 8 lists row 13 as prereq).
+      const csvCodesUpper = new Set(
+        rows.map(r => r.courseCode.toUpperCase())
+      );
+
+      // Step 2: Pass 1 — Upsert every course WITHOUT prerequisites so that
+      // every code exists in the DB before we try to resolve prerequisites.
+      let created = 0;
+      let updated = 0;
+
+      const upsertedIds = new Map(); // courseCode (upper) -> ObjectId
+
+      for (const row of rows) {
+        const codeUpper = row.courseCode.toUpperCase();
+        const existing = await Course.findOne({ courseCode: row.courseCode });
+
+        if (existing) {
+          existing.title = row.title;
+          existing.credits = row.credits;
+          existing.courseType = row.courseType;
+          existing.faculty = row.faculty;
+          existing.major = row.major;
+          existing.recommendedSemester = row.recommendedSemester;
+          existing.offeringSeason = row.offeringSeason;
+          existing.prerequisites = [];
+          await existing.save();
+          upsertedIds.set(codeUpper, existing._id);
+          updated++;
+        } else {
+          const created_doc = await Course.create({
+            ...row,
+            prerequisites: []
+          });
+          upsertedIds.set(codeUpper, created_doc._id);
+          created++;
+        }
+      }
+
+      // Step 3: Pass 2 — Now resolve prerequisites for every row.
+      // All CSV courses are in the DB, so intra-CSV refs will resolve.
+      for (const row of rows) {
+        if (!row.prerequisites || !row.prerequisites.trim()) continue;
+
+        const prerequisiteCodes = row.prerequisites
+          .split(';')
+          .map(c => c.trim().toUpperCase())
+          .filter(Boolean);
+
+        const uniqueCodes = [...new Set(prerequisiteCodes)];
+
+        // Check if any prerequisite codes are unknown (not in DB and not in CSV).
+        const dbCourses = await Course.find({
+          courseCode: { $in: uniqueCodes }
+        }).select('_id courseCode');
+
+        const dbMap = new Map(
+          dbCourses.map(c => [c.courseCode.toUpperCase(), c._id])
+        );
+
+        const missingCodes = uniqueCodes.filter(
+          code => !dbMap.has(code) && !csvCodesUpper.has(code)
+        );
+
+        if (missingCodes.length > 0) {
+          // Roll back: delete all newly created courses from this import.
+          await Course.deleteMany({
+            courseCode: { $in: [...csvCodesUpper] }
+          });
+          return res.status(400).json({
+            message: 'CSV import failed. No courses were imported.',
+            errors: [
+              {
+                courseCode: row.courseCode,
+                message: `Prerequisite course(s) not found: ${missingCodes.join(', ')}.`
+              }
+            ]
+          });
+        }
+
+        const prereqIds = uniqueCodes.map(code => dbMap.get(code));
+
+        await Course.findOneAndUpdate(
+          { courseCode: row.courseCode },
+          { prerequisites: prereqIds }
+        );
+      }
+
+      res.status(200).json({
+        message: 'Courses imported successfully.',
+        summary: {
+          created,
+          updated,
+          total: rows.length
+        }
+      });
+    } catch (error) {
+      console.error('Course CSV import failed:', error);
+
+      if (error.code === 11000) {
+        return res.status(409).json({
+          message: 'Course import failed because a duplicate course code was detected.'
+        });
+      }
+
+      res.status(500).json({
+        message: 'Failed to import courses.'
+      });
+    }
   });
 
   app.use('/api', (req, res) => res.status(404).json({ message: 'Endpoint not found.' }));
