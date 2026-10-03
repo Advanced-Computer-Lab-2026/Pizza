@@ -213,7 +213,7 @@ function validateCourseCsv(csvText) {
 
 async function resolveCoursePrerequisites(prerequisiteText) {
   if (!prerequisiteText || !prerequisiteText.trim()) {
-    return [];
+    return { prerequisites: [] };
   }
 
   const prerequisiteCodes = prerequisiteText
@@ -254,7 +254,7 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
   const app = express();
   app.disable('x-powered-by');
   app.use(cors({ origin, credentials: true }));
-  app.use(express.json({ limit: '16kb' }));
+  app.use(express.json({ limit: '2mb' }));
   app.use('/api', (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) &&
@@ -1221,59 +1221,94 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
         });
       }
 
-      // Step 2: Resolve all prerequisites before changing the database.
-      const preparedCourses = [];
+      const rows = validation.rows;
 
-      for (const row of validation.rows) {
-        const prerequisiteResult =
-          await resolveCoursePrerequisites(row.prerequisites);
+      // Build a set of all course codes in this CSV so we can allow
+      // intra-CSV prerequisite references (e.g. row 8 lists row 13 as prereq).
+      const csvCodesUpper = new Set(
+        rows.map(r => r.courseCode.toUpperCase())
+      );
 
-        if (prerequisiteResult.error) {
+      // Step 2: Pass 1 — Upsert every course WITHOUT prerequisites so that
+      // every code exists in the DB before we try to resolve prerequisites.
+      let created = 0;
+      let updated = 0;
+
+      const upsertedIds = new Map(); // courseCode (upper) -> ObjectId
+
+      for (const row of rows) {
+        const codeUpper = row.courseCode.toUpperCase();
+        const existing = await Course.findOne({ courseCode: row.courseCode });
+
+        if (existing) {
+          existing.title = row.title;
+          existing.credits = row.credits;
+          existing.courseType = row.courseType;
+          existing.faculty = row.faculty;
+          existing.major = row.major;
+          existing.recommendedSemester = row.recommendedSemester;
+          existing.offeringSeason = row.offeringSeason;
+          existing.prerequisites = [];
+          await existing.save();
+          upsertedIds.set(codeUpper, existing._id);
+          updated++;
+        } else {
+          const created_doc = await Course.create({
+            ...row,
+            prerequisites: []
+          });
+          upsertedIds.set(codeUpper, created_doc._id);
+          created++;
+        }
+      }
+
+      // Step 3: Pass 2 — Now resolve prerequisites for every row.
+      // All CSV courses are in the DB, so intra-CSV refs will resolve.
+      for (const row of rows) {
+        if (!row.prerequisites || !row.prerequisites.trim()) continue;
+
+        const prerequisiteCodes = row.prerequisites
+          .split(';')
+          .map(c => c.trim().toUpperCase())
+          .filter(Boolean);
+
+        const uniqueCodes = [...new Set(prerequisiteCodes)];
+
+        // Check if any prerequisite codes are unknown (not in DB and not in CSV).
+        const dbCourses = await Course.find({
+          courseCode: { $in: uniqueCodes }
+        }).select('_id courseCode');
+
+        const dbMap = new Map(
+          dbCourses.map(c => [c.courseCode.toUpperCase(), c._id])
+        );
+
+        const missingCodes = uniqueCodes.filter(
+          code => !dbMap.has(code) && !csvCodesUpper.has(code)
+        );
+
+        if (missingCodes.length > 0) {
+          // Roll back: delete all newly created courses from this import.
+          await Course.deleteMany({
+            courseCode: { $in: [...csvCodesUpper] }
+          });
           return res.status(400).json({
-            message: 'CSV validation failed. No courses were imported.',
+            message: 'CSV import failed. No courses were imported.',
             errors: [
               {
-                message: prerequisiteResult.error,
-                courseCode: row.courseCode
+                courseCode: row.courseCode,
+                message: `Prerequisite course(s) not found: ${missingCodes.join(', ')}.`
               }
             ]
           });
         }
 
-        preparedCourses.push({
-          ...row,
-          prerequisites: prerequisiteResult.prerequisites
-        });
-      }
+        const prereqIds = uniqueCodes.map(code => dbMap.get(code));
 
-      // Step 3: Create new courses or update existing courses.
-      let created = 0;
-      let updated = 0;
-
-      for (const courseData of preparedCourses) {
-        const existingCourse = await Course.findOne({
-          courseCode: courseData.courseCode
-        });
-
-        if (existingCourse) {
-          existingCourse.title = courseData.title;
-          existingCourse.credits = courseData.credits;
-          existingCourse.courseType = courseData.courseType;
-          existingCourse.faculty = courseData.faculty;
-          existingCourse.major = courseData.major;
-          existingCourse.recommendedSemester =
-            courseData.recommendedSemester;
-          existingCourse.offeringSeason =
-            courseData.offeringSeason;
-          existingCourse.prerequisites =
-            courseData.prerequisites;
-
-          await existingCourse.save();
-          updated++;
-        } else {
-          await Course.create(courseData);
-          created++;
-        }
+        await Course.findOneAndUpdate(
+          { courseCode: row.courseCode },
+          { prerequisites: prereqIds }
+        );
       }
 
       res.status(200).json({
@@ -1281,7 +1316,7 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
         summary: {
           created,
           updated,
-          total: preparedCourses.length
+          total: rows.length
         }
       });
     } catch (error) {
