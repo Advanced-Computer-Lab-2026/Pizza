@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 
 const AcademicTermSchema = new mongoose.Schema({
   year: { type: Number, required: true },
+  schedulingRevision: { type: Number, default: 0, select: false },
   season: {
     type: String,
     enum: ['Winter', 'Spring', 'Summer'],

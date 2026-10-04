@@ -1,5 +1,78 @@
 # Pizza
 
+## Local development ports
+
+Run `npm.cmd run dev` from `server` and from `client` in separate terminals, then
+open **http://localhost:5173**. The frontend uses port 5173 with `strictPort` so it
+cannot silently move to another port when an existing frontend occupies 5173.
+Stop the previous frontend process before restarting it if the port is busy.
+
+The backend's default `CLIENT_ORIGIN` is `http://localhost:5173`. A frontend on
+another port can load read-only pages, but form submissions will fail with
+**Request origin could not be verified** unless `CLIENT_ORIGIN` is explicitly
+configured to match. After changing that environment variable, restart the backend.
+
+If a form shows an empty-response error, check that the backend has finished
+starting and that `http://localhost:5173/api/message` returns JSON. The frontend
+reports empty, interrupted and invalid server responses with readable messages.
+Run its API-response regression tests from `client` with `npm.cmd test`.
+
+## Course offering creation (Sprint 1 requirement 22)
+
+Administrators can open **Course Catalogue → Create course offering** to choose an existing course
+and term, assign instructors and eligible major/semester groups, and create
+lecture, tutorial and lab groups with one or more weekly meetings. Offerings are
+saved as unpublished drafts; counts start at zero and remaining seats are computed.
+
+See [the requirement 22 walkthrough](docs/requirement-22.md) for the code explanation,
+curriculum example and verification steps.
+
+## Course offering browsing (Sprint 1 requirement 23)
+
+Administrators can open **Course Catalogue → View course offerings**, select an
+academic term and inspect any of its published offerings or unpublished drafts.
+The details page shows instructors, eligible major/semester groups, publication
+status and every lecture, tutorial and lab group's meetings and capacities.
+Returning to the term list preserves the term selection.
+
+See [the requirement 23 walkthrough](docs/requirement-23.md) for the code explanation
+and ordered testing steps. Run both isolated HTTP suites from `server`:
+
+```sh
+node --test tests/course-offering-create.test.js tests/course-offering-view.test.js
+```
+
+## Course offering updates (Sprint 1 requirement 25)
+
+Under **Course Catalogue → View course offerings → View details**, Administrators
+can choose **Edit offering** or **Edit slot**. Updates preserve assigned counts and
+slot IDs, reject capacity reductions below assigned counts, prevent room,
+instructor and affected student/template timetable clashes, and reject stale edits.
+Creation, offering edits and seat allocation use a shared term lock in MongoDB
+transactions, requiring a replica set or sharded deployment.
+
+See [the requirement 25 walkthrough](docs/requirement-25.md) for the code explanation
+and ordered tests. Run all offering suites from `server`:
+
+```sh
+node --test tests/course-offering-create.test.js tests/course-offering-view.test.js tests/course-offering-update.test.js
+```
+
+## Course offering deletion (Sprint 1 requirement 26)
+
+Administrators can use **Delete offering** or **Delete slot** on the offering
+details page. Deletion requires confirmation and blocks assigned students,
+schedule/template references and stale versions. Group deletion preserves all
+other groups; offering deletion preserves the catalogue course. Transactions
+use the shared academic-term lock with seat allocation.
+
+See [the requirement 26 walkthrough](docs/requirement-26.md) for the implementation
+and manual verification steps. Run its isolated HTTP tests from `server`:
+
+```sh
+node --test tests/course-offering-delete.test.js
+```
+
 ## Advisor assignment (Sprint 1 requirements 14 and 15)
 
 Coordinators can open **Students → View**, select an active advisor and save the

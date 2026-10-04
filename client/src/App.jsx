@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
+import CourseOfferingCreate from './CourseOfferingCreate';
+import CourseOfferingsView from './CourseOfferingsView';
 import './App.css';
 
 const displayStatus = value => ({
@@ -91,7 +93,7 @@ function App() {
     return () => { active = false; };
   }, []);
 
-  function handleError(err) {
+  const handleError = useCallback(err => {
     if (err.status === 401) {
       setProfile(null);
       setNotifications([]);
@@ -99,7 +101,7 @@ function App() {
       setPassword('');
     }
     setError(err.message);
-  }
+  }, []);
 
   async function loadNotifications(cursor) {
     const data = await api('/notifications' + (cursor ? '?before=' + encodeURIComponent(cursor) : ''));
@@ -710,7 +712,7 @@ function App() {
             </button>
 
             <button
-              className={tab === 'courses' ? 'nav active' : 'nav'}
+              className={['courses', 'createOffering', 'offerings'].includes(tab) ? 'nav active' : 'nav'}
               disabled={busy}
               onClick={() => {
                 setTab('courses');
@@ -730,12 +732,15 @@ function App() {
       </aside>
       <section className="account-content">
         <p className="eyebrow">{profile.role}</p>
-        <h1 style={{ marginBottom: '1rem' }}>{tab === 'profile' ? 'My profile' : tab === 'notifications' ? 'Notifications' : tab === 'academicTerms' ? 'Academic Terms' : tab === 'courses' ? 'Course Catalogue' : tab === 'advisors' ? 'Advisor Management' : 'Student Management'}</h1>
-        <p className="muted">{tab === 'profile' ? 'Your university account and academic information.' : tab === 'notifications' ? 'Updates for your account, all in one place.' : tab === 'academicTerms' ? 'Create and update academic terms and their important registration and advising deadlines.' : tab === 'courses' ? 'Create, view, update and delete courses in the university catalogue.' : tab === 'advisors' ? 'Add advisors to the advising system and view active advisors.' : 'Search and manage students across the university.'}</p>
+        <h1 style={{ marginBottom: '1rem' }}>{tab === 'profile' ? 'My profile' : tab === 'notifications' ? 'Notifications' : tab === 'academicTerms' ? 'Academic Terms' : tab === 'courses' ? 'Course Catalogue' : tab === 'createOffering' ? 'Create course offering' : tab === 'offerings' ? 'Course offerings' : tab === 'advisors' ? 'Advisor Management' : 'Student Management'}</h1>
+        <p className="muted">{tab === 'profile' ? 'Your university account and academic information.' : tab === 'notifications' ? 'Updates for your account, all in one place.' : tab === 'academicTerms' ? 'Create and update academic terms and their important registration and advising deadlines.' : tab === 'courses' ? 'Create, view, update and delete courses in the university catalogue.' : tab === 'createOffering' ? 'Set up instructors, eligible student groups and weekly lecture, tutorial and lab meetings.' : tab === 'offerings' ? 'Choose an academic term and inspect its course offerings, instructors and weekly slots.' : tab === 'advisors' ? 'Add advisors to the advising system and view active advisors.' : 'Search and manage students across the university.'}</p>
         {notice && <p className="alert success" role="status">{notice}</p>}
         {error && <p className="alert error" role="alert">{error}</p>}
 
-        {tab === 'profile' ? <section className="profile-card">
+        {['createOffering', 'offerings'].includes(tab) ? <>
+          <button type="button" className="secondary" onClick={() => { setTab('courses'); setError(''); setNotice(''); loadCourses(); }}>Back to Course Catalogue</button>
+          {tab === 'createOffering' ? <CourseOfferingCreate onError={handleError} /> : <CourseOfferingsView onError={handleError} />}
+        </> : tab === 'profile' ? <section className="profile-card">
           <div className="profile-heading"><div className="avatar">{profile.fullName?.split(' ').map(part => part[0]).slice(0, 2).join('')}</div><div><h2>{profile.fullName}</h2><p className="muted">{profile.student ? profile.student.studentType + ' student' : profile.role}</p></div></div>
           <dl className="details"><div><dt>Full name</dt><dd>{profile.fullName}</dd></div><div><dt>GUC email</dt><dd>{profile.email}</dd></div><div><dt>Role</dt><dd>{profile.role}</dd></div>
             {profile.student && <><div><dt>Student ID</dt><dd>{profile.student.studentId}</dd></div><div><dt>Student type</dt><dd>{profile.student.studentType}</dd></div><div><dt>Major</dt><dd>{profile.student.major}</dd></div><div><dt>Current semester</dt><dd>{profile.student.currentSemester}</dd></div><div><dt>Academic standing</dt><dd>{profile.student.academicStanding}</dd></div><div><dt>Assigned advisor</dt><dd>{profile.student.assignedAdvisor ? <>{profile.student.assignedAdvisor.fullName}<br /><a href={'mailto:' + profile.student.assignedAdvisor.email}>{profile.student.assignedAdvisor.email}</a></> : 'Not assigned'}</dd></div><div><dt>Schedule status</dt><dd>{displayStatus(profile.student.scheduleStatus)}</dd></div></>}
@@ -1197,13 +1202,32 @@ function App() {
                         </p>
                       </div>
 
-                      <button
-                        className="secondary"
-                        disabled={busy}
-                        onClick={loadCourses}
-                      >
-                        Refresh
-                      </button>
+                      <div className="offering-actions">
+                        {profile.role === 'Administrator' && <button
+                          type="button"
+                          className="secondary"
+                          disabled={busy}
+                          onClick={() => { setTab('offerings'); setError(''); setNotice(''); }}
+                        >
+                          View course offerings
+                        </button>}
+                        {profile.role === 'Administrator' && <button
+                          type="button"
+                          className="primary"
+                          disabled={busy}
+                          onClick={() => { setTab('createOffering'); setError(''); setNotice(''); }}
+                        >
+                          Create course offering
+                        </button>}
+                        <button
+                          type="button"
+                          className="secondary"
+                          disabled={busy}
+                          onClick={loadCourses}
+                        >
+                          Refresh
+                        </button>
+                      </div>
                     </div>
 
                     <form
@@ -1345,7 +1369,7 @@ function App() {
                             value={courseForm.offeringSeason}
                             disabled={busy}
                             onChange={e =>
-                              setCourseFtalogueorm({
+                              setCourseForm({
                                 ...courseForm,
                                 offeringSeason: e.target.value
                               })
