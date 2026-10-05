@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
 import CourseOfferingCreate from './CourseOfferingCreate';
 import CourseOfferingsView from './CourseOfferingsView';
+import ScheduleTemplatesView from './ScheduleTemplatesView';
 import './App.css';
 
 const displayStatus = value => ({
@@ -727,20 +728,34 @@ function App() {
             <button className={tab === 'advisors' ? 'nav active' : 'nav'} disabled={busy} onClick={() => { setTab('advisors'); setError(''); setNotice(''); loadAdvisors(); }}>Advisors</button>
 
             <button className={tab === 'students' ? 'nav active' : 'nav'} disabled={busy} onClick={() => { setTab('students'); setError(''); setNotice(''); setStudents([]); setStudentCursor(null); loadStudents(); }}>Students</button>
+
+            {profile.role === 'Coordinator' && (
+              <button
+                className={tab === 'standardSchedules' ? 'nav active' : 'nav'}
+                disabled={busy}
+                onClick={() => {
+                  setTab('standardSchedules');
+                  setError('');
+                  setNotice('');
+                }}
+              >
+                Standard Schedules
+              </button>
+            )}
           </>
         )}
       </aside>
       <section className="account-content">
         <p className="eyebrow">{profile.role}</p>
-        <h1 style={{ marginBottom: '1rem' }}>{tab === 'profile' ? 'My profile' : tab === 'notifications' ? 'Notifications' : tab === 'academicTerms' ? 'Academic Terms' : tab === 'courses' ? 'Course Catalogue' : tab === 'createOffering' ? 'Create course offering' : tab === 'offerings' ? 'Course offerings' : tab === 'advisors' ? 'Advisor Management' : 'Student Management'}</h1>
-        <p className="muted">{tab === 'profile' ? 'Your university account and academic information.' : tab === 'notifications' ? 'Updates for your account, all in one place.' : tab === 'academicTerms' ? 'Create and update academic terms and their important registration and advising deadlines.' : tab === 'courses' ? 'Create, view, update and delete courses in the university catalogue.' : tab === 'createOffering' ? 'Set up instructors, eligible student groups and weekly lecture, tutorial and lab meetings.' : tab === 'offerings' ? 'Choose an academic term and inspect its course offerings, instructors and weekly slots.' : tab === 'advisors' ? 'Add advisors to the advising system and view active advisors.' : 'Search and manage students across the university.'}</p>
+        <h1 style={{ marginBottom: '1rem' }}>{tab === 'profile' ? 'My profile' : tab === 'notifications' ? 'Notifications' : tab === 'academicTerms' ? 'Academic Terms' : tab === 'courses' ? 'Course Catalogue' : tab === 'createOffering' ? 'Create course offering' : tab === 'offerings' ? 'Course offerings' : tab === 'standardSchedules' ? 'Standard Schedules' : tab === 'advisors' ? 'Advisor Management' : 'Student Management'}</h1>
+        <p className="muted">{tab === 'profile' ? 'Your university account and academic information.' : tab === 'notifications' ? 'Updates for your account, all in one place.' : tab === 'academicTerms' ? 'Create and update academic terms and their important registration and advising deadlines.' : tab === 'courses' ? 'Create, view, update and delete courses in the university catalogue.' : tab === 'createOffering' ? 'Set up instructors, eligible student groups and weekly lecture, tutorial and lab meetings.' : tab === 'offerings' ? 'Choose an academic term and inspect its course offerings, instructors and weekly slots.' : tab === 'standardSchedules' ? 'Create and update standard schedule templates and assign normal students to study groups.' : tab === 'advisors' ? 'Add advisors to the advising system and view active advisors.' : 'Search and manage students across the university.'}</p>
         {notice && <p className="alert success" role="status">{notice}</p>}
         {error && <p className="alert error" role="alert">{error}</p>}
 
         {['createOffering', 'offerings'].includes(tab) ? <>
           <button type="button" className="secondary" onClick={() => { setTab('courses'); setError(''); setNotice(''); loadCourses(); }}>Back to Course Catalogue</button>
           {tab === 'createOffering' ? <CourseOfferingCreate onError={handleError} /> : <CourseOfferingsView onError={handleError} />}
-        </> : tab === 'profile' ? <section className="profile-card">
+        </> : tab === 'standardSchedules' ? <ScheduleTemplatesView onError={handleError} /> : tab === 'profile' ? <section className="profile-card">
           <div className="profile-heading"><div className="avatar">{profile.fullName?.split(' ').map(part => part[0]).slice(0, 2).join('')}</div><div><h2>{profile.fullName}</h2><p className="muted">{profile.student ? profile.student.studentType + ' student' : profile.role}</p></div></div>
           <dl className="details"><div><dt>Full name</dt><dd>{profile.fullName}</dd></div><div><dt>GUC email</dt><dd>{profile.email}</dd></div><div><dt>Role</dt><dd>{profile.role}</dd></div>
             {profile.student && <><div><dt>Student ID</dt><dd>{profile.student.studentId}</dd></div><div><dt>Student type</dt><dd>{profile.student.studentType}</dd></div><div><dt>Major</dt><dd>{profile.student.major}</dd></div><div><dt>Current semester</dt><dd>{profile.student.currentSemester}</dd></div><div><dt>Academic standing</dt><dd>{profile.student.academicStanding}</dd></div><div><dt>Assigned advisor</dt><dd>{profile.student.assignedAdvisor ? <>{profile.student.assignedAdvisor.fullName}<br /><a href={'mailto:' + profile.student.assignedAdvisor.email}>{profile.student.assignedAdvisor.email}</a></> : 'Not assigned'}</dd></div><div><dt>Schedule status</dt><dd>{displayStatus(profile.student.scheduleStatus)}</dd></div></>}

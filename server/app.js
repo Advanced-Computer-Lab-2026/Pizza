@@ -10,6 +10,7 @@ const StudentProfile = require('./models/StudentProfile');
 const AcademicTerm = require('./models/AcademicTerm');
 const Course = require('./models/Course');
 const courseOfferingRoutes = require('./routes/courseOfferings');
+const scheduleTemplateRoutes = require('./routes/scheduleTemplates');
 const Schedule = require('./models/Schedule');
 const Notification = require('./models/Notification');
 const AdvisorAssignmentHistory = require('./models/AdvisorAssignmentHistory');
@@ -1337,6 +1338,7 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
 
   // REQ 22: creation and form choices are restricted to administrators.
   app.use('/api/course-offerings', authenticated, authorize(['Administrator']), courseOfferingRoutes);
+app.use('/api/schedule-templates', authenticated, authorize(['Coordinator']), scheduleTemplateRoutes);
 
   app.use('/api', (req, res) => res.status(404).json({ message: 'Endpoint not found.' }));
   app.use((error, req, res, next) => {

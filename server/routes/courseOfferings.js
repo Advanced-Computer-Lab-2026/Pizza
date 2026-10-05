@@ -7,6 +7,7 @@ const CourseOffering = require('../models/CourseOffering');
 const { OfferingError, createOffering } = require('../services/courseOfferings');
 const { updateOffering } = require('../services/courseOfferingUpdates');
 const { deleteOffering } = require('../services/courseOfferingDeletes');
+const { updatePublication } = require('../services/courseOfferingPublication');
 
 const router = express.Router();
 
@@ -83,6 +84,34 @@ router.patch('/:id/slots/:slotId', async (req, res) => {
   const offering = await updateOffering({ offeringId: req.params.id, slotId: req.params.slotId, body: req.body });
   await offering.populate(offeringDetails);
   res.json({ offering, message: 'Slot updated successfully.' });
+});
+
+// REQ 27: administrators can publish or unpublish a course offering.
+router.patch('/:id/publication', async (req, res) => {
+  if (!validId(req.params.id)) return res.status(400).json({ message: 'Invalid course offering ID.' });
+
+  if (
+    !req.body ||
+    typeof req.body !== 'object' ||
+    Array.isArray(req.body) ||
+    Object.keys(req.body).some(key => !['isPublished', 'expectedVersion'].includes(key))
+  ) {
+    return res.status(400).json({
+      message: 'A publication state and expected version are required.'
+    });
+  }
+  const offering = await updatePublication({
+    offeringId: req.params.id,
+    isPublished: req.body?.isPublished,
+    expectedVersion: req.body?.expectedVersion
+  });
+  await offering.populate(offeringDetails);
+  res.json({
+    offering,
+    message: offering.isPublished
+      ? 'Course offering published successfully.'
+      : 'Course offering unpublished successfully.'
+  });
 });
 
 // REQ 26: authorization is applied to this router by app.js.

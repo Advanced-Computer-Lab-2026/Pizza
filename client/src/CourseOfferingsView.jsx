@@ -28,6 +28,8 @@ export default function CourseOfferingsView({ onError }) {
   const [notice, setNotice] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
+  const [publicationBusy, setPublicationBusy] = useState(false);
+  const [publicationError, setPublicationError] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -96,6 +98,35 @@ export default function CourseOfferingsView({ onError }) {
     } finally { setDeleting(false); }
   }
 
+  async function updatePublication() {
+    if (!offering) return;
+    const nextPublished = !offering.isPublished;
+    setPublicationBusy(true);
+    setPublicationError('');
+    setNotice('');
+
+    try {
+      const data = await api(
+        '/course-offerings/' + encodeURIComponent(offering._id) + '/publication',
+        {
+          method: 'PATCH',
+          body: {
+            isPublished: nextPublished,
+            expectedVersion: offering.__v || 0
+          }
+        }
+      );
+      setOffering(data.offering);
+      setNotice(data.message);
+      refreshList();
+    } catch (err) {
+      setPublicationError(err.message);
+      if (err.status === 401) onError(err);
+    } finally {
+      setPublicationBusy(false);
+    }
+  }
+
   const selectedTerm = terms?.find(term => term._id === termId);
   const loadingDetails = offeringId && !offering && !detailError;
 
@@ -112,15 +143,27 @@ export default function CourseOfferingsView({ onError }) {
     {loadingDetails && <p role="status">Loading offering details…</p>}
     {detailError && <p className="alert error" role="alert">{detailError}</p>}
     {deleteError && <p className="alert error" role="alert">{deleteError}</p>}
+    {publicationError && <p className="alert error" role="alert">{publicationError}</p>}
     {deleting && <p role="status">Deleting…</p>}
+    {publicationBusy && <p role="status">{offering?.isPublished ? 'Unpublishing…' : 'Publishing…'}</p>}
     {notice && <p className="alert success" role="status">{notice}</p>}
     {offering && <>
       <div className="profile-card offering-detail-card">
         <div className="offering-browser-heading"><h2>{offering.course?.courseCode || 'Course unavailable'} — {offering.course?.title || 'Catalogue record unavailable'}</h2><PublicationStatus published={offering.isPublished} /></div>
         {!offering.isPublished && <p className="muted">This offering is unpublished and cannot be used for scheduling.</p>}
         <div className="offering-actions">
-          <button type="button" className="secondary" disabled={deleting} onClick={() => { setEditing({ slotId: null }); setNotice(''); setDeleteError(''); }}>Edit offering</button>
-          <button type="button" className="secondary danger" disabled={deleting || offering.slots.some(slot => slot.assignedCount > 0)} onClick={() => remove()} >Delete offering</button>
+          <button
+            type="button"
+            className="primary"
+            disabled={deleting || publicationBusy}
+            onClick={updatePublication}
+          >
+            {publicationBusy
+              ? (offering.isPublished ? 'Unpublishing…' : 'Publishing…')
+              : (offering.isPublished ? 'Unpublish offering' : 'Publish offering')}
+          </button>
+          <button type="button" className="secondary" disabled={deleting || publicationBusy} onClick={() => { setEditing({ slotId: null }); setNotice(''); setDeleteError(''); setPublicationError(''); }}>Edit offering</button>
+          <button type="button" className="secondary danger" disabled={deleting || publicationBusy || offering.slots.some(slot => slot.assignedCount > 0)} onClick={() => remove()} >Delete offering</button>
         </div>
         {offering.slots.some(slot => slot.assignedCount > 0) && <p className="muted">Move or remove assigned students before deleting this offering.</p>}
         <dl className="details">
