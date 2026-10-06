@@ -1,3 +1,5 @@
+const registeredCourseDetails = require('./registeredCourseDetails');
+
 // Count courses, not their lecture/tutorial/lab meetings. Draft choices are not registrations.
 function registeredCourses(schedule) {
   if (schedule.status !== 'Processed') return null;
@@ -10,7 +12,8 @@ function registeredCourses(schedule) {
     if (id) seen.add(id);
     const creditHours = Number.isFinite(course?.credits) && course.credits >= 0 ? course.credits : null;
     courses.push({ id: id || `missing-${index}`, courseCode: course?.courseCode || null,
-      courseName: course?.title || null, creditHours });
+      courseName: course?.title || null, creditHours,
+      components: registeredCourseDetails(entry, schedule.term) });
   }
   courses.sort((a, b) => (a.courseCode || '').localeCompare(b.courseCode || ''));
   return {
