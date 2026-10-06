@@ -5,6 +5,7 @@ const { updateScheduleTemplate } = require('../services/scheduleTemplateUpdates'
 const { assignStudentToScheduleGroup } = require('../services/studentScheduleAssignment');
 const CourseOffering = require('../models/CourseOffering');
 const AcademicTerm = require('../models/AcademicTerm');
+const ScheduleTemplate = require('../models/ScheduleTemplate');
 
 const router = express.Router();
 
@@ -18,6 +19,34 @@ router.get('/terms', async (req, res) => {
     .select('year season termCode termStart termEnd');
 
   res.json({ terms });
+});
+
+router.get('/', async (req, res) => {
+  try {
+    if (!validId(req.query.term)) {
+      return res.status(400).json({ message: 'Select a valid academic term.' });
+    }
+
+    const term = await AcademicTerm.findById(req.query.term).select('_id');
+    if (!term) {
+      return res.status(404).json({ message: 'Academic term not found.' });
+    }
+
+    const templates = await ScheduleTemplate.find({
+      term: term._id
+    })
+      .populate([
+        { path: 'courses.course', select: 'courseCode title credits courseType' },
+        { path: 'courses.offering', select: 'course term slots' }
+      ])
+      .sort({ major: 1, semester: 1, groupNumber: 1, _id: 1 });
+
+    res.json({ templates });
+  } catch (error) {
+    res.status(error.status || 400).json({
+      message: error.message || 'Unable to load standard schedule templates.'
+    });
+  }
 });
 
 router.get('/published-offerings', async (req, res) => {

@@ -60,10 +60,12 @@ export default function ScheduleTemplatesView({ onError }) {
 
     Promise.all([
       api('/schedule-templates/published-offerings?term=' + encodeURIComponent(termId)),
+      api('/schedule-templates?term=' + encodeURIComponent(termId)),
       api('/students?studentType=Normal')
     ])
-      .then(([offeringData, studentData]) => {
+      .then(([offeringData, templateData, studentData]) => {
         setOfferings((offeringData.offerings || []).filter(item => item.isPublished));
+        setTemplates(templateData.templates || []);
         setStudents(studentData.students || []);
       })
       .catch(err => {
@@ -130,6 +132,7 @@ export default function ScheduleTemplatesView({ onError }) {
       });
 
       setNotice(data.message);
+      setTemplates(current => [...current, data.template]);
       setSelectedTemplate(data.template);
       setMajor(data.template.major);
       setSemester(data.template.semester);
@@ -185,6 +188,11 @@ export default function ScheduleTemplatesView({ onError }) {
       });
 
       setNotice(data.message);
+      setTemplates(current =>
+        current.map(template =>
+          template._id === data.template._id ? data.template : template
+        )
+      );
       setSelectedTemplate(data.template);
     } catch (err) {
       setError(err.message);
@@ -259,6 +267,39 @@ export default function ScheduleTemplatesView({ onError }) {
 
       {termId && (
         <>
+          {templates.length > 0 && (
+            <div className="profile-card">
+              <h2>Existing standard schedule templates</h2>
+
+              <label>
+                Select template to update
+                <select
+                  value={selectedTemplate?._id || ''}
+                  disabled={busy}
+                  onChange={event => {
+                    const template = templates.find(
+                      item => item._id === event.target.value
+                    );
+
+                    if (template) {
+                      editTemplate(template);
+                    } else {
+                      resetForm();
+                    }
+                  }}
+                >
+                  <option value="">Create a new template</option>
+
+                  {templates.map(template => (
+                    <option key={template._id} value={template._id}>
+                      {template.major} — Semester {template.semester} — Group {template.groupNumber} — {template.status}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          )}
+
           <div className="profile-card">
             <h2>{selectedTemplate ? 'Update standard schedule template' : 'Create standard schedule template'}</h2>
 
