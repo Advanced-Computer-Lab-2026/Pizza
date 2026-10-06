@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from './api';
+import RegisteredCourses from './RegisteredCourses';
 import './WeeklySchedule.css';
 
 const days = ['Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
@@ -52,6 +53,7 @@ export default function WeeklySchedule({ role, studentId = '', onError }) {
       {!schedule ? <p className="empty" role="status">{data.message}</p> : <>
         <p><strong>{statusNames[schedule.status] || schedule.status}</strong> · {schedule.isFinal ? 'Final schedule' : 'Draft — not final'}
           {schedule.groupNumber != null && ` · Study group ${schedule.groupNumber}`} · Read only</p>
+        <RegisteredCourses registration={schedule.registeredCourses} />
         {schedule.issues.length > 0 && <div className="alert error" role="status">
           <strong>Some schedule details need attention.</strong>
           <ul>{schedule.issues.map(issue => <li key={issue}>{issue}</li>)}</ul>

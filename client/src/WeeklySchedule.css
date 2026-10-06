@@ -1,4 +1,12 @@
 .weekly-schedule { margin-top: 24px; min-width: 0; }
+.registered-courses { margin: 24px 0; padding: 20px; background: white; border: 1px solid #dfe6e0; border-radius: 8px; }
+.registered-courses h2 { font-size: 20px; margin: 0 0 16px; }
+.registered-courses-scroll { overflow-x: auto; }
+.registered-courses table { width: 100%; border-collapse: collapse; text-align: left; font-size: 14px; }
+.registered-courses caption { text-align: left; color: #63716a; margin-bottom: 12px; }
+.registered-courses th, .registered-courses td { padding: 12px; border-bottom: 1px solid #dfe6e0; overflow-wrap: anywhere; }
+.registered-courses thead, .registered-courses tfoot { background: #f4f8f5; }
+.registered-courses tfoot { font-weight: 700; }
 .account-content { min-width: 0; }
 .schedule-search { padding: 20px; background: white; border: 1px solid #dfe6e0; border-radius: 8px; }
 .schedule-search > div { display: flex; align-items: center; gap: 12px; }

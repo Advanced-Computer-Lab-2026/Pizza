@@ -4,6 +4,7 @@ const StudentProfile = require('../models/StudentProfile');
 const AcademicTerm = require('../models/AcademicTerm');
 const Schedule = require('../models/Schedule');
 const { resolveCalendar, studentCanView } = require('../services/scheduleView');
+const registeredCourses = require('../services/registeredCourses');
 const router = express.Router();
 
 async function view(req, res) {
@@ -27,7 +28,7 @@ async function view(req, res) {
     studentType: student.studentType }, term: term ? { termCode: term.termCode, year: term.year, season: term.season } : null };
   if (!term) return res.json({ ...summary, schedule: null, message: 'No current academic term has been configured.' });
   const schedule = await Schedule.findOne({ student: student._id, term: term._id })
-    .populate('courses.course', 'courseCode title')
+    .populate('courses.course', 'courseCode title credits')
     .populate('courses.offering', 'course term isPublished slots')
     .populate('reviewValidation.validatedBy', 'role');
   const unavailable = () => res.json({ ...summary, schedule: null,
@@ -37,7 +38,7 @@ async function view(req, res) {
   if (self && !studentCanView(student, schedule, calendar)) return unavailable();
   res.json({ ...summary, schedule: { status: schedule.status, version: schedule.version,
     groupNumber: schedule.groupNumber, isFinal: schedule.status === 'Processed',
-    updatedAt: schedule.updatedAt, ...calendar } });
+    updatedAt: schedule.updatedAt, registeredCourses: registeredCourses(schedule), ...calendar } });
 }
 
 router.get('/me', view);
