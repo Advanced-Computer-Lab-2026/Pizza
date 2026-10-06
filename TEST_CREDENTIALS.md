@@ -30,6 +30,15 @@ All student accounts have active student profiles and are enrolled in Computer S
 
 ## 🛠️ Testing Workflows
 
+### Course Offerings & Schedule Template
+
+The following course offerings are available:
+
+- `CSEN 1001` — Computer and Network Security
+- `CSEN301` — Data Structures and Algorithms
+
+A schedule template has been created from these offerings for **Semester 3, Group 1**. It is assigned to **Nour Mohamed** only.
+
 ### Advising student for requirements 14 and 15 — pending database creation
 
 Database creation has not been verified. Run `node scripts/add-advising-student.js`
