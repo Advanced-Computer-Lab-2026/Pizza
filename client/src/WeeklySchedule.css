@@ -1,0 +1,23 @@
+.weekly-schedule { margin-top: 24px; min-width: 0; }
+.account-content { min-width: 0; }
+.schedule-search { padding: 20px; background: white; border: 1px solid #dfe6e0; border-radius: 8px; }
+.schedule-search > div { display: flex; align-items: center; gap: 12px; }
+.schedule-search input { margin: 0; flex: 1; min-width: 0; }
+.schedule-search button { white-space: nowrap; }
+.schedule-heading { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin: 24px 0 16px; }
+.schedule-heading h2 { margin-bottom: 6px; }
+.week-scroll { overflow-x: auto; border: 1px solid #dfe6e0; border-radius: 8px; background: white; margin-top: 20px; }
+.week-scroll:focus-visible { outline: 2px solid #173f35; outline-offset: 3px; }
+.week-calendar { display: grid; grid-template-columns: repeat(7, minmax(155px, 1fr)); min-width: 1085px; }
+.week-day { border-right: 1px solid #dfe6e0; min-width: 0; padding: 0 8px 20px; }
+.week-day:last-child { border-right: 0; }
+.week-day h3 { text-align: center; background: #f4f8f5; padding: 16px 4px; margin: 0 -8px 12px; font-size: 14px; border-bottom: 1px solid #dfe6e0; }
+.week-event { border-left: 3px solid #286348; background: #edf6ef; border-radius: 4px; padding: 12px 9px; margin-bottom: 10px; overflow-wrap: anywhere; }
+.week-event.event-tutorial { border-color: #32689a; background: #edf3fa; }
+.week-event.event-lab { border-color: #84529b; background: #f6eef9; }
+.week-event h4 { margin: 10px 0 6px; font-size: 14px; }
+.week-event p { margin: 7px 0; font-size: 12px; line-height: 1.5; color: #253530; }
+.week-event .meeting-time { font-weight: 700; margin-top: 0; }
+.day-off { text-align: center; color: #63716a; font-size: 13px; padding: 24px 0; }
+@media (max-width: 800px) { .account-layout > aside { flex-wrap: wrap; } }
+@media (max-width: 600px) { .schedule-search > div { flex-direction: column; align-items: stretch; } }

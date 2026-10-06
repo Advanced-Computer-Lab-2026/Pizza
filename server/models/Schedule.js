@@ -38,6 +38,18 @@ const ScheduleSchema = new mongoose.Schema({
     default: 'Draft'
   },
   version: { type: Number, default: 1 },
+  // Written by the advising workflow only after validating this exact version.
+  // Missing or stale validation keeps non-final schedules private from students.
+  reviewValidation: {
+    type: new mongoose.Schema({
+      version: { type: Number, required: true },
+      validatedAt: { type: Date, required: true },
+      validatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+      requiredCourses: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Course' }],
+      blockingIssues: { type: [String], default: [] }
+    }, { _id: false }),
+    default: undefined
+  },
   courses: [{
     course: { type: mongoose.Schema.Types.ObjectId, ref: 'Course' },
     offering: { type: mongoose.Schema.Types.ObjectId, ref: 'CourseOffering' },
