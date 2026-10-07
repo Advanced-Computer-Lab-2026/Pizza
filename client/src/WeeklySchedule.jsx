@@ -5,6 +5,7 @@ import './WeeklySchedule.css';
 
 import WeeklyCalendar from './WeeklyCalendar';
 import SwapDestinations from './SwapDestinations';
+import { canExportSchedule, downloadSchedule, printSchedule } from './scheduleExport';
 const statusNames = { ReadyForReview: 'Ready for student review', ChangeRequestPending: 'Change request pending',
   PendingApproval: 'Pending approval', AwaitingPaymentChoice: 'Awaiting payment choice',
   ReadyToProcess: 'Ready to process', Deferred: 'Deferred to next installment' };
@@ -52,6 +53,17 @@ export default function WeeklySchedule({ role, studentId = '', onError }) {
         <p className="muted">{data.student.studentId} · {data.student.studentType} student{data.term && ` · ${data.term.termCode}`}</p>
       </div><button type="button" className="secondary" onClick={() => { setError(''); setRevision(value => value + 1); }}>Refresh</button></div>
       {!schedule ? <p className="empty" role="status">{data.message}</p> : <>
+        {canExportSchedule(role, data) && <div className="schedule-export-actions">
+          <button type="button" className="secondary" onClick={() => {
+            setError('');
+            try { downloadSchedule(data); } catch (err) { setError(err.message); }
+          }}>Download schedule (HTML)</button>
+          <button type="button" className="primary" onClick={() => {
+            setError('');
+            try { printSchedule(data, err => setError(err.message)); } catch (err) { setError(err.message); }
+          }}>Print / Save as PDF</button>
+          <p className="muted">The download opens in your browser. To save a PDF, select Save as PDF in the print dialog.</p>
+        </div>}
         <p><strong>{statusNames[schedule.status] || schedule.status}</strong> · {schedule.isFinal ? 'Final schedule' : 'Draft — not final'}
           {schedule.groupNumber != null && ` · Study group ${schedule.groupNumber}`} · Read only</p>
         <RegisteredCourses registration={schedule.registeredCourses} />
