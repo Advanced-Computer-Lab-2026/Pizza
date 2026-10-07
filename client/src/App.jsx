@@ -668,7 +668,7 @@ function App() {
 
   if (loading) return <main className="loading" role="status">Opening your account…</main>;
 
-  return <div className="portal">
+  return <div className={profile ? 'portal' : 'portal auth-portal'}>
     <header className="topbar"><a className="brand" href="/"><span className="brand-mark">GUC</span><span>Student & advising portal</span></a>
       {profile && <button className="secondary" disabled={busy} onClick={logout}>Log out</button>}
     </header>

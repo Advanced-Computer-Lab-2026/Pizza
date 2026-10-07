@@ -9,6 +9,24 @@
 .welcome-note { margin-top:70px; border-top:1px solid #cdd7d1; padding-top:23px; display:flex; gap:22px; font-size:12px; color:#64766c; line-height:1.7; }
 .welcome-note span { font-weight:700; color:#946621; white-space:nowrap; }
 .auth-card { background:white; border:1px solid #e0e6e2; border-radius:12px; padding:38px; box-shadow:0 12px 50px #1d483508; }
+.auth-portal { background:#f3f7fd; color:#23354d; }
+.auth-portal .topbar, .auth-portal footer { border-color:#dce5f2; }
+.auth-portal .brand { color:#23354d; }
+.auth-portal .brand-mark { background:#1e40af; }
+.auth-portal .eyebrow { color:#416da5; }
+.auth-portal .welcome h1 { color:#173b75; }
+.auth-portal .welcome > p:not(.eyebrow), .auth-portal .muted { color:#62738c; }
+.auth-portal .welcome-note { border-color:#ccd9ee; color:#62738c; }
+.auth-portal .welcome-note span { color:#2563eb; }
+.auth-portal .auth-card { border-color:#dce5f2; box-shadow:0 12px 50px #1e40af0d; }
+.auth-portal input { border-color:#c9d6e9; color:#23354d; }
+.auth-portal input:focus { border-color:#2563eb; box-shadow:0 0 0 3px #2563eb1a; }
+.auth-portal .primary { background:#2563eb; }
+.auth-portal .primary:hover { background:#1d4ed8; }
+.auth-portal .text-button { color:#1d4ed8; }
+.auth-portal .account-note { border-color:#e1e8f4; color:#697b95; }
+.auth-portal .field-hint, .auth-portal footer { color:#697b95; }
+.auth-portal button:focus-visible, .auth-portal a:focus-visible { outline-color:#60a5fa; }
 h2 { font-size:23px; font-weight:600; letter-spacing:-.6px; margin-bottom:12px; }
 .muted { color:#68756f; font-size:14px; line-height:1.7; }
 form { display:flex; flex-direction:column; margin-top:28px; }
