@@ -3,7 +3,8 @@ import { api } from './api';
 import RegisteredCourses from './RegisteredCourses';
 import './WeeklySchedule.css';
 
-const days = ['Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+import WeeklyCalendar from './WeeklyCalendar';
+import SwapDestinations from './SwapDestinations';
 const statusNames = { ReadyForReview: 'Ready for student review', ChangeRequestPending: 'Change request pending',
   PendingApproval: 'Pending approval', AwaitingPaymentChoice: 'Awaiting payment choice',
   ReadyToProcess: 'Ready to process', Deferred: 'Deferred to next installment' };
@@ -59,22 +60,9 @@ export default function WeeklySchedule({ role, studentId = '', onError }) {
           <ul>{schedule.issues.map(issue => <li key={issue}>{issue}</li>)}</ul>
         </div>}
         <p className="muted">{schedule.issues.length ? 'Days without assigned meetings' : 'Days off'}: {schedule.daysOff.length ? schedule.daysOff.join(', ') : 'None'}. Times are campus local time.</p>
-        <div className="week-scroll" tabIndex={0} role="region" aria-label="Weekly calendar, scroll horizontally to see all seven days">
-          <div className="week-calendar">
-            {days.map(day => {
-              const events = schedule.events.filter(event => event.day === day);
-              return <section className="week-day" key={day} aria-label={day}>
-                <h3>{day}</h3>
-                {events.length === 0 ? <p className="day-off">{schedule.issues.length ? 'No assigned meetings' : 'Day off'}</p> : events.map(event => <article key={event.id} className={`week-event event-${event.type.toLowerCase()}`}>
-                  <p className="meeting-time">{event.startTime}–{event.endTime}</p>
-                  <h4>{event.courseCode}</h4><p>{event.courseName}</p>
-                  <p><strong>{event.type}</strong> · Group {event.groupNumber}</p>
-                  <p>Location: {event.room}</p>
-                </article>)}
-              </section>;
-            })}
-          </div>
-        </div>
+        <WeeklyCalendar schedule={schedule} />
+        {role === 'Student' && data.student.studentType === 'Normal' && schedule.isFinal &&
+          <SwapDestinations key={requestKey} onError={onError} />}
       </>}
     </>}
   </section>;

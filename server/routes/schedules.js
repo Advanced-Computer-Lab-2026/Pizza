@@ -5,6 +5,8 @@ const AcademicTerm = require('../models/AcademicTerm');
 const Schedule = require('../models/Schedule');
 const { resolveCalendar, studentCanView } = require('../services/scheduleView');
 const registeredCourses = require('../services/registeredCourses');
+const ScheduleTemplate = require('../models/ScheduleTemplate');
+const { eligibleDestinations } = require('../services/scheduleSwapDestinations');
 const router = express.Router();
 
 async function view(req, res) {
@@ -40,6 +42,26 @@ async function view(req, res) {
     groupNumber: schedule.groupNumber, isFinal: schedule.status === 'Processed',
     updatedAt: schedule.updatedAt, registeredCourses: registeredCourses(schedule), ...calendar } });
 }
+
+router.get('/me/swap-destinations', async (req, res) => {
+  if (req.user.role !== 'Student') return res.status(403).json({ message: 'Only normal students may view swap destination groups.' });
+  const student = await StudentProfile.findOne({ user: req.user._id });
+  if (!student || student.studentType !== 'Normal') {
+    return res.status(403).json({ message: 'Only normal students may view swap destination groups.' });
+  }
+  const term = await AcademicTerm.findOne({ isCurrent: true }).sort({ termStart: -1 });
+  if (!term) return res.json({ groups: [], message: 'No current academic term has been configured.' });
+  const schedule = await Schedule.findOne({ student: student._id, term: term._id })
+    .populate('courses.course', 'courseCode');
+  if (!schedule || schedule.scheduleType !== 'Normal' || schedule.status !== 'Processed') {
+    return res.json({ groups: [], message: 'Your processed standard schedule is not available yet.' });
+  }
+  const templates = await ScheduleTemplate.find({ term: schedule.term, status: 'Published' })
+    .populate('courses.course', 'courseCode title')
+    .populate('courses.offering', 'course term isPublished slots');
+  const groups = eligibleDestinations(schedule, templates);
+  res.json({ groups, message: groups.length ? null : 'No eligible destination groups match your registered subjects.' });
+});
 
 router.get('/me', view);
 router.get('/students/:id', view);
