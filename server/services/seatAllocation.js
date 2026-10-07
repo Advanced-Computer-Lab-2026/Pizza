@@ -2,6 +2,7 @@ const Schedule = require('../models/Schedule');
 const CourseOffering = require('../models/CourseOffering');
 const { meetingsFor, overlaps } = require('../models/shared/meetings');
 const transaction = require('./transactions');
+const lockTerms = require('./schedulingLock');
 
 const components = { lectureSlotId: 'Lecture', tutorialSlotId: 'Tutorial', labSlotId: 'Lab' };
 
@@ -13,6 +14,7 @@ async function assignCourseSlots({ scheduleId, courseId, expectedVersion, slots 
   return transaction(async session => {
     const schedule = await Schedule.findById(scheduleId).session(session);
     if (!schedule || schedule.version !== expectedVersion) throw new Error('Schedule changed; reload before editing');
+    await lockTerms([schedule.term], session);
     const entries = schedule.courses.filter(entry => String(entry.course) === String(courseId));
     if (entries.length !== 1) throw new Error('Expected exactly one matching schedule course');
     const entry = entries[0];
@@ -75,6 +77,7 @@ async function setSlotCapacity({ offeringId, slotId, maxCapacity }) {
   if (!Number.isInteger(maxCapacity) || maxCapacity < 0) throw new Error('Invalid capacity');
   return transaction(async session => {
     const offering = await CourseOffering.findById(offeringId).session(session);
+    if (offering) await lockTerms([offering.term], session);
     const slot = offering?.slots.find(item => item.slotId === slotId);
     if (!slot) throw new Error('Unknown slot');
     if (maxCapacity < slot.assignedCount) throw new Error('Capacity is below assigned count');

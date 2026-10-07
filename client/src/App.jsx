@@ -1,5 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
+import CourseOfferingCreate from './CourseOfferingCreate';
+import CourseOfferingsView from './CourseOfferingsView';
+import ScheduleTemplatesView from './ScheduleTemplatesView';
+import WeeklySchedule from './WeeklySchedule';
+import WalletView from './WalletView';
 import './App.css';
 
 const displayStatus = value => ({
@@ -22,6 +27,7 @@ function App() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [tab, setTab] = useState('profile');
+  const [scheduleStudentId, setScheduleStudentId] = useState('');
   const [notifications, setNotifications] = useState([]);
   const [nextCursor, setNextCursor] = useState(null);
   const [unread, setUnread] = useState(0);
@@ -91,7 +97,7 @@ function App() {
     return () => { active = false; };
   }, []);
 
-  function handleError(err) {
+  const handleError = useCallback(err => {
     if (err.status === 401) {
       setProfile(null);
       setNotifications([]);
@@ -99,7 +105,7 @@ function App() {
       setPassword('');
     }
     setError(err.message);
-  }
+  }, []);
 
   async function loadNotifications(cursor) {
     const data = await api('/notifications' + (cursor ? '?before=' + encodeURIComponent(cursor) : ''));
@@ -662,7 +668,7 @@ function App() {
 
   if (loading) return <main className="loading" role="status">Opening your account…</main>;
 
-  return <div className="portal">
+  return <div className={profile ? 'portal' : 'portal auth-portal'}>
     <header className="topbar"><a className="brand" href="/"><span className="brand-mark">GUC</span><span>Student & advising portal</span></a>
       {profile && <button className="secondary" disabled={busy} onClick={logout}>Log out</button>}
     </header>
@@ -693,6 +699,11 @@ function App() {
       <aside>
         <p className="eyebrow">MY ACCOUNT</p>
         <button className={tab === 'profile' ? 'nav active' : 'nav'} onClick={() => { setTab('profile'); setError(''); }}>My profile</button>
+        <button className={tab === 'weeklySchedule' ? 'nav active' : 'nav'} onClick={() => {
+          setScheduleStudentId(''); setTab('weeklySchedule'); setError(''); setNotice('');
+        }}>{profile.role === 'Student' ? 'My weekly schedule' : 'Weekly schedules'}</button>
+        {profile.role === 'Student' && profile.student?.studentType === 'Advising' &&
+          <button className={tab === 'wallet' ? 'nav active' : 'nav'} onClick={() => { setTab('wallet'); setError(''); setNotice(''); }}>My wallet</button>}
         <button className={tab === 'notifications' ? 'nav active' : 'nav'} disabled={busy} onClick={() => { setTab('notifications'); refreshNotifications(); }}>Notifications {unread > 0 && <span className="badge">{unread}</span>}</button>
         {(profile.role === 'Coordinator' || profile.role === 'Administrator') && (
           <>
@@ -710,7 +721,7 @@ function App() {
             </button>
 
             <button
-              className={tab === 'courses' ? 'nav active' : 'nav'}
+              className={['courses', 'createOffering', 'offerings'].includes(tab) ? 'nav active' : 'nav'}
               disabled={busy}
               onClick={() => {
                 setTab('courses');
@@ -725,17 +736,34 @@ function App() {
             <button className={tab === 'advisors' ? 'nav active' : 'nav'} disabled={busy} onClick={() => { setTab('advisors'); setError(''); setNotice(''); loadAdvisors(); }}>Advisors</button>
 
             <button className={tab === 'students' ? 'nav active' : 'nav'} disabled={busy} onClick={() => { setTab('students'); setError(''); setNotice(''); setStudents([]); setStudentCursor(null); loadStudents(); }}>Students</button>
+
+            {profile.role === 'Coordinator' && (
+              <button
+                className={tab === 'standardSchedules' ? 'nav active' : 'nav'}
+                disabled={busy}
+                onClick={() => {
+                  setTab('standardSchedules');
+                  setError('');
+                  setNotice('');
+                }}
+              >
+                Standard Schedules
+              </button>
+            )}
           </>
         )}
       </aside>
       <section className="account-content">
         <p className="eyebrow">{profile.role}</p>
-        <h1 style={{ marginBottom: '1rem' }}>{tab === 'profile' ? 'My profile' : tab === 'notifications' ? 'Notifications' : tab === 'academicTerms' ? 'Academic Terms' : tab === 'courses' ? 'Course Catalogue' : tab === 'advisors' ? 'Advisor Management' : 'Student Management'}</h1>
-        <p className="muted">{tab === 'profile' ? 'Your university account and academic information.' : tab === 'notifications' ? 'Updates for your account, all in one place.' : tab === 'academicTerms' ? 'Create and update academic terms and their important registration and advising deadlines.' : tab === 'courses' ? 'Create, view, update and delete courses in the university catalogue.' : tab === 'advisors' ? 'Add advisors to the advising system and view active advisors.' : 'Search and manage students across the university.'}</p>
+        <h1 style={{ marginBottom: '1rem' }}>{tab === 'wallet' ? 'My wallet' : tab === 'weeklySchedule' ? 'Weekly schedule' : tab === 'profile' ? 'My profile' : tab === 'notifications' ? 'Notifications' : tab === 'academicTerms' ? 'Academic Terms' : tab === 'courses' ? 'Course Catalogue' : tab === 'createOffering' ? 'Create course offering' : tab === 'offerings' ? 'Course offerings' : tab === 'standardSchedules' ? 'Standard Schedules' : tab === 'advisors' ? 'Advisor Management' : 'Student Management'}</h1>
+        <p className="muted">{tab === 'wallet' ? 'Your wallet balance, refund credits and payment debits.' : tab === 'weeklySchedule' ? 'Current term lecture, tutorial and lab meetings, including days off.' : tab === 'profile' ? 'Your university account and academic information.' : tab === 'notifications' ? 'Updates for your account, all in one place.' : tab === 'academicTerms' ? 'Create and update academic terms and their important registration and advising deadlines.' : tab === 'courses' ? 'Create, view, update and delete courses in the university catalogue.' : tab === 'createOffering' ? 'Set up instructors, eligible student groups and weekly lecture, tutorial and lab meetings.' : tab === 'offerings' ? 'Choose an academic term and inspect its course offerings, instructors and weekly slots.' : tab === 'standardSchedules' ? 'Create and update standard schedule templates and assign normal students to study groups.' : tab === 'advisors' ? 'Add advisors to the advising system and view active advisors.' : 'Search and manage students across the university.'}</p>
         {notice && <p className="alert success" role="status">{notice}</p>}
         {error && <p className="alert error" role="alert">{error}</p>}
 
-        {tab === 'profile' ? <section className="profile-card">
+        {tab === 'wallet' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <WalletView key={profile.id} onError={handleError} /> : tab === 'weeklySchedule' ? <WeeklySchedule key={`${profile.id}-${scheduleStudentId}`} role={profile.role} studentId={scheduleStudentId} onError={handleError} /> : ['createOffering', 'offerings'].includes(tab) ? <>
+          <button type="button" className="secondary" onClick={() => { setTab('courses'); setError(''); setNotice(''); loadCourses(); }}>Back to Course Catalogue</button>
+          {tab === 'createOffering' ? <CourseOfferingCreate onError={handleError} /> : <CourseOfferingsView onError={handleError} />}
+        </> : tab === 'standardSchedules' ? <ScheduleTemplatesView onError={handleError} /> : tab === 'profile' ? <section className="profile-card">
           <div className="profile-heading"><div className="avatar">{profile.fullName?.split(' ').map(part => part[0]).slice(0, 2).join('')}</div><div><h2>{profile.fullName}</h2><p className="muted">{profile.student ? profile.student.studentType + ' student' : profile.role}</p></div></div>
           <dl className="details"><div><dt>Full name</dt><dd>{profile.fullName}</dd></div><div><dt>GUC email</dt><dd>{profile.email}</dd></div><div><dt>Role</dt><dd>{profile.role}</dd></div>
             {profile.student && <><div><dt>Student ID</dt><dd>{profile.student.studentId}</dd></div><div><dt>Student type</dt><dd>{profile.student.studentType}</dd></div><div><dt>Major</dt><dd>{profile.student.major}</dd></div><div><dt>Current semester</dt><dd>{profile.student.currentSemester}</dd></div><div><dt>Academic standing</dt><dd>{profile.student.academicStanding}</dd></div><div><dt>Assigned advisor</dt><dd>{profile.student.assignedAdvisor ? <>{profile.student.assignedAdvisor.fullName}<br /><a href={'mailto:' + profile.student.assignedAdvisor.email}>{profile.student.assignedAdvisor.email}</a></> : 'Not assigned'}</dd></div><div><dt>Schedule status</dt><dd>{displayStatus(profile.student.scheduleStatus)}</dd></div></>}
@@ -1197,13 +1225,32 @@ function App() {
                         </p>
                       </div>
 
-                      <button
-                        className="secondary"
-                        disabled={busy}
-                        onClick={loadCourses}
-                      >
-                        Refresh
-                      </button>
+                      <div className="offering-actions">
+                        {profile.role === 'Administrator' && <button
+                          type="button"
+                          className="secondary"
+                          disabled={busy}
+                          onClick={() => { setTab('offerings'); setError(''); setNotice(''); }}
+                        >
+                          View course offerings
+                        </button>}
+                        {profile.role === 'Administrator' && <button
+                          type="button"
+                          className="primary"
+                          disabled={busy}
+                          onClick={() => { setTab('createOffering'); setError(''); setNotice(''); }}
+                        >
+                          Create course offering
+                        </button>}
+                        <button
+                          type="button"
+                          className="secondary"
+                          disabled={busy}
+                          onClick={loadCourses}
+                        >
+                          Refresh
+                        </button>
+                      </div>
                     </div>
 
                     <form
@@ -1345,7 +1392,7 @@ function App() {
                             value={courseForm.offeringSeason}
                             disabled={busy}
                             onChange={e =>
-                              setCourseFtalogueorm({
+                              setCourseForm({
                                 ...courseForm,
                                 offeringSeason: e.target.value
                               })
@@ -1582,6 +1629,9 @@ function App() {
                           </div>
                           <dl className="details">
                             <div><dt>Student ID</dt><dd>{selectedStudent.student.studentId}</dd></div>
+                            <div><dt>Current schedule</dt><dd><button type="button" className="secondary" onClick={() => {
+                              setScheduleStudentId(selectedStudent.student.studentId); setTab('weeklySchedule'); setError(''); setNotice('');
+                            }}>View weekly schedule</button></dd></div>
                             <div><dt>GUC Email</dt><dd>{selectedStudent.user.email}</dd></div>
                             <div><dt>Major</dt><dd>{selectedStudent.student.major}</dd></div>
                             <div><dt>Semester</dt><dd>{selectedStudent.student.currentSemester}</dd></div>

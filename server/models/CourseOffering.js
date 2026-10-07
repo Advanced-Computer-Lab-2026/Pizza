@@ -61,7 +61,7 @@ const CourseOfferingSchema = new mongoose.Schema({
     semester: Number
   }],
   slots: [SlotSchema]
-}, { timestamps: true });
+}, { timestamps: true, optimisticConcurrency: true });
 
 CourseOfferingSchema.index({ course: 1, term: 1 }, { unique: true });
 CourseOfferingSchema.index({ 'slots.slotId': 1 });

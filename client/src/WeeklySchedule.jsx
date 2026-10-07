@@ -1,0 +1,81 @@
+import { useEffect, useState } from 'react';
+import { api } from './api';
+import RegisteredCourses from './RegisteredCourses';
+import './WeeklySchedule.css';
+
+import WeeklyCalendar from './WeeklyCalendar';
+import SwapDestinations from './SwapDestinations';
+import { canExportSchedule, downloadSchedule, printSchedule } from './scheduleExport';
+const statusNames = { ReadyForReview: 'Ready for student review', ChangeRequestPending: 'Change request pending',
+  PendingApproval: 'Pending approval', AwaitingPaymentChoice: 'Awaiting payment choice',
+  ReadyToProcess: 'Ready to process', Deferred: 'Deferred to next installment' };
+
+export default function WeeklySchedule({ role, studentId = '', onError }) {
+  const [input, setInput] = useState(studentId);
+  const [target, setTarget] = useState(role === 'Student' ? 'me' : studentId);
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState('');
+  const [revision, setRevision] = useState(0);
+  const requestKey = `${target}:${revision}`;
+
+  useEffect(() => {
+    if (!target) return;
+    let active = true;
+    const path = role === 'Student' ? '/schedules/me' : `/schedules/students/${encodeURIComponent(target)}`;
+    api(path).then(data => {
+      if (active) setResult({ key: requestKey, data });
+    }).catch(err => {
+      if (!active) return;
+      setError(err.message);
+      setResult({ key: requestKey, data: null });
+      if (err.status === 401) onError(err);
+    });
+    return () => { active = false; };
+  }, [target, role, requestKey, onError]);
+
+  const loading = target && result?.key !== requestKey;
+  const data = target && result?.key === requestKey && result.data;
+  const schedule = data?.schedule;
+  return <section className="weekly-schedule" aria-label="Weekly schedule">
+    {role !== 'Student' && <form className="schedule-search" onSubmit={event => {
+      event.preventDefault(); setError(''); setTarget(input.trim()); setRevision(value => value + 1);
+    }}>
+      <label htmlFor="schedule-student-id">Student ID{role === 'Advisor' ? ' (advising students)' : ''}</label>
+      <div><input id="schedule-student-id" required pattern="[0-9]{2}-[0-9]{5}" maxLength={8} value={input} onChange={event => setInput(event.target.value)} placeholder="64-12345" />
+        <button className="primary" disabled={Boolean(loading)}>View schedule</button></div>
+    </form>}
+    {loading && <p role="status">Loading weekly schedule…</p>}
+    {!loading && error && <p className="alert error" role="alert">{error}</p>}
+    {!target && <p className="empty">Enter a student ID to view their current weekly schedule.</p>}
+    {data && <>
+      <div className="schedule-heading"><div>
+        <h2>{data.student.fullName || data.student.studentId}</h2>
+        <p className="muted">{data.student.studentId} · {data.student.studentType} student{data.term && ` · ${data.term.termCode}`}</p>
+      </div><button type="button" className="secondary" onClick={() => { setError(''); setRevision(value => value + 1); }}>Refresh</button></div>
+      {!schedule ? <p className="empty" role="status">{data.message}</p> : <>
+        {canExportSchedule(role, data) && <div className="schedule-export-actions">
+          <button type="button" className="secondary" onClick={() => {
+            setError('');
+            try { downloadSchedule(data); } catch (err) { setError(err.message); }
+          }}>Download schedule (HTML)</button>
+          <button type="button" className="primary" onClick={() => {
+            setError('');
+            try { printSchedule(data, err => setError(err.message)); } catch (err) { setError(err.message); }
+          }}>Print / Save as PDF</button>
+          <p className="muted">The download opens in your browser. To save a PDF, select Save as PDF in the print dialog.</p>
+        </div>}
+        <p><strong>{statusNames[schedule.status] || schedule.status}</strong> · {schedule.isFinal ? 'Final schedule' : 'Draft — not final'}
+          {schedule.groupNumber != null && ` · Study group ${schedule.groupNumber}`} · Read only</p>
+        <RegisteredCourses registration={schedule.registeredCourses} />
+        {schedule.issues.length > 0 && <div className="alert error" role="status">
+          <strong>Some schedule details need attention.</strong>
+          <ul>{schedule.issues.map(issue => <li key={issue}>{issue}</li>)}</ul>
+        </div>}
+        <p className="muted">{schedule.issues.length ? 'Days without assigned meetings' : 'Days off'}: {schedule.daysOff.length ? schedule.daysOff.join(', ') : 'None'}. Times are campus local time.</p>
+        <WeeklyCalendar schedule={schedule} />
+        {role === 'Student' && data.student.studentType === 'Normal' && schedule.isFinal &&
+          <SwapDestinations key={requestKey} onError={onError} />}
+      </>}
+    </>}
+  </section>;
+}

@@ -1,0 +1,16 @@
+.offering-browser { margin-top: 24px; }
+.offering-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.offering-term-filter { display: flex; flex-wrap: wrap; gap: 14px; align-items: end; padding: 20px; background: white; border: 1px solid #dfe6e0; border-radius: 8px; }
+.offering-term-filter label { display: flex; flex-direction: column; gap: 8px; margin: 0; flex: 1; min-width: 220px; }
+.offering-term-filter select { width: 100%; padding: 12px; background: white; color: #253530; border: 1px solid #cdd6d0; border-radius: 6px; }
+.offering-browser-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
+.offering-detail-card h2 { margin: 0; }
+.offering-detail-card dd > div + div { margin-top: 10px; }
+.offering-component { margin-top: 28px; }
+.offering-component h2 { font-size: 20px; }
+.offering-browser .offering-table-scroll { overflow-x: auto; background: white; border: 1px solid #dfe6e0; border-radius: 8px; }
+.offering-browser .management-table td { vertical-align: top; }
+.offering-meetings { list-style: none; margin: 0; padding: 0; min-width: 170px; }
+.offering-meetings li + li { margin-top: 14px; }
+.offering-meetings span { display: block; margin-top: 4px; }
+@media (max-width: 480px) { .offering-term-filter label { min-width: 0; flex-basis: 100%; } }
