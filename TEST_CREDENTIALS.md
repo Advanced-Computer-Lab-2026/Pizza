@@ -51,6 +51,19 @@ from the `server` directory to create this account without reseeding existing da
 The new profile starts without an assigned advisor. Assign one as Coordinator
 through **Students → View**, then log in as Layla and check **My profile**.
 
+### Advising students for requirement 50
+
+Run `node scripts/add-req50-advising-students.js` from the `server` directory.
+Existing accounts are left unchanged.
+
+| Full Name | Student ID | Assigned Advisor | Schedule (current term) | Email | Password |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Karim Hassan | `64-10004` | Hassan Ali | Draft (blocking step: Advisor draft schedule) | `karim.advising@student.guc.edu.eg` | `KarimAdvising123456!` |
+| Mariam Adel | `64-10005` | Not assigned | Not started | `mariam.advising@student.guc.edu.eg` | `MariamAdvising123456!` |
+
+Log in as `sarah.smith@guc.edu.eg` and open **Advising students**: Layla (yours),
+Karim (Hassan Ali's) and Mariam (unassigned) all appear; normal students do not.
+
 ### 1. Test Req 11.0 & 13.0 (Coordinator Adds Advisor & Account Creation)
 1. Log in with: `coordinator@guc.edu.eg` / `CoordinatorPass123456!`
 2. Navigate to the **Advisors** tab in the sidebar.

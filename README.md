@@ -95,3 +95,20 @@ node --test tests/advisor-assignment.test.js
 
 These tests use model doubles; they do not replace integration testing against
 a MongoDB replica set.
+
+## Advising student list (Sprint 1 requirement 50)
+
+Advisors can open **Advising students** to see every advising student, including
+students assigned to other advisors. Each row shows the student ID, full name,
+GUC email, assigned advisor (marked "(you)" for the logged-in advisor), workflow
+status, blocking step and last update time. The workflow status is calculated
+from the student's current-term schedule (`Not Started` when none exists) rather
+than edited manually. The list is served by `GET /api/advising-students`
+(Advisor only), 25 students per page ordered by student ID.
+
+Run `node scripts/add-req50-advising-students.js` from `server` to add two sample
+advising students without reseeding, then run its isolated HTTP tests:
+
+```sh
+node --test tests/advising-students-list.test.js
+```
