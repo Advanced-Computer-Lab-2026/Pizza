@@ -1,12 +1,12 @@
 const express = require('express');
 const mongoose = require('mongoose');
 const StudentProfile = require('../models/StudentProfile');
-const AcademicTerm = require('../models/AcademicTerm');
 const Schedule = require('../models/Schedule');
 const { resolveCalendar, studentCanView } = require('../services/scheduleView');
 const registeredCourses = require('../services/registeredCourses');
 const ScheduleTemplate = require('../models/ScheduleTemplate');
 const { eligibleDestinations } = require('../services/scheduleSwapDestinations');
+const { getCurrentTerm } = require('../utils/currentTerm');
 const router = express.Router();
 
 async function view(req, res) {
@@ -25,7 +25,7 @@ async function view(req, res) {
   if (req.user.role === 'Advisor') filter.studentType = 'Advising';
   const student = await StudentProfile.findOne(filter).populate('user', 'fullName');
   if (!student) return res.status(404).json({ message: 'Student not found.' });
-  const term = await AcademicTerm.findOne({ isCurrent: true }).sort({ termStart: -1 });
+  const term = await getCurrentTerm();
   const summary = { student: { studentId: student.studentId, fullName: student.user?.fullName,
     studentType: student.studentType }, term: term ? { termCode: term.termCode, year: term.year, season: term.season } : null };
   if (!term) return res.json({ ...summary, schedule: null, message: 'No current academic term has been configured.' });
@@ -49,7 +49,7 @@ router.get('/me/swap-destinations', async (req, res) => {
   if (!student || student.studentType !== 'Normal') {
     return res.status(403).json({ message: 'Only normal students may view swap destination groups.' });
   }
-  const term = await AcademicTerm.findOne({ isCurrent: true }).sort({ termStart: -1 });
+  const term = await getCurrentTerm();
   if (!term) return res.json({ groups: [], message: 'No current academic term has been configured.' });
   const schedule = await Schedule.findOne({ student: student._id, term: term._id })
     .populate('courses.course', 'courseCode');

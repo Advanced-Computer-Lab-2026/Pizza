@@ -18,6 +18,7 @@ const Notification = require('./models/Notification');
 const AdvisorAssignmentHistory = require('./models/AdvisorAssignmentHistory');
 const transaction = require('./services/transactions');
 const { hashPassword, verifyPassword, validatePassword } = require('./utils/passwords');
+const { getCurrentTerm } = require('./utils/currentTerm');
 const sendResetEmail = require('./services/resetEmail');
 const { generateAdvisorPassword, nameFromEmail, sendAdvisingSystemEmail } = require('./services/advisingEmail');
 
@@ -398,7 +399,7 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
     if (req.user.role === 'Student') {
       const student = await StudentProfile.findOne({ user: req.user._id }).populate('assignedAdvisor', 'fullName email');
       if (!student) return res.status(409).json({ message: 'Your student profile has not been configured. Please contact administration.' });
-      const term = await AcademicTerm.findOne({ isCurrent: true }).sort({ termStart: -1 });
+      const term = await getCurrentTerm();
       const schedule = term && await Schedule.findOne({ student: student._id, term: term._id }).select('status');
       profile.student = {
         studentId: student.studentId, studentType: student.studentType, major: student.major,
