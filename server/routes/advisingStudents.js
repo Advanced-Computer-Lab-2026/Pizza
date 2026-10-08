@@ -27,10 +27,12 @@ const filterKeys = ['advisor', 'major', 'advisingReason', 'scheduleStatus', 'pen
 // REQ 51: an optional search narrows the same list by student ID, full name or GUC email
 // (case-insensitive, partial match, input treated literally).
 // REQ 52: optional filters, combined with each other and with the search.
-function listPipeline({ termId, cursor, search, filters = {} }) {
+// REQ 53: the same pipeline loads one selected student (by id) for the advising details.
+function listPipeline({ termId, cursor, search, filters = {}, id }) {
   const pattern = search && new RegExp(escapeRegex(search), 'i');
   return [
-    { $match: { studentType: 'Advising', ...(cursor ? { studentId: { $gt: cursor } } : {}),
+    { $match: { studentType: 'Advising', ...(id ? { _id: new mongoose.Types.ObjectId(id) } : {}),
+      ...(cursor ? { studentId: { $gt: cursor } } : {}),
       ...(filters.advisor ? { assignedAdvisor: new mongoose.Types.ObjectId(filters.advisor) } : {}),
       ...(filters.major ? { major: filters.major } : {}),
       ...(filters.advisingReason ? { advisingReasons: filters.advisingReason } : {}) } },
@@ -58,8 +60,20 @@ function listPipeline({ termId, cursor, search, filters = {} }) {
     ] : []),
     { $limit: pageSize + 1 },
     { $project: { studentId: 1, blockingStep: 1, lastUpdate: 1, user: 1,
+      ...(id ? { major: 1, currentSemester: 1, academicStanding: 1, advisingReasons: 1 } : {}),
       advisor: { $arrayElemAt: ['$advisor', 0] }, schedule: { $arrayElemAt: ['$schedule', 0] } } }
   ];
+}
+
+function listItem(row) {
+  const updates = [row.lastUpdate, row.schedule?.updatedAt].filter(Boolean).map(value => new Date(value));
+  return {
+    id: String(row._id), studentId: row.studentId, fullName: row.user.fullName, email: row.user.email,
+    assignedAdvisor: row.advisor ? { id: String(row.advisor._id), fullName: row.advisor.fullName, email: row.advisor.email } : null,
+    workflowStatus: row.schedule?.status || 'Not Started',
+    blockingStep: row.blockingStep || null,
+    lastUpdatedAt: updates.length ? new Date(Math.max(...updates)) : null
+  };
 }
 
 function readFilters(query) {
@@ -109,17 +123,26 @@ router.get('/', async (req, res) => {
   const page = rows.slice(0, pageSize);
   res.json({
     term: term ? { termCode: term.termCode, year: term.year, season: term.season } : null,
-    students: page.map(row => {
-      const updates = [row.lastUpdate, row.schedule?.updatedAt].filter(Boolean).map(value => new Date(value));
-      return {
-        id: String(row._id), studentId: row.studentId, fullName: row.user.fullName, email: row.user.email,
-        assignedAdvisor: row.advisor ? { id: String(row.advisor._id), fullName: row.advisor.fullName, email: row.advisor.email } : null,
-        workflowStatus: row.schedule?.status || 'Not Started',
-        blockingStep: row.blockingStep || null,
-        lastUpdatedAt: updates.length ? new Date(Math.max(...updates)) : null
-      };
-    }),
+    students: page.map(listItem),
     nextCursor: rows.length > pageSize ? page.at(-1).studentId : null
+  });
+});
+
+// REQ 53: any Advisor may open an advising student selected from the displayed results.
+// Shows the list columns plus the student's academic/advising profile and current-term
+// pending requests; academic history, transcripts and preferences belong to later requirements.
+router.get('/:id', async (req, res) => {
+  if (!mongoose.isObjectIdOrHexString(req.params.id)) return res.status(400).json({ message: 'Invalid advising student.' });
+  const term = await getCurrentTerm();
+  const [row] = await StudentProfile.aggregate(listPipeline({ termId: term?._id ?? null, id: req.params.id }));
+  if (!row) return res.status(404).json({ message: 'Advising student not found. Refresh the list and try again.' });
+  const pendingRequests = term ? await Request.find({ student: row._id, term: term._id, status: 'Pending' })
+    .select('requestType submittedAt').sort({ submittedAt: 1 }).lean() : [];
+  res.json({
+    term: term ? { termCode: term.termCode, year: term.year, season: term.season } : null,
+    student: { ...listItem(row), major: row.major, currentSemester: row.currentSemester ?? null,
+      academicStanding: row.academicStanding || null, advisingReasons: row.advisingReasons || [],
+      pendingRequests: pendingRequests.map(request => ({ id: String(request._id), type: request.requestType, submittedAt: request.submittedAt })) }
   });
 });
 

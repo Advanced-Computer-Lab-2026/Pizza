@@ -763,7 +763,9 @@ function App() {
         {notice && <p className="alert success" role="status">{notice}</p>}
         {error && <p className="alert error" role="alert">{error}</p>}
 
-        {tab === 'wallet' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <WalletView key={profile.id} onError={handleError} /> : tab === 'advisingStudents' && profile.role === 'Advisor' ? <AdvisingStudentsView key={profile.id} advisorId={profile.id} onError={handleError} /> : tab === 'weeklySchedule' ? <WeeklySchedule key={`${profile.id}-${scheduleStudentId}`} role={profile.role} studentId={scheduleStudentId} onError={handleError} /> : ['createOffering', 'offerings'].includes(tab) ? <>
+        {tab === 'wallet' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <WalletView key={profile.id} onError={handleError} /> : tab === 'advisingStudents' && profile.role === 'Advisor' ? <AdvisingStudentsView key={profile.id} advisorId={profile.id} onError={handleError} onViewSchedule={studentId => {
+          setScheduleStudentId(studentId); setTab('weeklySchedule'); setError(''); setNotice('');
+        }} /> : tab === 'weeklySchedule' ? <WeeklySchedule key={`${profile.id}-${scheduleStudentId}`} role={profile.role} studentId={scheduleStudentId} onError={handleError} /> : ['createOffering', 'offerings'].includes(tab) ? <>
           <button type="button" className="secondary" onClick={() => { setTab('courses'); setError(''); setNotice(''); loadCourses(); }}>Back to Course Catalogue</button>
           {tab === 'createOffering' ? <CourseOfferingCreate onError={handleError} /> : <CourseOfferingsView onError={handleError} />}
         </> : tab === 'standardSchedules' ? <ScheduleTemplatesView onError={handleError} /> : tab === 'profile' ? <section className="profile-card">

@@ -18,7 +18,55 @@ function dateLabel(value) {
   return value && Number.isFinite(date.getTime()) ? date.toLocaleString('en-GB') : 'Not recorded';
 }
 
-export default function AdvisingStudentsView({ advisorId, onError }) {
+// REQ 53: the advising details of one student opened from the displayed results.
+function AdvisingStudentDetails({ id, advisorId, onBack, onViewSchedule, onError }) {
+  const [result, setResult] = useState(null);
+  useEffect(() => {
+    let active = true;
+    api('/advising-students/' + encodeURIComponent(id)).then(data => active && setResult({ data, error: '' })).catch(err => {
+      if (!active) return;
+      setResult({ data: null, error: err.message });
+      if (err.status === 401) onError(err);
+    });
+    return () => { active = false; };
+  }, [id, onError]);
+
+  const student = result?.data?.student;
+  return <div className="detail-view">
+    <button type="button" className="text-button" onClick={onBack}>← Back to results</button>
+    {!result && <p role="status">Loading advising details…</p>}
+    {result?.error && <p className="alert error" role="alert">{result.error}</p>}
+    {student && <section className="profile-card" aria-label="Advising details">
+      <div className="profile-heading">
+        <div className="avatar">{student.fullName.split(' ').map(part => part[0]).slice(0, 2).join('')}</div>
+        <div><h2>{student.fullName}</h2><p className="muted">Advising student</p></div>
+      </div>
+      <dl className="details">
+        <div><dt>Student ID</dt><dd>{student.studentId}</dd></div>
+        <div><dt>GUC email</dt><dd><a href={'mailto:' + student.email}>{student.email}</a></dd></div>
+        <div><dt>Major</dt><dd>{student.major || 'Not recorded'}</dd></div>
+        <div><dt>Current semester</dt><dd>{student.currentSemester ?? 'Not recorded'}</dd></div>
+        <div><dt>Academic standing</dt><dd>{student.academicStanding || 'Not recorded'}</dd></div>
+        <div><dt>Advising reasons</dt><dd>{student.advisingReasons.length ? student.advisingReasons.map(label).join(', ') : 'None recorded'}</dd></div>
+        <div><dt>Assigned advisor</dt><dd>{student.assignedAdvisor ? <>{student.assignedAdvisor.fullName}
+          {student.assignedAdvisor.id === advisorId && <span className="you-tag"> (you)</span>}<br />
+          <a href={'mailto:' + student.assignedAdvisor.email}>{student.assignedAdvisor.email}</a></> : 'Not assigned'}</dd></div>
+        <div><dt>Workflow status</dt><dd>{label(student.workflowStatus)}
+          {result.data.term && <span className="muted"> ({result.data.term.termCode})</span>}</dd></div>
+        <div><dt>Blocking step</dt><dd>{student.blockingStep || 'None'}</dd></div>
+        <div><dt>Last update</dt><dd><time dateTime={student.lastUpdatedAt || undefined}>{dateLabel(student.lastUpdatedAt)}</time></dd></div>
+        <div><dt>Pending requests</dt><dd>{student.pendingRequests.length ? <ul className="pending-requests">
+          {student.pendingRequests.map(request => <li key={request.id}>{label(request.type)}
+            <span className="muted"> · submitted {dateLabel(request.submittedAt)}</span></li>)}</ul> : 'None'}</dd></div>
+        <div><dt>Current schedule</dt><dd><button type="button" className="secondary"
+          onClick={() => onViewSchedule(student.studentId)}>View weekly schedule</button></dd></div>
+      </dl>
+    </section>}
+  </div>;
+}
+
+export default function AdvisingStudentsView({ advisorId, onError, onViewSchedule }) {
+  const [selectedId, setSelectedId] = useState(null);
   const [request, setRequest] = useState({ cursor: null, search: '', filters: noFilters, revision: 0 });
   const [searchInput, setSearchInput] = useState('');
   const [result, setResult] = useState(null);
@@ -68,6 +116,10 @@ export default function AdvisingStudentsView({ advisorId, onError }) {
       {values.map(value => <option key={value} value={value}>{optionLabel(value)}</option>)}
     </select></label>;
   return <section className="advising-students" aria-label="Advising students" aria-busy={loading}>
+    {selectedId && <AdvisingStudentDetails key={selectedId} id={selectedId} advisorId={advisorId} onError={onError}
+      onViewSchedule={onViewSchedule} onBack={() => setSelectedId(null)} />}
+    {/* The list stays mounted while details are open, so going back keeps the search, filters and loaded rows. */}
+    <div hidden={Boolean(selectedId)}>
     <div className="list-heading"><h2>All advising students</h2>
       <button type="button" className="secondary" disabled={loading} onClick={() =>
         setRequest(current => ({ ...current, cursor: null, revision: current.revision + 1 }))}>Refresh</button>
@@ -104,7 +156,8 @@ export default function AdvisingStudentsView({ advisorId, onError }) {
     </div>
     {options.error && <p className="alert error" role="alert">{options.error}</p>}
     <p className="muted">Includes students assigned to other advisors. Workflow status is calculated from
-      {data?.term ? ` the ${data.term.termCode} schedule` : ' the current term schedule'}; dates use your device’s local time.</p>
+      {data?.term ? ` the ${data.term.termCode} schedule` : ' the current term schedule'}; dates use your device’s local time.
+      Select a student’s name to open their advising details.</p>
     {data && !data.term && <p className="alert error" role="status">No current academic term has been configured, so every workflow is shown as not started.</p>}
     {loading && <p role="status">Loading advising students…</p>}
     {!loading && result?.error && <p className="alert error" role="alert">{result.error}</p>}
@@ -122,7 +175,8 @@ export default function AdvisingStudentsView({ advisorId, onError }) {
             <th scope="col">Last update</th></tr></thead>
           <tbody>{data.students.map(student => <tr key={student.id}>
             <td>{student.studentId}</td>
-            <td>{student.fullName}</td>
+            <td><button type="button" className="student-link" onClick={() => setSelectedId(student.id)}
+              aria-label={`Open advising details for ${student.fullName} (${student.studentId})`}>{student.fullName}</button></td>
             <td>{student.email}</td>
             <td>{student.assignedAdvisor ? <>{student.assignedAdvisor.fullName}
               {student.assignedAdvisor.id === advisorId && <span className="you-tag"> (you)</span>}</> : 'Not assigned'}</td>
@@ -134,5 +188,6 @@ export default function AdvisingStudentsView({ advisorId, onError }) {
       </div>)}
     {data?.nextCursor && <button type="button" className="secondary" disabled={loading} onClick={() =>
       setRequest(current => ({ ...current, cursor: data.nextCursor, revision: current.revision + 1 }))}>Load more students</button>}
+    </div>
   </section>;
 }

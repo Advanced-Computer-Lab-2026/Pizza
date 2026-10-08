@@ -139,3 +139,14 @@ from the models and existing advising-student data; the list accepts `advisor`,
 Run `node scripts/add-req52-advising-filters.js` from `server` to add a DMET
 advising student with a pending extra-hour request and a pending mandatory-course
 removal for Karim Hassan. Tests: `node --test tests/advising-students-list.test.js`.
+
+### REQ 53: Open an advising student's details
+
+In the advising-student list (including search and filter results), selecting a
+student's name opens their advising details: student ID, GUC email, major, current
+semester, academic standing, advising reasons, assigned advisor, workflow status,
+blocking step, last update, current-term pending requests and a link to the weekly
+schedule (REQ 31). Any Advisor may open any advising student. **← Back to results**
+returns to the same search, filters and loaded rows. Served by
+`GET /api/advising-students/:id` (Advisor only; 404 for students that are not
+advising students). Tests: `node --test tests/advising-students-list.test.js`.

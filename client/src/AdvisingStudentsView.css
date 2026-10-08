@@ -11,3 +11,6 @@
 .advising-filters { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-end; margin: 12px 0 8px; }
 .advising-filters label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #4f5d55; flex: 1 1 160px; min-width: 0; }
 .advising-filters select { width: 100%; padding: 9px 10px; border: 1px solid #cdd6d0; border-radius: 6px; background: white; color: #253530; }
+.student-link { border: 0; background: transparent; padding: 0; color: #28634e; font: inherit; text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.student-link:hover { color: #174c3c; }
+.pending-requests { margin: 0; padding-left: 18px; }

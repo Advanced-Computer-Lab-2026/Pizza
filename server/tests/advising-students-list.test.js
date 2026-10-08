@@ -7,6 +7,7 @@ const User = require('../models/User');
 const AuthSession = require('../models/AuthSession');
 const AcademicTerm = require('../models/AcademicTerm');
 const StudentProfile = require('../models/StudentProfile');
+const { Request } = require('../models/Request');
 const createApp = require('../app');
 
 const ids = {
@@ -29,6 +30,7 @@ function row(index, overrides = {}) {
 async function endpoint(t, { role = 'Advisor', loggedIn = true, term = { _id: oid(ids.term), termCode: 'W2026', year: 2026, season: 'Winter' }, rows = [] } = {}) {
   const pipelines = [];
   const finds = [];
+  const requestQueries = [];
   t.mock.method(AuthSession, 'findOne', async () => loggedIn ? { user: ids.user, authVersion: 0 } : null);
   t.mock.method(User, 'findById', () => ({
     select: async () => ({ _id: oid(ids.user), fullName: 'Dr. Sarah Smith',
@@ -41,17 +43,22 @@ async function endpoint(t, { role = 'Advisor', loggedIn = true, term = { _id: oi
     pipelines.push(pipeline);
     const search = pipeline.find(stage => stage.$match?.$or)?.$match.$or;
     const value = (row, path) => path.split('.').reduce((current, part) => current?.[part], row);
-    const { assignedAdvisor, major, advisingReasons } = pipeline[0].$match;
+    const { _id: id, assignedAdvisor, major, advisingReasons } = pipeline[0].$match;
     const status = pipeline.find(stage => stage.$match?.$expr)?.$match.$expr.$eq[1];
     const pending = pipeline.find(stage => stage.$lookup?.as === 'pendingRequest')?.$lookup.pipeline[0].$match.$expr.$and;
     const pendingType = pending?.find(condition => condition.$eq[0] === '$requestType').$eq[1];
-    return rows.filter(row =>
+    return rows.filter(row => (!id || String(row._id) === String(id)) &&
       (!search || search.some(condition => Object.entries(condition).every(([path, pattern]) => pattern.test(value(row, path) ?? '')))) &&
       (!assignedAdvisor || String(row.advisor?._id) === String(assignedAdvisor)) &&
       (!major || row.major === major) && (!advisingReasons || (row.advisingReasons || []).includes(advisingReasons)) &&
       (!status || (row.schedule?.status ?? 'Not Started') === status) &&
       (!pendingType || (row.pendingRequests || []).some(request => request.status === 'Pending' && request.requestType === pendingType)));
   });
+  t.mock.method(Request, 'find', query => ({ select: () => ({ sort: () => ({ lean: async () => {
+    requestQueries.push(query);
+    return (rows.find(row => String(row._id) === String(query.student))?.pendingRequests || [])
+      .filter(request => request.status === query.status);
+  } }) }) }));
   t.mock.method(StudentProfile, 'distinct', async field => field === 'major' ? ['DMET', 'Computer Science', null]
     : [oid(ids.otherAdvisor), null]);
   t.mock.method(User, 'find', query => ({ select: () => ({ sort: async () => {
@@ -65,7 +72,7 @@ async function endpoint(t, { role = 'Advisor', loggedIn = true, term = { _id: oi
   await once(server, 'listening');
   t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
   return {
-    pipelines, finds,
+    pipelines, finds, requestQueries,
     async request(query = '', path = '') {
       const response = await fetch(`http://127.0.0.1:${server.address().port}/api/advising-students${path}${query}`, {
         headers: { Cookie: 'guc_session=' + 'a'.repeat(64) }
@@ -344,3 +351,84 @@ for (const role of ['Coordinator', 'Student']) {
     assert.equal(result.status, 403);
   });
 }
+
+// REQ 53: open an advising student selected from the displayed results.
+const detailRows = () => filterRows().map(student => student.user.fullName === 'Karim Hassan' ? { ...student,
+  currentSemester: 5, academicStanding: 'Probation', blockingStep: 'Advisor draft schedule',
+  schedule: { status: 'Draft', updatedAt: new Date('2026-10-05T09:30:00.000Z') },
+  pendingRequests: [{ _id: oid('f'.repeat(24)), requestType: 'MandatoryRemoval', status: 'Pending', submittedAt: new Date('2026-10-06T08:00:00.000Z') }] }
+  : student);
+const karimId = () => String(detailRows()[1]._id);
+
+test('an advisor opens the advising details of a student assigned to another advisor', async t => {
+  const api = await endpoint(t, { rows: detailRows() });
+  const result = await api.request('', '/' + karimId());
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.body.term, { termCode: 'W2026', year: 2026, season: 'Winter' });
+  assert.deepEqual(result.body.student, {
+    id: karimId(), studentId: '64-10002', fullName: 'Karim Hassan', email: 'karim@student.guc.edu.eg',
+    assignedAdvisor: { id: ids.otherAdvisor, fullName: 'Hassan Ali', email: 'hassan.ali@guc.edu.eg' },
+    workflowStatus: 'Draft', blockingStep: 'Advisor draft schedule', lastUpdatedAt: '2026-10-05T09:30:00.000Z',
+    major: 'Computer Science', currentSemester: 5, academicStanding: 'Probation', advisingReasons: ['MultipleFailures', 'Probation'],
+    pendingRequests: [{ id: 'f'.repeat(24), type: 'MandatoryRemoval', submittedAt: '2026-10-06T08:00:00.000Z' }]
+  });
+  assert.deepEqual(api.pipelines[0][0].$match, { studentType: 'Advising', _id: oid(karimId()) });
+  assert.deepEqual(api.requestQueries[0], { student: oid(karimId()), term: oid(ids.term), status: 'Pending' });
+});
+
+test('advising details use the same derived status as the list for a student without a schedule', async t => {
+  const api = await endpoint(t, { rows: detailRows() });
+  const mariam = detailRows()[3];
+  const result = await api.request('', '/' + String(mariam._id));
+  assert.equal(result.status, 200);
+  assert.equal(result.body.student.workflowStatus, 'Not Started');
+  assert.equal(result.body.student.assignedAdvisor, null);
+  assert.equal(result.body.student.currentSemester, null);
+  assert.equal(result.body.student.academicStanding, null);
+  assert.deepEqual(result.body.student.pendingRequests, []);
+});
+
+test('without a current term the details have no pending requests', async t => {
+  const api = await endpoint(t, { term: null, rows: detailRows() });
+  const result = await api.request('', '/' + karimId());
+  assert.equal(result.status, 200);
+  assert.equal(result.body.term, null);
+  assert.deepEqual(result.body.student.pendingRequests, []);
+  assert.equal(api.requestQueries.length, 0);
+});
+
+test('a student that is not an advising student (or no longer exists) is not found', async t => {
+  const api = await endpoint(t, { rows: detailRows() });
+  const result = await api.request('', '/' + '9'.repeat(24));
+  assert.equal(result.status, 404);
+  assert.equal(api.pipelines[0][0].$match.studentType, 'Advising');
+});
+
+test('an invalid advising student id is rejected', async t => {
+  const api = await endpoint(t, { rows: detailRows() });
+  const result = await api.request('', '/not-an-id');
+  assert.equal(result.status, 400);
+  assert.equal(api.pipelines.length, 0);
+});
+
+for (const role of ['Coordinator', 'Administrator', 'Student']) {
+  test(`${role.toLowerCase()} cannot open the advisor advising details`, async t => {
+    const api = await endpoint(t, { role, rows: detailRows() });
+    const result = await api.request('', '/' + karimId());
+    assert.equal(result.status, 403);
+  });
+}
+
+test('anonymous users cannot open advising details', async t => {
+  const api = await endpoint(t, { loggedIn: false, rows: detailRows() });
+  const result = await api.request('', '/' + karimId());
+  assert.equal(result.status, 401);
+});
+
+test('the advising list response is unchanged by the details fields', async t => {
+  const api = await endpoint(t, { rows: detailRows() });
+  const result = await api.request();
+  assert.deepEqual(Object.keys(result.body.students[1]),
+    ['id', 'studentId', 'fullName', 'email', 'assignedAdvisor', 'workflowStatus', 'blockingStep', 'lastUpdatedAt']);
+  assert.equal(api.pipelines[0].at(-1).$project.major, undefined);
+});
