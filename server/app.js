@@ -3,6 +3,7 @@ const cors = require('cors');
 const mongoose = require('mongoose');
 const { parse } = require('csv-parse/sync');
 const { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } = require('node:crypto');
+const schedulingPreferenceRoutes = require('./routes/schedulingPreferences');
 const User = require('./models/User');
 const AuthSession = require('./models/AuthSession');
 const AuthRateLimit = require('./models/AuthRateLimit');
@@ -1349,7 +1350,8 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
   app.use('/api/advising-students', authenticated, authorize(['Advisor']), advisingStudentRoutes);
   // REQ 54: advising students view their own history; Advisors and Coordinators view any advising student.
   app.use('/api/academic-history', authenticated, authorize(['Student', 'Advisor', 'Coordinator']), academicHistoryRoutes);
-app.use('/api/schedule-templates', authenticated, authorize(['Coordinator']), scheduleTemplateRoutes);
+  app.use('/api/schedule-templates', authenticated, authorize(['Coordinator']), scheduleTemplateRoutes);
+  app.use('/api/scheduling-preferences',authenticated,authorize(['Student']),schedulingPreferenceRoutes);
 
   app.use('/api', (req, res) => res.status(404).json({ message: 'Endpoint not found.' }));
   app.use((error, req, res, next) => {
