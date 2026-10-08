@@ -20,7 +20,7 @@ function dateLabel(value) {
 }
 
 // REQ 53: the advising details of one student opened from the displayed results.
-function AdvisingStudentDetails({ id, advisorId, onBack, onViewSchedule, onError }) {
+function AdvisingStudentDetails({ id, advisorId, onBack, onViewSchedule, onViewDraft, onError }) {
   const [result, setResult] = useState(null);
   const [showHistory, setShowHistory] = useState(false);
   useEffect(() => {
@@ -67,6 +67,8 @@ function AdvisingStudentDetails({ id, advisorId, onBack, onViewSchedule, onError
             <span className="muted"> · submitted {dateLabel(request.submittedAt)}</span></li>)}</ul> : 'None'}</dd></div>
         <div><dt>Current schedule</dt><dd><button type="button" className="secondary"
           onClick={() => onViewSchedule(student.studentId)}>View weekly schedule</button></dd></div>
+        <div><dt>Draft schedule</dt><dd><button type="button" className="secondary"
+          onClick={() => onViewDraft(student.id)}>Edit draft schedule</button></dd></div>
         <div><dt>Academic history</dt><dd><button type="button" className="secondary"
           onClick={() => setShowHistory(true)}>View academic history</button></dd></div>
       </dl>
@@ -74,7 +76,7 @@ function AdvisingStudentDetails({ id, advisorId, onBack, onViewSchedule, onError
   </div>;
 }
 
-export default function AdvisingStudentsView({ advisorId, onError, onViewSchedule }) {
+export default function AdvisingStudentsView({ advisorId, onError, onViewSchedule, onViewDraft }) {
   const [selectedId, setSelectedId] = useState(null);
   const [request, setRequest] = useState({ cursor: null, search: '', filters: noFilters, revision: 0 });
   const [searchInput, setSearchInput] = useState('');
@@ -126,7 +128,7 @@ export default function AdvisingStudentsView({ advisorId, onError, onViewSchedul
     </select></label>;
   return <section className="advising-students" aria-label="Advising students" aria-busy={loading}>
     {selectedId && <AdvisingStudentDetails key={selectedId} id={selectedId} advisorId={advisorId} onError={onError}
-      onViewSchedule={onViewSchedule} onBack={() => setSelectedId(null)} />}
+      onViewSchedule={onViewSchedule} onViewDraft={onViewDraft} onBack={() => setSelectedId(null)} />}
     {/* The list stays mounted while details are open, so going back keeps the search, filters and loaded rows. */}
     <div hidden={Boolean(selectedId)}>
     <div className="list-heading"><h2>All advising students</h2>

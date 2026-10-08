@@ -8,6 +8,7 @@ import WalletView from './WalletView';
 import AdvisingStudentsView from './AdvisingStudentsView';
 import AcademicHistory from './AcademicHistory';
 import SchedulingPreferences from './SchedulingPreferences';
+import AdvisingDraftSchedule from './AdvisingDraftSchedule';
 import './App.css';
 
 const displayStatus = value => ({
@@ -31,6 +32,7 @@ function App() {
   const [notice, setNotice] = useState('');
   const [tab, setTab] = useState('profile');
   const [scheduleStudentId, setScheduleStudentId] = useState('');
+  const [advisingDraftStudentId, setAdvisingDraftStudentId] = useState('');
   const [notifications, setNotifications] = useState([]);
   const [nextCursor, setNextCursor] = useState(null);
   const [unread, setUnread] = useState(0);
@@ -768,14 +770,30 @@ function App() {
       </aside>
       <section className="account-content">
         <p className="eyebrow">{profile.role}</p>
-        <h1 style={{ marginBottom: '1rem' }}>{tab === 'wallet' ? 'My wallet' : tab === 'academicHistory' ? 'My academic history' : tab === 'schedulingPreferences' ? 'Scheduling Preferences' : tab === 'advisingStudents' ? 'Advising students' : tab === 'weeklySchedule' ? 'Weekly schedule' : tab === 'profile' ? 'My profile' : tab === 'notifications' ? 'Notifications' : tab === 'academicTerms' ? 'Academic Terms' : tab === 'courses' ? 'Course Catalogue' : tab === 'createOffering' ? 'Create course offering' : tab === 'offerings' ? 'Course offerings' : tab === 'standardSchedules' ? 'Standard Schedules' : tab === 'advisors' ? 'Advisor Management' : 'Student Management'}</h1>
-        <p className="muted">{tab === 'wallet' ? 'Your wallet balance, refund credits and payment debits.' : tab === 'academicHistory' ? 'Your completed courses with grades, current courses and remaining courses.' : tab === 'schedulingPreferences' ? 'Set your preferred days, times, groups and days off before the advising deadline.' : tab === 'advisingStudents' ? 'Every advising student with their assigned advisor, workflow status, blocking step and last update time.' : tab === 'weeklySchedule' ? 'Current term lecture, tutorial and lab meetings, including days off.' : tab === 'profile' ? 'Your university account and academic information.' : tab === 'notifications' ? 'Updates for your account, all in one place.' : tab === 'academicTerms' ? 'Create and update academic terms and their important registration and advising deadlines.' : tab === 'courses' ? 'Create, view, update and delete courses in the university catalogue.' : tab === 'createOffering' ? 'Set up instructors, eligible student groups and weekly lecture, tutorial and lab meetings.' : tab === 'offerings' ? 'Choose an academic term and inspect its course offerings, instructors and weekly slots.' : tab === 'standardSchedules' ? 'Create and update standard schedule templates and assign normal students to study groups.' : tab === 'advisors' ? 'Add advisors to the advising system and view active advisors.' : 'Search and manage students across the university.'}</p>
+        <h1 style={{ marginBottom: '1rem' }}>{tab === 'advisingDraft' ? 'Advising Draft Schedule' : tab === 'weeklySchedule' ? 'Weekly schedule' : tab === 'academicHistory' ? 'My academic history' : tab === 'schedulingPreferences' ? 'Scheduling Preferences' : tab === 'advisingStudents' ? 'Advising students' : tab === 'weeklySchedule' ? 'Weekly schedule' : tab === 'profile' ? 'My profile' : tab === 'notifications' ? 'Notifications' : tab === 'academicTerms' ? 'Academic Terms' : tab === 'courses' ? 'Course Catalogue' : tab === 'createOffering' ? 'Create course offering' : tab === 'offerings' ? 'Course offerings' : tab === 'standardSchedules' ? 'Standard Schedules' : tab === 'advisors' ? 'Advisor Management' : 'Student Management'}</h1>
+        <p className="muted">{tab === 'advisingDraft' ? 'Create and update the current advising student draft schedule while respecting academic and scheduling rules.' :tab === 'wallet' ? 'Your wallet balance, refund credits and payment debits.' : tab === 'academicHistory' ? 'Your completed courses with grades, current courses and remaining courses.' : tab === 'schedulingPreferences' ? 'Set your preferred days, times, groups and days off before the advising deadline.' : tab === 'advisingStudents' ? 'Every advising student with their assigned advisor, workflow status, blocking step and last update time.' : tab === 'weeklySchedule' ? 'Current term lecture, tutorial and lab meetings, including days off.' : tab === 'profile' ? 'Your university account and academic information.' : tab === 'notifications' ? 'Updates for your account, all in one place.' : tab === 'academicTerms' ? 'Create and update academic terms and their important registration and advising deadlines.' : tab === 'courses' ? 'Create, view, update and delete courses in the university catalogue.' : tab === 'createOffering' ? 'Set up instructors, eligible student groups and weekly lecture, tutorial and lab meetings.' : tab === 'offerings' ? 'Choose an academic term and inspect its course offerings, instructors and weekly slots.' : tab === 'standardSchedules' ? 'Create and update standard schedule templates and assign normal students to study groups.' : tab === 'advisors' ? 'Add advisors to the advising system and view active advisors.' : 'Search and manage students across the university.'}</p>
         {notice && <p className="alert success" role="status">{notice}</p>}
         {error && <p className="alert error" role="alert">{error}</p>}
 
-        {tab === 'wallet' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <WalletView key={profile.id} onError={handleError} /> : tab === 'academicHistory' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <AcademicHistory key={profile.id} path="/academic-history/me" onError={handleError} /> : tab === 'schedulingPreferences' && profile.role === 'Student' && profile.student?.studentType === 'Advising'? <SchedulingPreferences key={profile.id} onError={handleError} /> : tab === 'advisingStudents' && profile.role === 'Advisor' ? <AdvisingStudentsView key={profile.id} advisorId={profile.id} onError={handleError} onViewSchedule={studentId => {
-          setScheduleStudentId(studentId); setTab('weeklySchedule'); setError(''); setNotice('');
-        }} /> : tab === 'weeklySchedule' ? <WeeklySchedule key={`${profile.id}-${scheduleStudentId}`} role={profile.role} studentId={scheduleStudentId} onError={handleError} /> : ['createOffering', 'offerings'].includes(tab) ? <>
+        {tab === 'wallet' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <WalletView key={profile.id} onError={handleError} /> : tab === 'academicHistory' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <AcademicHistory key={profile.id} path="/academic-history/me" onError={handleError} /> : tab === 'schedulingPreferences' && profile.role === 'Student' && profile.student?.studentType === 'Advising'? <SchedulingPreferences key={profile.id} onError={handleError} /> : tab === 'advisingStudents' && profile.role === 'Advisor' ? <AdvisingStudentsView
+  key={profile.id}
+  advisorId={profile.id}
+  onError={handleError}
+  onViewSchedule={studentId => {
+    setScheduleStudentId(studentId);
+    setTab('weeklySchedule');
+    setError('');
+    setNotice('');
+  }}
+  onViewDraft={studentId => {
+    setAdvisingDraftStudentId(studentId);
+    setTab('advisingDraft');
+    setError('');
+    setNotice('');
+  }}
+/>  : tab === 'advisingDraft' && ['Advisor', 'Coordinator'].includes(profile.role) ? ( <AdvisingDraftSchedule key={`${profile.id}-${advisingDraftStudentId}`} studentId={advisingDraftStudentId} onError={handleError} onBack={() => { setTab(profile.role === 'Advisor' ? 'advisingStudents' : 'students'); setError(''); setNotice(''); }}  />
+) : tab === 'weeklySchedule' ? <WeeklySchedule key={`${profile.id}-${scheduleStudentId}`} 
+role={profile.role} studentId={scheduleStudentId} onError={handleError} /> : ['createOffering', 'offerings'].includes(tab) ? <>
           <button type="button" className="secondary" onClick={() => { setTab('courses'); setError(''); setNotice(''); loadCourses(); }}>Back to Course Catalogue</button>
           {tab === 'createOffering' ? <CourseOfferingCreate onError={handleError} /> : <CourseOfferingsView onError={handleError} />}
         </> : tab === 'standardSchedules' ? <ScheduleTemplatesView onError={handleError} /> : tab === 'profile' ? <section className="profile-card">
@@ -1653,6 +1671,25 @@ function App() {
                             <div><dt>Current schedule</dt><dd><button type="button" className="secondary" onClick={() => {
                               setScheduleStudentId(selectedStudent.student.studentId); setTab('weeklySchedule'); setError(''); setNotice('');
                             }}>View weekly schedule</button></dd></div>
+                            {selectedStudent.student.studentType === 'Advising' && (
+  <div>
+    <dt>Draft schedule</dt>
+    <dd>
+      <button
+        type="button"
+        className="secondary"
+        onClick={() => {
+          setAdvisingDraftStudentId(selectedStudent.student._id);
+          setTab('advisingDraft');
+          setError('');
+          setNotice('');
+        }}
+      >
+        Edit draft schedule
+      </button>
+    </dd>
+  </div>
+)}
                             <div><dt>GUC Email</dt><dd>{selectedStudent.user.email}</dd></div>
                             <div><dt>Major</dt><dd>{selectedStudent.student.major}</dd></div>
                             <div><dt>Semester</dt><dd>{selectedStudent.student.currentSemester}</dd></div>
