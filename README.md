@@ -112,3 +112,30 @@ advising students without reseeding, then run its isolated HTTP tests:
 ```sh
 node --test tests/advising-students-list.test.js
 ```
+
+### REQ 51: Search advising students
+
+On **Advising students**, an Advisor can search all advising students (including
+those assigned to other advisors) by student ID, full name or GUC email. The
+search is case-insensitive, matches part of any of those fields, ignores
+surrounding spaces and treats special characters literally; an empty search shows
+the full list again. It uses the same endpoint with `?search=` (at most 100
+characters) and keeps the student-ID pagination. The tests live in the same file
+as REQ 50: `node --test tests/advising-students-list.test.js`.
+
+### REQ 52: Filter advising students
+
+Below the search, Advisors can filter advising students by Advisor, major,
+advising reason, schedule status and pending-request type. Filters combine with
+each other and with the search, and **Clear filters** removes them all (the search
+is kept). Choosing **My assigned students** in the Advisor filter shows only the
+logged-in Advisor's students; any other Advisor can still be chosen. Schedule
+status is the same current-term workflow status the list shows (`Not Started` when
+no schedule exists), and the pending-request filter matches current-term requests
+whose status is `Pending`. Options are served by `GET /api/advising-students/filters`
+from the models and existing advising-student data; the list accepts `advisor`,
+`major`, `advisingReason`, `scheduleStatus` and `pendingRequestType`.
+
+Run `node scripts/add-req52-advising-filters.js` from `server` to add a DMET
+advising student with a pending extra-hour request and a pending mandatory-course
+removal for Karim Hassan. Tests: `node --test tests/advising-students-list.test.js`.

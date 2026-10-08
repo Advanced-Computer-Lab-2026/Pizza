@@ -64,6 +64,17 @@ Existing accounts are left unchanged.
 Log in as `sarah.smith@guc.edu.eg` and open **Advising students**: Layla (yours),
 Karim (Hassan Ali's) and Mariam (unassigned) all appear; normal students do not.
 
+### Advising student and requests for requirement 52
+
+Run `node scripts/add-req52-advising-filters.js` from the `server` directory after the
+requirement 50 script. Existing accounts are left unchanged; a current academic term is required.
+
+| Full Name | Student ID | Major | Advising Reason | Assigned Advisor | Schedule (current term) | Pending Request | Email | Password |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Salma Nabil | `64-10006` | DMET | Transfer | Dr. Sarah Smith | Ready for student review | Extra hours | `salma.advising@student.guc.edu.eg` | `SalmaAdvising123456!` |
+
+The script also adds a pending mandatory-course removal request for Karim Hassan (`64-10004`).
+
 ### 1. Test Req 11.0 & 13.0 (Coordinator Adds Advisor & Account Creation)
 1. Log in with: `coordinator@guc.edu.eg` / `CoordinatorPass123456!`
 2. Navigate to the **Advisors** tab in the sidebar.

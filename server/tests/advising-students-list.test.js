@@ -28,6 +28,7 @@ function row(index, overrides = {}) {
 
 async function endpoint(t, { role = 'Advisor', loggedIn = true, term = { _id: oid(ids.term), termCode: 'W2026', year: 2026, season: 'Winter' }, rows = [] } = {}) {
   const pipelines = [];
+  const finds = [];
   t.mock.method(AuthSession, 'findOne', async () => loggedIn ? { user: ids.user, authVersion: 0 } : null);
   t.mock.method(User, 'findById', () => ({
     select: async () => ({ _id: oid(ids.user), fullName: 'Dr. Sarah Smith',
@@ -35,16 +36,38 @@ async function endpoint(t, { role = 'Advisor', loggedIn = true, term = { _id: oi
       role, accountStatus: 'Active', authVersion: 0, inAdvisingSystem: true })
   }));
   t.mock.method(AcademicTerm, 'findOne', () => ({ sort: async () => term }));
-  t.mock.method(StudentProfile, 'aggregate', async pipeline => { pipelines.push(pipeline); return rows; });
+  // Apply the search (REQ 51) and filter (REQ 52) stages to the sample rows so tests check real matching.
+  t.mock.method(StudentProfile, 'aggregate', async pipeline => {
+    pipelines.push(pipeline);
+    const search = pipeline.find(stage => stage.$match?.$or)?.$match.$or;
+    const value = (row, path) => path.split('.').reduce((current, part) => current?.[part], row);
+    const { assignedAdvisor, major, advisingReasons } = pipeline[0].$match;
+    const status = pipeline.find(stage => stage.$match?.$expr)?.$match.$expr.$eq[1];
+    const pending = pipeline.find(stage => stage.$lookup?.as === 'pendingRequest')?.$lookup.pipeline[0].$match.$expr.$and;
+    const pendingType = pending?.find(condition => condition.$eq[0] === '$requestType').$eq[1];
+    return rows.filter(row =>
+      (!search || search.some(condition => Object.entries(condition).every(([path, pattern]) => pattern.test(value(row, path) ?? '')))) &&
+      (!assignedAdvisor || String(row.advisor?._id) === String(assignedAdvisor)) &&
+      (!major || row.major === major) && (!advisingReasons || (row.advisingReasons || []).includes(advisingReasons)) &&
+      (!status || (row.schedule?.status ?? 'Not Started') === status) &&
+      (!pendingType || (row.pendingRequests || []).some(request => request.status === 'Pending' && request.requestType === pendingType)));
+  });
+  t.mock.method(StudentProfile, 'distinct', async field => field === 'major' ? ['DMET', 'Computer Science', null]
+    : [oid(ids.otherAdvisor), null]);
+  t.mock.method(User, 'find', query => ({ select: () => ({ sort: async () => {
+    finds.push(query);
+    return [{ _id: oid(ids.user), fullName: 'Dr. Sarah Smith', email: 'sarah.smith@guc.edu.eg' },
+      { _id: oid(ids.otherAdvisor), fullName: 'Hassan Ali', email: 'hassan.ali@guc.edu.eg' }];
+  } }) }));
 
   const app = createApp({ secret: 'advising-students-list-test-secret-at-least-32-characters', rateLimit: false });
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
   return {
-    pipelines,
-    async request(query = '') {
-      const response = await fetch(`http://127.0.0.1:${server.address().port}/api/advising-students${query}`, {
+    pipelines, finds,
+    async request(query = '', path = '') {
+      const response = await fetch(`http://127.0.0.1:${server.address().port}/api/advising-students${path}${query}`, {
         headers: { Cookie: 'guc_session=' + 'a'.repeat(64) }
       });
       return { status: response.status, body: await response.json() };
@@ -119,7 +142,8 @@ test('without a current term every workflow is not started', async t => {
   assert.equal(result.body.students[0].lastUpdatedAt, null);
 });
 
-for (const query of ['?cursor=abc', '?cursor=64-1234', '?search=x', '?cursor=64-10001&cursor=64-10002']) {
+for (const query of ['?cursor=abc', '?cursor=64-1234', '?filter=x', '?cursor=64-10001&cursor=64-10002',
+  '?search=a&search=b', `?search=${'a'.repeat(101)}`]) {
   test(`invalid list query is rejected: ${query}`, async t => {
     const api = await endpoint(t);
     const result = await api.request(query);
@@ -141,3 +165,182 @@ test('anonymous users cannot view advising students', async t => {
   const result = await api.request();
   assert.equal(result.status, 401);
 });
+
+// REQ 51: search advising students by student ID, full name or GUC email.
+const searchRows = () => [
+  row(1, { studentId: '64-12345', user: { _id: oid('b'.repeat(24)), fullName: 'Karim Hassan', email: 'karim.advising@student.guc.edu.eg' },
+    advisor: { _id: oid(ids.otherAdvisor), fullName: 'Hassan Ali', email: 'hassan.ali@guc.edu.eg' } }),
+  row(2, { studentId: '64-10005', user: { _id: oid('c'.repeat(24)), fullName: 'Mariam Adel', email: 'mariam.advising@student.guc.edu.eg' } }),
+  row(3, { studentId: '61-20001', user: { _id: oid('d'.repeat(24)), fullName: 'Omar Karim', email: 'omar.k@student.guc.edu.eg' },
+    advisor: { _id: oid(ids.user), fullName: 'Dr. Sarah Smith', email: 'sarah.smith@guc.edu.eg' } })
+];
+const names = result => result.body.students.map(student => student.fullName);
+
+for (const [label, search, expected] of [
+  ['full student ID', '64-12345', ['Karim Hassan']],
+  ['partial student ID', '64-1', ['Karim Hassan', 'Mariam Adel']],
+  ['full name', 'Mariam Adel', ['Mariam Adel']],
+  ['partial name in any case', 'kArIm', ['Karim Hassan', 'Omar Karim']],
+  ['GUC email', 'mariam.advising@student.guc.edu.eg', ['Mariam Adel']],
+  ['GUC email in upper case', 'OMAR.K@STUDENT.GUC.EDU.EG', ['Omar Karim']],
+  ['surrounding whitespace', '  64-10005  ', ['Mariam Adel']]
+]) {
+  test(`search by ${label} returns the matching advising students`, async t => {
+    const api = await endpoint(t, { rows: searchRows() });
+    const result = await api.request('?search=' + encodeURIComponent(search));
+    assert.equal(result.status, 200);
+    assert.deepEqual(names(result), expected);
+  });
+}
+
+test('search covers students assigned to other advisors and keeps the REQ 50 columns', async t => {
+  const api = await endpoint(t, { rows: searchRows() });
+  const result = await api.request('?search=karim.advising');
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.body.students[0].assignedAdvisor, { id: ids.otherAdvisor, fullName: 'Hassan Ali', email: 'hassan.ali@guc.edu.eg' });
+  assert.equal(result.body.students[0].workflowStatus, 'Not Started');
+  assert.deepEqual(api.pipelines[0][0].$match, { studentType: 'Advising' }, 'search must stay limited to advising students only');
+});
+
+test('search with no matching student returns an empty list', async t => {
+  const api = await endpoint(t, { rows: searchRows() });
+  const result = await api.request('?search=99-99999');
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.body.students, []);
+  assert.equal(result.body.nextCursor, null);
+});
+
+test('regular-expression characters are searched literally', async t => {
+  const api = await endpoint(t, { rows: searchRows() });
+  for (const search of ['.*', 'Karim|Mariam', '(']) {
+    const result = await api.request('?search=' + encodeURIComponent(search));
+    assert.equal(result.status, 200);
+    assert.deepEqual(result.body.students, [], search);
+  }
+});
+
+test('an empty search returns the full advising student list', async t => {
+  const api = await endpoint(t, { rows: searchRows() });
+  for (const query of ['?search=', '?search=%20%20']) {
+    const result = await api.request(query);
+    assert.equal(result.status, 200);
+    assert.equal(result.body.students.length, 3);
+  }
+  assert.ok(api.pipelines.every(pipeline => !pipeline.some(stage => stage.$match?.$or)));
+});
+
+test('search results are paginated with the same student ID cursor', async t => {
+  const api = await endpoint(t, { rows: searchRows() });
+  const result = await api.request('?search=karim&cursor=64-10000');
+  assert.equal(result.status, 200);
+  assert.deepEqual(api.pipelines[0][0].$match, { studentType: 'Advising', studentId: { $gt: '64-10000' } });
+});
+
+test('coordinators cannot use the advisor advising-student search', async t => {
+  const api = await endpoint(t, { role: 'Coordinator', rows: searchRows() });
+  const result = await api.request('?search=karim');
+  assert.equal(result.status, 403);
+});
+
+// REQ 52: filter advising students by Advisor, major, advising reason, schedule status and pending-request type.
+const sarah = { _id: oid(ids.user), fullName: 'Dr. Sarah Smith', email: 'sarah.smith@guc.edu.eg' };
+const hassan = { _id: oid(ids.otherAdvisor), fullName: 'Hassan Ali', email: 'hassan.ali@guc.edu.eg' };
+const filterRows = () => [
+  row(1, { user: { _id: oid('b'.repeat(24)), fullName: 'Layla Ahmed', email: 'layla@student.guc.edu.eg' }, advisor: sarah,
+    major: 'Computer Science', advisingReasons: ['Probation'] }),
+  row(2, { user: { _id: oid('c'.repeat(24)), fullName: 'Karim Hassan', email: 'karim@student.guc.edu.eg' }, advisor: hassan,
+    major: 'Computer Science', advisingReasons: ['MultipleFailures', 'Probation'], schedule: { status: 'Draft' },
+    pendingRequests: [{ requestType: 'MandatoryRemoval', status: 'Pending' }] }),
+  row(3, { user: { _id: oid('d'.repeat(24)), fullName: 'Salma Nabil', email: 'salma@student.guc.edu.eg' }, advisor: sarah,
+    major: 'DMET', advisingReasons: ['Transfer'], schedule: { status: 'ReadyForReview' },
+    pendingRequests: [{ requestType: 'ExtraHour', status: 'Pending' }, { requestType: 'SlotChange', status: 'Approved' }] }),
+  row(4, { user: { _id: oid('e'.repeat(24)), fullName: 'Mariam Adel', email: 'mariam@student.guc.edu.eg' },
+    major: 'Computer Science', advisingReasons: ['UnattendedCourses'] })
+];
+const query = params => '?' + new URLSearchParams(params);
+
+for (const [label, params, expected] of [
+  ['my assigned students (Advisor filter set to myself)', { advisor: ids.user }, ['Layla Ahmed', 'Salma Nabil']],
+  ['another advisor', { advisor: ids.otherAdvisor }, ['Karim Hassan']],
+  ['major', { major: 'DMET' }, ['Salma Nabil']],
+  ['advising reason', { advisingReason: 'Probation' }, ['Layla Ahmed', 'Karim Hassan']],
+  ['schedule status', { scheduleStatus: 'Draft' }, ['Karim Hassan']],
+  ['schedule status Not Started (no current-term schedule)', { scheduleStatus: 'Not Started' }, ['Layla Ahmed', 'Mariam Adel']],
+  ['pending-request type', { pendingRequestType: 'ExtraHour' }, ['Salma Nabil']],
+  ['request type that is not pending', { pendingRequestType: 'SlotChange' }, []],
+  ['advisor and advising reason combined', { advisor: ids.user, advisingReason: 'Probation' }, ['Layla Ahmed']],
+  ['major, status and pending request combined', { major: 'Computer Science', scheduleStatus: 'Draft', pendingRequestType: 'MandatoryRemoval' }, ['Karim Hassan']],
+  ['filters with no matching student', { advisor: ids.otherAdvisor, major: 'DMET' }, []],
+  ['filters combined with the REQ 51 search', { advisor: ids.user, search: 'salma' }, ['Salma Nabil']],
+  ['search that the filters exclude', { advisor: ids.otherAdvisor, search: 'salma' }, []],
+  ['cleared (empty) filter values', { advisor: '', major: '', advisingReason: '', scheduleStatus: '', pendingRequestType: '' },
+    ['Layla Ahmed', 'Karim Hassan', 'Salma Nabil', 'Mariam Adel']]
+]) {
+  test(`filter by ${label}`, async t => {
+    const api = await endpoint(t, { rows: filterRows() });
+    const result = await api.request(query(params));
+    assert.equal(result.status, 200);
+    assert.deepEqual(names(result), expected);
+  });
+}
+
+test('filters keep the list limited to advising students and keep the REQ 50 columns', async t => {
+  const api = await endpoint(t, { rows: filterRows() });
+  const result = await api.request(query({ advisor: ids.otherAdvisor }));
+  assert.equal(api.pipelines[0][0].$match.studentType, 'Advising');
+  assert.deepEqual(result.body.students[0].assignedAdvisor, { id: ids.otherAdvisor, fullName: 'Hassan Ali', email: 'hassan.ali@guc.edu.eg' });
+  assert.equal(result.body.students[0].workflowStatus, 'Draft');
+});
+
+test('pending requests are read from the current term', async t => {
+  const api = await endpoint(t, { rows: filterRows() });
+  await api.request(query({ pendingRequestType: 'ExtraHour' }));
+  const lookup = api.pipelines[0].find(stage => stage.$lookup?.as === 'pendingRequest').$lookup;
+  assert.equal(lookup.from, 'requests');
+  assert.deepEqual(lookup.pipeline[0].$match.$expr.$and.slice(1, 3), [{ $eq: ['$term', oid(ids.term)] }, { $eq: ['$status', 'Pending'] }]);
+});
+
+test('filtered results are paginated with the student ID cursor', async t => {
+  const api = await endpoint(t, { rows: filterRows() });
+  const result = await api.request(query({ major: 'DMET', cursor: '64-10001' }));
+  assert.equal(result.status, 200);
+  assert.deepEqual(api.pipelines[0][0].$match, { studentType: 'Advising', studentId: { $gt: '64-10001' }, major: 'DMET' });
+});
+
+for (const params of [{ advisor: 'abc' }, { advisingReason: 'Bogus' }, { scheduleStatus: 'SwapCompleted' },
+  { pendingRequestType: 'WholeSwap' }, { major: 'x'.repeat(101) }, { major: '   ' }]) {
+  test(`invalid filter is rejected: ${JSON.stringify(params).slice(0, 60)}`, async t => {
+    const api = await endpoint(t, { rows: filterRows() });
+    const result = await api.request(query(params));
+    assert.equal(result.status, 400);
+    assert.equal(api.pipelines.length, 0);
+  });
+}
+
+test('a repeated filter is rejected', async t => {
+  const api = await endpoint(t, { rows: filterRows() });
+  const result = await api.request('?major=DMET&major=Computer%20Science');
+  assert.equal(result.status, 400);
+});
+
+test('filter options come from the advising data and models', async t => {
+  const api = await endpoint(t);
+  const result = await api.request('', '/filters');
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.body.advisors.map(advisor => advisor.fullName), ['Dr. Sarah Smith', 'Hassan Ali']);
+  assert.deepEqual(result.body.majors, ['Computer Science', 'DMET']);
+  assert.deepEqual(result.body.advisingReasons, ['Probation', 'MultipleFailures', 'UnattendedCourses', 'UndeclaredMajor', 'Transfer']);
+  assert.deepEqual(result.body.scheduleStatuses, ['Not Started', 'Draft', 'ReadyForReview', 'ChangeRequestPending', 'PendingApproval',
+    'AwaitingPaymentChoice', 'Deferred', 'ReadyToProcess', 'Processed', 'Reopened']);
+  assert.deepEqual(result.body.pendingRequestTypes, ['SlotChange', 'ExtraHour', 'MandatoryRemoval', 'ExitExam']);
+  // The logged-in advisor is always offered, so "My assigned students" can be chosen.
+  assert.deepEqual(api.finds[0].$or[1]._id.$in.map(String), [ids.otherAdvisor, ids.user]);
+});
+
+for (const role of ['Coordinator', 'Student']) {
+  test(`${role.toLowerCase()} cannot read the advisor filter options`, async t => {
+    const api = await endpoint(t, { role });
+    const result = await api.request('', '/filters');
+    assert.equal(result.status, 403);
+  });
+}
