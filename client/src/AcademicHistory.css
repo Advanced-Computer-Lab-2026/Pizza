@@ -16,7 +16,9 @@
 .academic-history .grade { font-weight: 600; color: #173f35; }
 .academic-history .prerequisites { min-width: 120px; }
 .academic-history .prerequisites span { display: inline-block; margin: 0 6px 4px 0; padding: 1px 8px; border: 1px solid #cdd6d0; border-radius: 12px; font-size: 12px; white-space: nowrap; }
-.transcript-year { display: flex; flex-direction: column; gap: 4px; max-width: 220px; margin: 0 0 16px; font-size: 13px; color: #4f5d55; }
+.transcript-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 0 0 16px; }
+.transcript-controls .secondary { padding: 9px 14px; }
+.transcript-year { display: flex; flex-direction: column; gap: 4px; flex: 0 1 220px; min-width: 0; margin: 0; font-size: 13px; color: #4f5d55; }
 .transcript-year select { padding: 9px 10px; border: 1px solid #cdd6d0; border-radius: 6px; background: white; color: #253530; }
 .transcript-term { margin-top: 20px; padding-top: 16px; border-top: 1px solid #dfe6e0; }
 .transcript-term h4 { margin: 0 0 12px; font-size: 16px; }

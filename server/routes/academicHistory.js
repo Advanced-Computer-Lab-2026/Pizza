@@ -2,6 +2,7 @@ const express = require('express');
 const mongoose = require('mongoose');
 const StudentProfile = require('../models/StudentProfile');
 const { academicHistory, transcriptYears, transcript } = require('../services/academicHistory');
+const transcriptPdf = require('../services/transcriptPdf');
 
 const router = express.Router();
 
@@ -39,14 +40,37 @@ router.get(['/me/transcripts', '/students/:id/transcripts'], async (req, res) =>
   if (student) res.json(await transcriptYears(student));
 });
 
+// REQ 55/56: the selected student's transcript for one attended academic year, or null after responding.
+async function selectedTranscript(req, res) {
+  const student = await selectedStudent(req, res, 'academic transcript');
+  if (!student) return null;
+  if (!/^\d{4}$/.test(req.params.year)) return void res.status(400).json({ message: 'Choose a valid academic year (for example, 2025).' });
+  const result = await transcript(student, Number(req.params.year));
+  if (!result) return void res.status(404).json({ message: `No transcript exists for academic year ${req.params.year}. Choose one of the attended academic years.` });
+  return result;
+}
+
 // REQ 55: the transcript of one attended academic year.
 router.get(['/me/transcripts/:year', '/students/:id/transcripts/:year'], async (req, res) => {
-  const student = await selectedStudent(req, res, 'academic transcript');
-  if (!student) return;
-  if (!/^\d{4}$/.test(req.params.year)) return res.status(400).json({ message: 'Choose a valid academic year (for example, 2025).' });
-  const result = await transcript(student, Number(req.params.year));
-  if (!result) return res.status(404).json({ message: `No transcript exists for academic year ${req.params.year}. Choose one of the attended academic years.` });
-  res.json(result);
+  const result = await selectedTranscript(req, res);
+  if (result) res.json(result);
+});
+
+// REQ 56: the displayed transcript (the same REQ 55 data for the selected year) as a PDF download.
+// An Advising Student may download only their own transcript.
+router.get(['/me/transcripts/:year/pdf', '/students/:id/transcripts/:year/pdf'], async (req, res) => {
+  const result = await selectedTranscript(req, res);
+  if (!result) return;
+  let pdf;
+  try {
+    pdf = await transcriptPdf.renderTranscriptPdf(result);
+  } catch (error) {
+    console.error('Transcript PDF generation failed:', error.name);
+    return res.status(500).json({ message: 'The transcript PDF could not be generated. Please try again.' });
+  }
+  res.set({ 'Content-Type': 'application/pdf', 'Content-Length': String(pdf.length),
+    'Content-Disposition': `attachment; filename="${transcriptPdf.transcriptFilename(result)}"` });
+  res.send(pdf);
 });
 
 module.exports = router;

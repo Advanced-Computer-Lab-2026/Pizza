@@ -193,3 +193,18 @@ academic years 2024 and 2025 with graded results for Hana Mostafa, and
 `node scripts/add-req55-transcripts.js --remove` to delete exactly that data. While these past
 terms exist, the latest of them (`S2025`) is resolved as the current term. Tests:
 `node --test tests/academic-transcript.test.js`.
+
+### REQ 56: Download the displayed transcript as a PDF
+
+Below the **Academic year** selector of the transcript (REQ 55), **Download <year> transcript (PDF)**
+downloads the transcript currently displayed: the same student, academic year, terms, sittings,
+grades, results and earned credit hours, as `transcript-<student ID>-<year>.pdf`. The PDF is
+generated on the server from the same transcript data the page shows, using
+[`pdfkit`](https://pdfkit.org/) (added to `server`; run `npm install` in `server` after pulling).
+
+Served by `GET /api/academic-history/me/transcripts/:year/pdf` (advising students, own transcript
+only) and `GET /api/academic-history/students/:id/transcripts/:year/pdf` (Advisors and
+Coordinators), with the same checks as the REQ 55 transcript: 400 for a malformed year, 404 for a
+year the student did not attend, and 500 with a readable message if the PDF cannot be generated.
+Use the REQ 55 sample data (`node scripts/add-req55-transcripts.js`). Tests:
+`node --test tests/academic-transcript-pdf.test.js` from `server`, and `npm.cmd test` from `client`.

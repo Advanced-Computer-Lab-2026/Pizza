@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api } from './api';
+import { api, apiDownload, saveFile } from './api';
 
 const sittingNames = { Regular: 'Regular results', FirstMakeup: 'First-makeup results', SecondMakeup: 'Second-makeup results' };
 const resultNames = { Passed: 'Passed', Failed: 'Failed', Unattended: 'Unattended' };
@@ -10,6 +10,7 @@ export default function Transcript({ path, onError }) {
   const [years, setYears] = useState(null);
   const [year, setYear] = useState('');
   const [result, setResult] = useState(null);
+  const [download, setDownload] = useState({ year: null, busy: false, error: '' });
 
   useEffect(() => {
     let active = true;
@@ -38,17 +39,38 @@ export default function Transcript({ path, onError }) {
 
   const loading = Boolean(year) && result?.year !== year;
   const data = loading ? null : result?.data;
+
+  // REQ 56: download the transcript currently displayed (its student and academic year) as a PDF.
+  async function downloadPdf() {
+    const shown = data.year;
+    setDownload({ year: shown, busy: true, error: '' });
+    try {
+      saveFile(await apiDownload(`${path}/transcripts/${shown}/pdf`,
+        { type: 'application/pdf', filename: `transcript-${data.student.studentId}-${shown}.pdf` }));
+      setDownload({ year: shown, busy: false, error: '' });
+    } catch (err) {
+      setDownload({ year: shown, busy: false, error: err.message });
+      if (err.status === 401) onError(err);
+    }
+  }
   return <section className="academic-history-section transcript" aria-labelledby="transcript-heading" aria-busy={!years || loading}>
     <h3 id="transcript-heading">Transcript</h3>
     {!years && <p role="status">Loading attended academic years…</p>}
     {years?.error && <p className="alert error" role="alert">{years.error}</p>}
     {years && !years.error && !years.list.length && <p className="muted">No attended academic years: no graded results have been recorded yet.</p>}
     {years?.list.length > 0 && <>
-      <label className="transcript-year">Academic year
-        <select value={year} disabled={loading} onChange={event => setYear(event.target.value)}>
-          {years.list.map(value => <option key={value} value={value}>{value}</option>)}
-        </select>
-      </label>
+      <div className="transcript-controls">
+        <label className="transcript-year">Academic year
+          <select value={year} disabled={loading || download.busy} onChange={event => setYear(event.target.value)}>
+            {years.list.map(value => <option key={value} value={value}>{value}</option>)}
+          </select>
+        </label>
+        {data && <button type="button" className="secondary" disabled={download.busy} onClick={downloadPdf}>
+          {download.busy ? 'Preparing PDF…' : `Download ${data.year} transcript (PDF)`}</button>}
+      </div>
+      {data && download.busy && <p className="muted" role="status">Preparing the {data.year} transcript PDF…</p>}
+      {data && download.error && download.year === data.year &&
+        <p className="alert error" role="alert">The PDF could not be downloaded: {download.error}</p>}
       {loading && <p role="status">Loading the {year} transcript…</p>}
       {!loading && result?.error && <p className="alert error" role="alert">{result.error}</p>}
       {data && <div aria-live="polite">
