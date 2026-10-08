@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from './api';
+import Transcript from './Transcript';
 import './AcademicHistory.css';
 
 const statusNames = { 'Not Started': 'not started', ReadyForReview: 'ready for student review',
@@ -103,6 +104,9 @@ export default function AcademicHistory({ path, onError }) {
               <td>{course.offeringSeason || 'Not recorded'}</td><td>{course.recommendedSemester ?? 'Not recorded'}</td>
             </tr>)} />}
       </section>
+
+      {/* REQ 55: the transcript of a selected attended academic year; Refresh reloads it too. */}
+      <Transcript key={revision} path={path} onError={onError} />
     </>}
   </section>;
 }

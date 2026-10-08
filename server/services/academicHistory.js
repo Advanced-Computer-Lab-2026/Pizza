@@ -58,6 +58,11 @@ async function currentCourses(student) {
   };
 }
 
+const studentSummary = student => ({ id: idOf(student), studentId: student.studentId,
+  fullName: student.user?.fullName || null, major: student.major || null, currentSemester: student.currentSemester ?? null,
+  assignedAdvisor: student.assignedAdvisor?._id ? { fullName: student.assignedAdvisor.fullName,
+    email: student.assignedAdvisor.email } : null });
+
 // REQ 54: completed courses with grades, current courses and the program courses still to complete.
 async function academicHistory(student) {
   const [history, current, catalogue] = await Promise.all([
@@ -78,10 +83,7 @@ async function academicHistory(student) {
       prerequisites: (course.prerequisites || []).filter(Boolean).map(prerequisite => ({
         id: idOf(prerequisite), courseCode: prerequisite.courseCode, title: prerequisite.title })) }));
   return {
-    student: { id: idOf(student), studentId: student.studentId, fullName: student.user?.fullName || null,
-      major: student.major || null, currentSemester: student.currentSemester ?? null,
-      assignedAdvisor: student.assignedAdvisor?._id ? { fullName: student.assignedAdvisor.fullName,
-        email: student.assignedAdvisor.email } : null },
+    student: studentSummary(student),
     // GPA and completed hours are the recorded totals, which may include credit not listed course by course (e.g. transfers).
     gpa: history ? number(history.cumulativeGPA) : null,
     completedHours: history ? number(history.totalHoursCompleted) : null,
@@ -89,4 +91,39 @@ async function academicHistory(student) {
   };
 }
 
-module.exports = { academicHistory, loadHistory };
+// REQ 55: an academic year is the AcademicTerm year (one Winter, Spring and Summer term each);
+// the attended years are those with at least one graded record.
+const sittings = ['Regular', 'FirstMakeup', 'SecondMakeup'];
+const attendedYears = records => [...new Set(records.map(record => record.term?.year).filter(Number.isInteger))]
+  .sort((a, b) => b - a);
+
+async function transcriptYears(student) {
+  const history = await loadHistory(student);
+  return { student: studentSummary(student), years: attendedYears(history?.records || []) };
+}
+
+// REQ 55: the selected year's Winter, Spring and Summer results, each split into its regular,
+// first-makeup and second-makeup sittings where applicable. Returns null for a year not attended.
+async function transcript(student, year) {
+  const history = await loadHistory(student);
+  const records = history?.records || [];
+  const years = attendedYears(records);
+  if (!years.includes(year)) return null;
+  const terms = new Map();
+  // Records are already ordered by term start, so terms appear in the order they were taught.
+  for (const record of records.filter(record => record.term?.year === year)) {
+    const key = idOf(record.term);
+    if (!terms.has(key)) terms.set(key, { term: termLabel(record.term), creditHoursEarned: 0, sittings: new Map() });
+    const term = terms.get(key);
+    if (!term.sittings.has(record.attemptType)) term.sittings.set(record.attemptType, []);
+    term.sittings.get(record.attemptType).push({ id: idOf(record._id) || null, courseCode: record.course?.courseCode || null,
+      title: record.course?.title || null, creditHours: number(record.course?.credits), grade: record.grade || null,
+      resultStatus: record.resultStatus, creditsEarned: number(record.creditsEarned) });
+    if (record.resultStatus === 'Passed') term.creditHoursEarned += number(record.creditsEarned) ?? number(record.course?.credits) ?? 0;
+  }
+  return { student: studentSummary(student), years, year,
+    terms: [...terms.values()].map(term => ({ ...term, sittings: sittings.filter(type => term.sittings.has(type))
+      .map(attemptType => ({ attemptType, results: term.sittings.get(attemptType) })) })) };
+}
+
+module.exports = { academicHistory, loadHistory, transcriptYears, transcript };

@@ -173,3 +173,23 @@ advising students). Administrators and normal students are refused.
 Run `node scripts/add-req54-academic-history.js` from `server` to add a sample advising student
 with a processed current-term schedule and recorded GPA/hours. Tests:
 `node --test tests/academic-history.test.js`.
+
+### REQ 55: Select an attended academic year and view its transcript
+
+The **Transcript** section at the bottom of the academic history (REQ 54, for advising students,
+Advisors and Coordinators) offers an **Academic year** selector with only the years the student
+attended, newest first. An academic year is the `AcademicTerm` year (one Winter, Spring and Summer
+term each), and a year is attended when the student has a graded `AcademicHistory` record in it.
+The transcript lists each term of the year in teaching order, with its regular, first-makeup and
+second-makeup results where applicable (course code, name, credit hours, grade, result) and the
+credit hours earned in that term.
+
+Served by `GET /api/academic-history/me/transcripts[/:year]` (advising students, own only) and
+`GET /api/academic-history/students/:id/transcripts[/:year]` (Advisors and Coordinators). A
+malformed year is 400; a year the student did not attend is 404.
+
+Run `node scripts/add-req55-transcripts.js` from `server` (after the REQ 54 script) to add past
+academic years 2024 and 2025 with graded results for Hana Mostafa, and
+`node scripts/add-req55-transcripts.js --remove` to delete exactly that data. While these past
+terms exist, the latest of them (`S2025`) is resolved as the current term. Tests:
+`node --test tests/academic-transcript.test.js`.

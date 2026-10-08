@@ -88,6 +88,26 @@ Hana has no course-by-course graded records (transfer credit is recorded as tota
 completed-courses list is empty. Graded records need a past academic term, and adding one would
 change the app-wide current term.
 
+### Transcripts for requirement 55 (reversible)
+
+Run `node scripts/add-req55-transcripts.js` from the `server` directory after the requirement 54
+script. It adds past terms `W2024`, `S2024`, `SU2024` (academic year 2024) and `W2025`, `S2025`
+(academic year 2025) and 17 graded records to **Hana Mostafa** (`64-10007`, credentials above).
+No new users are created. Added and verified on 2026-10-08.
+
+| Academic year | Term | Results |
+| :--- | :--- | :--- |
+| 2024 | Winter (W2024) | Regular: CSEN102 A-, AS102 B+, PHYS101 C, MATH103 F (failed) · First makeup: MATH103 C+ |
+| 2024 | Spring (S2024) | Regular: CSEN202 B, ELCT201 B-, MATH203 F (failed) · First makeup: MATH203 unattended · Second makeup: MATH203 C- |
+| 2024 | Summer (SU2024) | Regular: DE101 A |
+| 2025 | Winter (W2025) | Regular: CSEN301 B+, MATH301 C, ELCT301 unattended |
+| 2025 | Spring (S2025) | Regular: CSEN401 A-, CSEN403 B, MATH401 F (failed) |
+
+> [!WARNING]
+> While these past terms exist, the app resolves `S2025` as the current term, so the
+> `TEST2027UPDATED` schedules and requests used by requirements 31 and 50–54 show as not started.
+> Run `node scripts/add-req55-transcripts.js --remove` to delete exactly this data and restore them.
+
 ### 1. Test Req 11.0 & 13.0 (Coordinator Adds Advisor & Account Creation)
 1. Log in with: `coordinator@guc.edu.eg` / `CoordinatorPass123456!`
 2. Navigate to the **Advisors** tab in the sidebar.
