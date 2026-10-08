@@ -13,13 +13,17 @@ function dateLabel(value) {
 }
 
 export default function AdvisingStudentsView({ advisorId, onError }) {
-  const [request, setRequest] = useState({ cursor: null, revision: 0 });
+  const [request, setRequest] = useState({ cursor: null, search: '', revision: 0 });
+  const [searchInput, setSearchInput] = useState('');
   const [result, setResult] = useState(null);
   const key = `${request.revision}:${request.cursor || ''}`;
 
   useEffect(() => {
     let active = true;
-    api('/advising-students' + (request.cursor ? '?cursor=' + encodeURIComponent(request.cursor) : ''))
+    const query = new URLSearchParams();
+    if (request.search) query.set('search', request.search);
+    if (request.cursor) query.set('cursor', request.cursor);
+    api('/advising-students' + (query.size ? '?' + query : ''))
       .then(data => {
         if (!active) return;
         setResult(current => ({ key, data: { ...data, students: request.cursor
@@ -30,21 +34,40 @@ export default function AdvisingStudentsView({ advisorId, onError }) {
         if (err.status === 401) onError(err);
       });
     return () => { active = false; };
-  }, [key, request.cursor, onError]);
+  }, [key, request.cursor, request.search, onError]);
 
   const loading = result?.key !== key;
   const data = request.cursor || !loading ? result?.data : null;
+  // REQ 51: searching restarts the list from the first page with the trimmed term.
+  const search = value => setRequest(current => ({ cursor: null, search: value.trim(), revision: current.revision + 1 }));
   return <section className="advising-students" aria-label="Advising students" aria-busy={loading}>
     <div className="list-heading"><h2>All advising students</h2>
       <button type="button" className="secondary" disabled={loading} onClick={() =>
-        setRequest(current => ({ cursor: null, revision: current.revision + 1 }))}>Refresh</button>
+        setRequest(current => ({ ...current, cursor: null, revision: current.revision + 1 }))}>Refresh</button>
     </div>
+    <form className="advising-search" role="search" onSubmit={event => { event.preventDefault(); search(searchInput); }}>
+      <label htmlFor="advising-search-input">Search advising students</label>
+      <div className="advising-search-row">
+        <input id="advising-search-input" className="search-input" type="search" maxLength={100} value={searchInput}
+          placeholder="Student ID (e.g. 64-12345), full name or GUC email" onChange={event => {
+            setSearchInput(event.target.value);
+            // Emptying the box (typing or the browser's clear button) brings back the full list.
+            if (!event.target.value.trim() && request.search) search('');
+          }} />
+        <button type="submit" className="primary" disabled={loading}>Search</button>
+        {(request.search || searchInput.trim()) && <button type="button" className="secondary" disabled={loading}
+          onClick={() => { setSearchInput(''); search(''); }}>Clear search</button>}
+      </div>
+    </form>
     <p className="muted">Includes students assigned to other advisors. Workflow status is calculated from
       {data?.term ? ` the ${data.term.termCode} schedule` : ' the current term schedule'}; dates use your device’s local time.</p>
     {data && !data.term && <p className="alert error" role="status">No current academic term has been configured, so every workflow is shown as not started.</p>}
     {loading && <p role="status">Loading advising students…</p>}
     {!loading && result?.error && <p className="alert error" role="alert">{result.error}</p>}
-    {data && (!data.students.length ? <div className="empty"><h2>No advising students found</h2>
+    {data && request.search && <p className="muted" role="status">Showing advising students matching “{request.search}”.</p>}
+    {data && (!data.students.length ? request.search ? <div className="empty"><h2>No matching advising students</h2>
+      <p>No advising student has a student ID, full name or GUC email matching “{request.search}”.</p></div> :
+      <div className="empty"><h2>No advising students found</h2>
       <p>Advising students will appear here once they are registered.</p></div> :
       <div className="advising-students-scroll" tabIndex={0} role="region" aria-label="Advising student list">
         <table className="student-table">
@@ -64,6 +87,6 @@ export default function AdvisingStudentsView({ advisorId, onError }) {
         </table>
       </div>)}
     {data?.nextCursor && <button type="button" className="secondary" disabled={loading} onClick={() =>
-      setRequest(current => ({ cursor: data.nextCursor, revision: current.revision + 1 }))}>Load more students</button>}
+      setRequest(current => ({ ...current, cursor: data.nextCursor, revision: current.revision + 1 }))}>Load more students</button>}
   </section>;
 }

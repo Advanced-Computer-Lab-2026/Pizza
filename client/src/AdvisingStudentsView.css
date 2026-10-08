@@ -3,3 +3,8 @@
 .advising-students-scroll:focus-visible { outline: 2px solid #173f35; outline-offset: 3px; }
 .advising-students td:last-child { white-space: nowrap; }
 .you-tag { color: #63716a; font-size: 12px; }
+.advising-search { margin: 0 0 8px; }
+.advising-search label { display: block; margin-bottom: 6px; font-size: 13px; color: #4f5d55; }
+.advising-search-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.advising-search-row input { flex: 1 1 260px; min-width: 0; }
+.advising-search-row button { padding: 9px 18px; }
