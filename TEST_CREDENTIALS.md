@@ -75,6 +75,19 @@ requirement 50 script. Existing accounts are left unchanged; a current academic 
 
 The script also adds a pending mandatory-course removal request for Karim Hassan (`64-10004`).
 
+### Advising student for requirement 54 (academic history)
+
+Run `node scripts/add-req54-academic-history.js` from the `server` directory. Existing accounts are
+left unchanged; a current academic term is required. Created and verified on 2026-10-08.
+
+| Full Name | Student ID | Major | Semester | Advising Reason | Assigned Advisor | Schedule (current term) | GPA / Completed hours | Email | Password |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Hana Mostafa | `64-10007` | Computer Science | 5 | Transfer | Dr. Sarah Smith | Processed: CSEN501, CSEN502, MATH501 (16 h) | 2.70 / 48 | `hana.advising@student.guc.edu.eg` | `HanaAdvising123456!` |
+
+Hana has no course-by-course graded records (transfer credit is recorded as totals only), so her
+completed-courses list is empty. Graded records need a past academic term, and adding one would
+change the app-wide current term.
+
 ### 1. Test Req 11.0 & 13.0 (Coordinator Adds Advisor & Account Creation)
 1. Log in with: `coordinator@guc.edu.eg` / `CoordinatorPass123456!`
 2. Navigate to the **Advisors** tab in the sidebar.

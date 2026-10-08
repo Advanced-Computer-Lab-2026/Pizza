@@ -1,0 +1,18 @@
+.academic-history { min-width: 0; }
+.academic-history .list-heading { margin-top: 8px; }
+.academic-summary { margin-top: 0; }
+.academic-history-section { margin: 24px 0; padding: 20px; background: white; border: 1px solid #dfe6e0; border-radius: 8px; min-width: 0; }
+.academic-history-section h3 { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; font-size: 18px; margin: 0 0 12px; }
+.academic-history-section h3 .muted { font-size: 14px; font-weight: 400; }
+.academic-history-section .count { background: #e2ece5; color: #174c3c; padding: 1px 9px; border-radius: 12px; font-size: 12px; }
+.academic-history-section > p { margin: 0; }
+.academic-history-scroll { overflow-x: auto; }
+.academic-history-scroll:focus-visible { outline: 2px solid #173f35; outline-offset: 3px; }
+.academic-history table { width: 100%; border-collapse: collapse; text-align: left; font-size: 14px; }
+.academic-history caption { text-align: left; color: #63716a; margin-bottom: 12px; }
+.academic-history th, .academic-history td { padding: 12px; border-bottom: 1px solid #dfe6e0; vertical-align: top; }
+.academic-history thead, .academic-history tfoot { background: #f4f8f5; }
+.academic-history td:first-child { white-space: nowrap; font-weight: 600; }
+.academic-history .grade { font-weight: 600; color: #173f35; }
+.academic-history .prerequisites { min-width: 120px; }
+.academic-history .prerequisites span { display: inline-block; margin: 0 6px 4px 0; padding: 1px 8px; border: 1px solid #cdd6d0; border-radius: 12px; font-size: 12px; white-space: nowrap; }

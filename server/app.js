@@ -14,6 +14,7 @@ const scheduleTemplateRoutes = require('./routes/scheduleTemplates');
 const scheduleRoutes = require('./routes/schedules');
 const walletRoutes = require('./routes/wallet');
 const advisingStudentRoutes = require('./routes/advisingStudents');
+const academicHistoryRoutes = require('./routes/academicHistory');
 const Schedule = require('./models/Schedule');
 const Notification = require('./models/Notification');
 const AdvisorAssignmentHistory = require('./models/AdvisorAssignmentHistory');
@@ -1346,6 +1347,8 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
   app.use('/api/wallet', authenticated, authorize(['Student']), walletRoutes);
   // REQ 50: Advisors view all advising students, not only their own assignments.
   app.use('/api/advising-students', authenticated, authorize(['Advisor']), advisingStudentRoutes);
+  // REQ 54: advising students view their own history; Advisors and Coordinators view any advising student.
+  app.use('/api/academic-history', authenticated, authorize(['Student', 'Advisor', 'Coordinator']), academicHistoryRoutes);
 app.use('/api/schedule-templates', authenticated, authorize(['Coordinator']), scheduleTemplateRoutes);
 
   app.use('/api', (req, res) => res.status(404).json({ message: 'Endpoint not found.' }));

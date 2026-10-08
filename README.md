@@ -150,3 +150,26 @@ schedule (REQ 31). Any Advisor may open any advising student. **← Back to resu
 returns to the same search, filters and loaded rows. Served by
 `GET /api/advising-students/:id` (Advisor only; 404 for students that are not
 advising students). Tests: `node --test tests/advising-students-list.test.js`.
+
+### REQ 54: View a student's academic history
+
+Advising students open **My academic history**; Advisors open it from an advising student's
+details (**View academic history**), and Coordinators from **Students → View** for an advising
+student. The page shows the student's advisor, major, GPA, completed hours and current semester,
+then three sections:
+
+- **Completed courses**: passed `AcademicHistory` records with grade, credit hours and term (a
+  makeup pass replaces an earlier failed attempt). GPA and completed hours are the recorded totals.
+- **Current courses**: the courses of the student's *processed* current-term schedule (drafts are
+  not registrations, as in REQ 32), with their total credit hours.
+- **Remaining courses**: catalogue courses of the student's program (faculty-wide `MET` courses
+  plus the student's major) that are neither passed nor currently registered, with credit hours,
+  prerequisites, offering season and recommended semester. Failed and unattended courses remain.
+
+Served by `GET /api/academic-history/me` (advising students only) and
+`GET /api/academic-history/students/:id` (Advisors and Coordinators; 404 for students that are not
+advising students). Administrators and normal students are refused.
+
+Run `node scripts/add-req54-academic-history.js` from `server` to add a sample advising student
+with a processed current-term schedule and recorded GPA/hours. Tests:
+`node --test tests/academic-history.test.js`.

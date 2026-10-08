@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from './api';
+import AcademicHistory from './AcademicHistory';
 import './AdvisingStudentsView.css';
 
 const statusNames = { 'Not Started': 'Not started', ReadyForReview: 'Ready for student review',
@@ -21,6 +22,7 @@ function dateLabel(value) {
 // REQ 53: the advising details of one student opened from the displayed results.
 function AdvisingStudentDetails({ id, advisorId, onBack, onViewSchedule, onError }) {
   const [result, setResult] = useState(null);
+  const [showHistory, setShowHistory] = useState(false);
   useEffect(() => {
     let active = true;
     api('/advising-students/' + encodeURIComponent(id)).then(data => active && setResult({ data, error: '' })).catch(err => {
@@ -32,6 +34,11 @@ function AdvisingStudentDetails({ id, advisorId, onBack, onViewSchedule, onError
   }, [id, onError]);
 
   const student = result?.data?.student;
+  // REQ 54: the academic history opens in place of the details; going back keeps the loaded details.
+  if (showHistory) return <div className="detail-view">
+    <button type="button" className="text-button" onClick={() => setShowHistory(false)}>← Back to advising details</button>
+    <AcademicHistory path={'/academic-history/students/' + encodeURIComponent(id)} onError={onError} />
+  </div>;
   return <div className="detail-view">
     <button type="button" className="text-button" onClick={onBack}>← Back to results</button>
     {!result && <p role="status">Loading advising details…</p>}
@@ -60,6 +67,8 @@ function AdvisingStudentDetails({ id, advisorId, onBack, onViewSchedule, onError
             <span className="muted"> · submitted {dateLabel(request.submittedAt)}</span></li>)}</ul> : 'None'}</dd></div>
         <div><dt>Current schedule</dt><dd><button type="button" className="secondary"
           onClick={() => onViewSchedule(student.studentId)}>View weekly schedule</button></dd></div>
+        <div><dt>Academic history</dt><dd><button type="button" className="secondary"
+          onClick={() => setShowHistory(true)}>View academic history</button></dd></div>
       </dl>
     </section>}
   </div>;
