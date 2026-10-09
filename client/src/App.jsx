@@ -1650,7 +1650,7 @@ role={profile.role} studentId={scheduleStudentId} onError={handleError} /> : ['c
                       // REQ 54: Coordinators may view any advising student's academic history.
                       <div className="detail-view">
                         <button className="text-button" onClick={() => setStudentHistoryOpen(false)}>← Back to student details</button>
-                        <AcademicHistory key={selectedStudent.student._id} path={'/academic-history/students/' + selectedStudent.student._id} onError={handleError} />
+                        <AcademicHistory key={selectedStudent.student._id} path={'/academic-history/students/' + selectedStudent.student._id} onError={handleError} showMandatoryCandidates />
                       </div>
                     ) : selectedStudent ? (
                       <div className="detail-view">

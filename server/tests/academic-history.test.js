@@ -11,6 +11,7 @@ const StudentProfile = require('../models/StudentProfile');
 const Schedule = require('../models/Schedule');
 const Course = require('../models/Course');
 const createApp = require('../app');
+const { MandatoryRemovalRequest } = require('../models/Request');
 
 const oid = value => new mongoose.Types.ObjectId(value);
 const ids = { user: '333333333333333333333333', student: 'aaaaaaaaaaaaaaaaaaaaaaaa', advisor: '444444444444444444444444' };
@@ -56,8 +57,19 @@ function studentProfile(overrides = {}) {
     assignedAdvisor: { _id: oid(ids.advisor), fullName: 'Dr. Sarah Smith', email: 'sarah.smith@guc.edu.eg' }, ...overrides };
 }
 
-async function endpoint(t, { role = 'Advisor', loggedIn = true, student = studentProfile(), history = sampleHistory(),
-  term = current, schedule = { status: 'Processed', term: current._id, courses: [{ course: dataStructures, category: 'Regular' }] } } = {}) {
+async function endpoint(t, {
+  role = 'Advisor',
+  loggedIn = true,
+  student = studentProfile(),
+  history = sampleHistory(),
+  term = current,
+  schedule = {
+    status: 'Processed',
+    term: current._id,
+    courses: [{ course: dataStructures, category: 'Regular' }]
+  },
+  approvedRemovals = []
+} = {}) {
   const studentQueries = [];
   const historyQueries = [];
   const scheduleQueries = [];
@@ -74,6 +86,7 @@ async function endpoint(t, { role = 'Advisor', loggedIn = true, student = studen
     return query(matches ? student : null);
   });
   t.mock.method(AcademicHistory, 'findOne', filter => { historyQueries.push(filter); return query(history); });
+  t.mock.method(MandatoryRemovalRequest, 'find', () => query(approvedRemovals));
   t.mock.method(AcademicTerm, 'findOne', () => ({ sort: async () => term }));
   t.mock.method(Schedule, 'findOne', filter => { scheduleQueries.push(filter); return query(schedule); });
   t.mock.method(Course, 'find', () => query(catalogue));
@@ -104,6 +117,23 @@ test('an Advisor views an advising student history organized into completed, cur
   assert.equal(result.body.gpa, 2.1);
   assert.equal(result.body.completedHours, 14);
 
+  // REQ 61: the failed Programming course is mandatory,
+// but Maths is excluded because the student later passed it.
+assert.deepEqual(
+  result.body.mandatoryCourseCandidates.map(candidate => ({
+    courseCode: candidate.courseCode,
+    isMandatory: candidate.isMandatory,
+    approvedRemoval: candidate.approvedRemoval,
+    attempts: candidate.attempts.map(attempt => attempt.resultStatus)
+  })),
+  [{
+    courseCode: 'CSEN202',
+    isMandatory: true,
+    approvedRemoval: false,
+    attempts: ['Failed']
+  }]
+);
+
   // Completed: passed courses only, with their grade; the makeup pass replaces the failed Maths attempt.
   assert.deepEqual(result.body.completedCourses, [
     { id: String(intro._id), courseCode: 'CSEN102', title: 'Introduction to Computer Science', creditHours: 6, grade: 'B+',
@@ -128,6 +158,87 @@ test('an Advisor views an advising student history organized into completed, cur
       offeringSeason: 'Winter', recommendedSemester: 5,
       prerequisites: [{ id: String(programming._id), courseCode: 'CSEN202', title: 'Introduction to Computer Programming' }] }
   ]);
+});
+
+test('REQ 61: failed and unattended courses are mandatory unless an approved removal applies', async t => {
+  const history = sampleHistory();
+
+  history.records.push(
+    {
+      course: theory,
+      term: winter,
+      grade: 'U',
+      creditsEarned: 0,
+      attemptType: 'Regular',
+      resultStatus: 'Unattended',
+      completionDate: new Date('2026-01-20')
+    },
+    {
+      course: graphics,
+      term: winter,
+      grade: 'U',
+      creditsEarned: 0,
+      attemptType: 'Regular',
+      resultStatus: 'Unattended',
+      completionDate: new Date('2026-01-20')
+    }
+  );
+
+  const api = await endpoint(t, {
+    history,
+    approvedRemovals: [
+      {
+        student: oid(ids.student),
+        course: programming._id,
+        term: current._id,
+        status: 'Approved'
+      },
+      {
+        student: oid(ids.student),
+        course: graphics._id,
+        term: current._id,
+        status: 'Pending'
+      }
+    ]
+  });
+
+  const result = await api.request('/students/' + ids.student);
+
+  assert.equal(result.status, 200);
+
+  assert.deepEqual(
+    result.body.mandatoryCourseCandidates.map(candidate => ({
+      courseCode: candidate.courseCode,
+      isMandatory: candidate.isMandatory,
+      approvedRemoval: candidate.approvedRemoval,
+      attempts: candidate.attempts.map(attempt => attempt.resultStatus)
+    })),
+    [
+      {
+        courseCode: 'CSEN202',
+        isMandatory: false,
+        approvedRemoval: true,
+        attempts: ['Failed']
+      },
+      {
+        courseCode: 'CSEN502',
+        isMandatory: true,
+        approvedRemoval: false,
+        attempts: ['Unattended']
+      },
+      {
+        courseCode: 'DMET502',
+        isMandatory: true,
+        approvedRemoval: false,
+        attempts: ['Unattended']
+      }
+    ]
+  );
+
+  assert.ok(
+    !result.body.mandatoryCourseCandidates.some(candidate => candidate.courseCode === 'MATH103'),
+    'a course passed later must not be a mandatory candidate'
+  );
 });
 
 test('a Coordinator may view any advising student, including one assigned to another advisor or none', async t => {

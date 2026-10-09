@@ -3,6 +3,7 @@ const Course = require('../models/Course');
 const Schedule = require('../models/Schedule');
 const registeredCourses = require('./registeredCourses');
 const { getCurrentTerm } = require('../utils/currentTerm');
+const { MandatoryRemovalRequest } = require('../models/Request');
 
 const idOf = value => String(value?._id || value || '');
 const number = value => Number.isFinite(value) ? value : null;
@@ -43,9 +44,55 @@ function completedCourses(records) {
   }));
 }
 
+// REQ 61: Failed and unattended courses are mandatory candidates unless
+// the student passed the course later or an approved removal applies.
+function buildMandatoryCourseCandidates(records, approvedRemovalCourseIds) {
+  const passedCourseIds = new Set(
+    records
+      .filter(record => record.resultStatus === 'Passed')
+      .map(record => idOf(record.course))
+      .filter(Boolean)
+  );
+
+  const candidates = new Map();
+
+  for (const record of records) {
+    if (!['Failed', 'Unattended'].includes(record.resultStatus)) continue;
+
+    const courseId = idOf(record.course);
+    if (!courseId || passedCourseIds.has(courseId)) continue;
+
+    if (!candidates.has(courseId)) {
+      const approvedRemoval = approvedRemovalCourseIds.has(courseId);
+
+      candidates.set(courseId, {
+        id: courseId,
+        courseCode: record.course.courseCode || null,
+        title: record.course.title || null,
+        creditHours: number(record.course.credits),
+        isMandatory: !approvedRemoval,
+        approvedRemoval,
+        attempts: []
+      });
+    }
+
+    candidates.get(courseId).attempts.push({
+      resultStatus: record.resultStatus,
+      attemptType: record.attemptType,
+      grade: record.grade || null,
+      term: termLabel(record.term),
+      completedAt: record.completionDate || null
+    });
+  }
+
+  return [...candidates.values()].sort((a, b) =>
+    (a.courseCode || '').localeCompare(b.courseCode || '')
+  );
+}
+
 // Current courses are the registrations of the processed current-term schedule; drafts are not registrations.
-async function currentCourses(student) {
-  const term = await getCurrentTerm();
+async function currentCourses(student, term) {
+  if (term === undefined) term = await getCurrentTerm();
   if (!term) return { term: null, scheduleStatus: null, courses: [], totalCreditHours: 0 };
   const schedule = await Schedule.findOne({ student: student._id, term: term._id })
     .populate('courses.course', 'courseCode title credits');
@@ -65,29 +112,84 @@ const studentSummary = student => ({ id: idOf(student), studentId: student.stude
 
 // REQ 54: completed courses with grades, current courses and the program courses still to complete.
 async function academicHistory(student) {
+  const term = await getCurrentTerm();
+
   const [history, current, catalogue] = await Promise.all([
     loadHistory(student),
-    currentCourses(student),
-    Course.find({}).select('courseCode title credits major recommendedSemester offeringSeason prerequisites')
-      .populate('prerequisites', 'courseCode title').lean()
+    currentCourses(student, term),
+    Course.find({})
+      .select('courseCode title credits major recommendedSemester offeringSeason prerequisites')
+      .populate('prerequisites', 'courseCode title')
+      .lean()
   ]);
-  const completed = completedCourses(history?.records || []);
-  const taken = new Set([...completed, ...current.courses].map(course => course.id));
-  const program = new Set([programKey(student.major), programKey(student.faculty)].filter(Boolean));
-  const remaining = catalogue.filter(course => program.has(programKey(course.major)) && !taken.has(idOf(course)))
-    .sort((a, b) => (a.recommendedSemester ?? Infinity) - (b.recommendedSemester ?? Infinity) ||
-      a.courseCode.localeCompare(b.courseCode))
-    .map(course => ({ id: idOf(course), courseCode: course.courseCode, title: course.title,
-      creditHours: number(course.credits), offeringSeason: course.offeringSeason || null,
+
+  // REQ 61: Only approved removals for this student and current term apply.
+  const approvedRemovals = term
+    ? await MandatoryRemovalRequest.find({
+        student: student._id,
+        term: term._id,
+        status: 'Approved'
+      }).select('course term status').lean()
+    : [];
+
+  const approvedRemovalCourseIds = new Set(
+    approvedRemovals
+      .filter(removal =>
+        removal.status === 'Approved' &&
+        idOf(removal.term) === idOf(term) &&
+        idOf(removal.course)
+      )
+      .map(removal => idOf(removal.course))
+  );
+
+  const records = history?.records || [];
+  const completed = completedCourses(records);
+
+  const mandatoryCandidates = buildMandatoryCourseCandidates(
+    records,
+    approvedRemovalCourseIds
+  );
+
+  const taken = new Set([
+    ...completed,
+    ...current.courses
+  ].map(course => course.id));
+
+  const program = new Set([
+    programKey(student.major),
+    programKey(student.faculty)
+  ].filter(Boolean));
+
+  const remaining = catalogue
+    .filter(course => program.has(programKey(course.major)) && !taken.has(idOf(course)))
+    .sort((a, b) =>
+      (a.recommendedSemester ?? Infinity) - (b.recommendedSemester ?? Infinity) ||
+      a.courseCode.localeCompare(b.courseCode)
+    )
+    .map(course => ({
+      id: idOf(course),
+      courseCode: course.courseCode,
+      title: course.title,
+      creditHours: number(course.credits),
+      offeringSeason: course.offeringSeason || null,
       recommendedSemester: course.recommendedSemester ?? null,
-      prerequisites: (course.prerequisites || []).filter(Boolean).map(prerequisite => ({
-        id: idOf(prerequisite), courseCode: prerequisite.courseCode, title: prerequisite.title })) }));
+      prerequisites: (course.prerequisites || [])
+        .filter(Boolean)
+        .map(prerequisite => ({
+          id: idOf(prerequisite),
+          courseCode: prerequisite.courseCode,
+          title: prerequisite.title
+        }))
+    }));
+
   return {
     student: studentSummary(student),
-    // GPA and completed hours are the recorded totals, which may include credit not listed course by course (e.g. transfers).
     gpa: history ? number(history.cumulativeGPA) : null,
     completedHours: history ? number(history.totalHoursCompleted) : null,
-    completedCourses: completed, current, remainingCourses: remaining
+    completedCourses: completed,
+    current,
+    remainingCourses: remaining,
+    mandatoryCourseCandidates: mandatoryCandidates
   };
 }
 

@@ -31,7 +31,7 @@ function currentMessage(current) {
 
 // REQ 54: a student's academic history organized into completed, current and remaining courses.
 // `path` selects the history: the signed-in advising student's own, or a selected advising student's.
-export default function AcademicHistory({ path, onError }) {
+export default function AcademicHistory({ path, onError, showMandatoryCandidates = false }) {
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState(null);
 
@@ -80,6 +80,47 @@ export default function AcademicHistory({ path, onError }) {
                 : course.attemptType === 'SecondMakeup' ? ' · second makeup' : ''}</td>
             </tr>)} />}
       </section>
+
+            {showMandatoryCandidates && (
+        <section className="academic-history-section" aria-labelledby="mandatory-candidates-heading">
+          <h3 id="mandatory-candidates-heading">
+            Mandatory-course candidates
+            <span className="count">{data.mandatoryCourseCandidates.length}</span>
+          </h3>
+
+          <p className="muted">
+            Failed and unattended courses remain mandatory unless an approved removal applies.
+          </p>
+
+          {!data.mandatoryCourseCandidates.length ? (
+            <p className="muted">No failed or unattended mandatory-course candidates were found.</p>
+          ) : (
+            <CourseTable
+              caption="Failed and unattended courses that may need to be included in the advising schedule"
+              columns={['Course code', 'Course name', 'Credit hours', 'Attempts', 'Requirement status']}
+              rows={data.mandatoryCourseCandidates.map(course => (
+                <tr key={course.id}>
+                  <td>{course.courseCode || 'Unavailable'}</td>
+                  <td>{courseName(course)}</td>
+                  <td>{hours(course.creditHours)}</td>
+                  <td>
+                    {course.attempts.map((attempt, index) => (
+                      <div key={`${attempt.attemptType}-${attempt.term?.termCode || 'unknown'}-${index}`}>
+                        {attempt.resultStatus} · {attempt.attemptType} · {termName(attempt.term)}
+                      </div>
+                    ))}
+                  </td>
+                  <td>
+                    {course.approvedRemoval
+                      ? 'Approved removal — no longer mandatory'
+                      : 'Mandatory'}
+                  </td>
+                </tr>
+              ))}
+            />
+          )}
+        </section>
+      )}
 
       <section className="academic-history-section" aria-labelledby="current-courses-heading">
         <h3 id="current-courses-heading">Current courses {data.current.term && <span className="muted">({data.current.term.termCode})</span>}

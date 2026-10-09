@@ -37,7 +37,7 @@ function AdvisingStudentDetails({ id, advisorId, onBack, onViewSchedule, onViewD
   // REQ 54: the academic history opens in place of the details; going back keeps the loaded details.
   if (showHistory) return <div className="detail-view">
     <button type="button" className="text-button" onClick={() => setShowHistory(false)}>← Back to advising details</button>
-    <AcademicHistory path={'/academic-history/students/' + encodeURIComponent(id)} onError={onError} />
+    <AcademicHistory path={'/academic-history/students/' + encodeURIComponent(id)} onError={onError} showMandatoryCandidates />
   </div>;
   return <div className="detail-view">
     <button type="button" className="text-button" onClick={onBack}>← Back to results</button>
