@@ -11,7 +11,7 @@ This document contains the credentials for all seeded user accounts in the syste
 | **Admin User** | Administrator | `admin@guc.edu.eg` | `AdminPass123456!` | — | Full administrative access (can toggle user account status, view all students) |
 | **Prof. Mohamed Abdelrahman** | Coordinator | `coordinator@guc.edu.eg` | `CoordinatorPass123456!` | — | Coordinator access (can add advisors, assign advisors, filter students) |
 | **Dr. Sarah Smith** | Advisor | `sarah.smith@guc.edu.eg` | `AdvisorPass123456!` | **Active** | Pre-seeded active advisor in the advising system |
-| **Dr. Hassan Ali** | Advisor / Faculty | `hassan.ali@guc.edu.eg` | `StaffPass123456!` | **Not in system yet** | Pre-seeded for testing **Req 11.0** (Add Advisor via GUC email) |
+| **Dr. Hassan Ali** | Advisor / Faculty | `hassan.ali@guc.edu.eg` | `HassanPass123456!` | **Active** | Pre-seeded advisor account |
 
 
 ---
