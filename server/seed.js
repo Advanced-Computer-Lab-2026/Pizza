@@ -1,3 +1,4 @@
+require('dotenv').config();
 const mongoose = require('mongoose');
 const connectDB = require('./config/db');
 const User = require('./models/User');
@@ -31,9 +32,29 @@ async function seedDB() {
             fullName: 'Dr. Sarah Smith',
             email: 'sarah.smith@guc.edu.eg',
             password: 'AdvisorPass123456!',
-            role: 'Advisor'
+            role: 'Advisor',
+            inAdvisingSystem: true
         });
         await advisor.save();
+
+        // 3. Create a Coordinator
+        const coordinator = new User({
+            fullName: 'Prof. Mohamed Abdelrahman',
+            email: 'coordinator@guc.edu.eg',
+            password: 'CoordinatorPass123456!',
+            role: 'Coordinator'
+        });
+        await coordinator.save();
+
+        // 4. Create an unassigned Faculty/Staff to test "Add Advisor" feature
+        const testStaff = new User({
+            fullName: 'Dr. Tarek Mahmoud',
+            email: 'tarek.mahmoud@guc.edu.eg',
+            password: 'StaffPass123456!',
+            role: 'Advisor',
+            inAdvisingSystem: false
+        });
+        await testStaff.save();
 
         // 3. Create some Students
         const studentsData = [
@@ -129,7 +150,9 @@ async function seedDB() {
         console.log('\n✅ Database seeded successfully!');
         console.log('Test credentials:');
         console.log('Admin: admin@guc.edu.eg / AdminPass123456!');
-        console.log('Advisor: sarah.smith@guc.edu.eg / AdvisorPass123456!');
+        console.log('Coordinator: coordinator@guc.edu.eg / CoordinatorPass123456!');
+        console.log('Advisor (Active): sarah.smith@guc.edu.eg / AdvisorPass123456!');
+        console.log('Staff (Not in advising system yet): tarek.mahmoud@guc.edu.eg / StaffPass123456!');
         console.log('Student: nour.sobh@student.guc.edu.eg / NourPass123456!');
         process.exit(0);
     } catch (error) {
