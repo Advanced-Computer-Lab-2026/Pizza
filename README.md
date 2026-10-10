@@ -96,6 +96,23 @@ node --test tests/advisor-assignment.test.js
 These tests use model doubles; they do not replace integration testing against
 a MongoDB replica set.
 
+## Student list and workflow status (Sprint 1 requirement 6)
+
+Coordinators and Administrators open **Students** to see every Normal and Advising student
+with full name, GUC email, student ID, student type, major, current semester, assigned Advisor
+(advising students only), workflow status, blocking step and last update time, 20 per page.
+The workflow status is calculated for the current term by `GET /api/students`
+(`server/services/studentDirectory.js`), not read from a stored profile field:
+
+- No current-term schedule: **Not Started**.
+- Advising students: their schedule's status (Draft, Ready for Student Review, … Processed, Reopened).
+- Normal students: **Schedule Assigned** once a schedule is assigned (REQ 30), then the latest
+  current-term whole-schedule swap request: Pending → **Swap Request Open**, Approved/Completed →
+  **Swap Completed**, Withdrawn → **Swap Withdrawn**, Expired → **Swap Expired**.
+
+The last update is the latest change to the profile, current-term schedule or swap request.
+Tests: `node --test tests/student-directory-list.test.js` from `server`.
+
 ## Advising student list (Sprint 1 requirement 50)
 
 Advisors can open **Advising students** to see every advising student, including

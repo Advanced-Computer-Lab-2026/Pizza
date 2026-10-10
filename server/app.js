@@ -22,6 +22,7 @@ const AdvisorAssignmentHistory = require('./models/AdvisorAssignmentHistory');
 const transaction = require('./services/transactions');
 const { hashPassword, verifyPassword, validatePassword } = require('./utils/passwords');
 const { getCurrentTerm } = require('./utils/currentTerm');
+const { studentWorkflowStages, studentListItem } = require('./services/studentDirectory');
 const sendResetEmail = require('./services/resetEmail');
 const { generateAdvisorPassword, nameFromEmail, sendAdvisingSystemEmail } = require('./services/advisingEmail');
 
@@ -437,7 +438,6 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
     if (major) match.major = major;
     if (semester) match.currentSemester = parseInt(semester);
     if (standing) match.academicStanding = standing;
-    if (workflowStatus) match.workflowStatus = workflowStatus;
     if (blockingStep) match.blockingStep = blockingStep;
 
     // 2. Pagination (Cursor)
@@ -482,18 +482,25 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
     }
 
     pipeline.push({ $sort: { _id: -1 } });
-    pipeline.push({ $limit: 21 });
 
     try {
+      // REQ 6: the workflow status is calculated for the current term, so a status filter runs
+      // after the calculation; without one, only the requested page is looked up.
+      const term = await getCurrentTerm();
+      if (!workflowStatus) pipeline.push({ $limit: 21 });
+      pipeline.push(...studentWorkflowStages(term?._id ?? null));
+      if (workflowStatus) pipeline.push({ $match: { workflowStatus } }, { $limit: 21 });
+
       const results = await StudentProfile.aggregate(pipeline);
 
-      const hasMore = results.length >= 20;
+      const hasMore = results.length > 20;
       const items = results.slice(0, 20).map(s => ({
-        ...s,
+        ...studentListItem(s),
         user: { ...safeUser(s.user), accountStatus: s.user.accountStatus }
       }));
 
       res.json({
+        term: term ? { termCode: term.termCode, year: term.year, season: term.season } : null,
         students: items,
         nextCursor: hasMore ? String(items.at(-1)._id) : null
       });

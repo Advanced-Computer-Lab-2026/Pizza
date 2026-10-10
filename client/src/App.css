@@ -84,6 +84,9 @@ time { font-size:11px; color:#879187; }
 .student-table th { background:#f8fcfb; padding:12px 16px; border-bottom:1px solid #dfe6e0; color:#6a786e; font-weight:600; }
 .student-table td { padding:12px 16px; border-bottom:1px solid #f2f5f3; color:#253530; }
 .student-table tr:hover { background:#f9fcfb; }
+.student-directory { overflow-x:auto; }
+.student-directory-term { margin:0; padding:12px 16px; font-size:13px; border-bottom:1px solid #dfe6e0; }
+.student-directory td:nth-last-child(-n+3) { white-space:nowrap; }
 .detail-view { display:flex; flex-direction:column; gap:20px; }
 .status-badge { display:inline-flex; align-items:center; padding:3px 10px; border-radius:20px; font-size:11px; font-weight:700; letter-spacing:.5px; text-transform:uppercase; }
 .badge-active { background:#e4f4eb; color:#1c6a3e; border:1px solid #b6dfc8; }

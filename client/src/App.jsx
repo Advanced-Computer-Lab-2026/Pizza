@@ -14,7 +14,7 @@ import './App.css';
 const displayStatus = value => ({
   ReadyForReview: 'Ready for student review', ChangeRequestPending: 'Change request pending',
   PendingApproval: 'Pending approval', AwaitingPaymentChoice: 'Awaiting payment choice',
-  ReadyToProcess: 'Ready to process', ScheduleAssigned: 'Schedule assigned',
+  ReadyToProcess: 'Ready to process', Deferred: 'Deferred to next installment', ScheduleAssigned: 'Schedule assigned',
   SwapRequestOpen: 'Swap request open', SwapCompleted: 'Swap completed',
   SwapWithdrawn: 'Swap withdrawn', SwapExpired: 'Swap expired',
 }[value] || value);
@@ -72,6 +72,7 @@ function App() {
   // Student Management State
   const [students, setStudents] = useState([]);
   const [studentCursor, setStudentCursor] = useState(null);
+  const [studentsTerm, setStudentsTerm] = useState(null);
   const [selectedStudent, setSelectedStudent] = useState(null);
   const [studentHistoryOpen, setStudentHistoryOpen] = useState(false);
   const [assignmentAdvisorId, setAssignmentAdvisorId] = useState('');
@@ -541,6 +542,7 @@ function App() {
       const data = await api('/students?' + query.toString());
       setStudents(current => cursor ? [...current, ...data.students] : data.students);
       setStudentCursor(data.nextCursor);
+      setStudentsTerm(data.term);
     } catch (err) { handleError(err); } finally { setBusy(false); }
   }
 
@@ -563,7 +565,7 @@ function App() {
       });
       setSelectedStudent(current => ({ ...current, student: { ...current.student, assignedAdvisor: data.assignedAdvisor } }));
       setStudents(current => current.map(student => student._id === selectedStudent.student._id
-        ? { ...student, assignedAdvisor: data.assignedAdvisor._id } : student));
+        ? { ...student, assignedAdvisor: { id: String(data.assignedAdvisor._id), fullName: data.assignedAdvisor.fullName, email: data.assignedAdvisor.email } } : student));
       setNotice(data.message);
     } catch (err) { handleError(err); } finally { setBusy(false); }
   }
@@ -1739,13 +1741,19 @@ role={profile.role} studentId={scheduleStudentId} onError={handleError} /> : ['c
                         </section>
                       </div>
                     ) : (
-                      <div className="table-container">
+                      <div className="table-container student-directory">
+                        {/* REQ 6: every student with the current-term workflow status calculated by the server. */}
+                        <p className="muted student-directory-term">Workflow status for {studentsTerm ? `${studentsTerm.season} ${studentsTerm.year} (${studentsTerm.termCode})` : 'no current academic term'}</p>
                         <table className="student-table">
-                          <thead><tr><th>Student ID</th><th>Name</th><th>Email</th><th>Type</th><th>Status</th><th>Account</th><th>Action</th></tr></thead>
+                          <thead><tr><th>Student ID</th><th>Full name</th><th>GUC email</th><th>Type</th><th>Major</th><th>Semester</th><th>Assigned advisor</th><th>Workflow status</th><th>Blocking step</th><th>Last update</th><th>Account</th><th>Action</th></tr></thead>
                           <tbody>
                             {students.map(s => (
                               <tr key={s._id}>
-                                <td>{s.studentId}</td><td>{s.user.fullName}</td><td>{s.user.email}</td><td>{s.studentType}</td><td>{displayStatus(s.workflowStatus)}</td>
+                                <td>{s.studentId}</td><td>{s.user.fullName}</td><td>{s.user.email}</td><td>{s.studentType}</td>
+                                <td>{s.major}</td><td>{s.currentSemester ?? '—'}</td>
+                                <td>{s.studentType === 'Advising' ? s.assignedAdvisor?.fullName || 'Not assigned' : 'Not applicable'}</td>
+                                <td>{displayStatus(s.workflowStatus)}</td><td>{s.blockingStep || 'None'}</td>
+                                <td><time dateTime={s.lastUpdatedAt || undefined}>{s.lastUpdatedAt ? new Date(s.lastUpdatedAt).toLocaleString('en-GB') : 'Not recorded'}</time></td>
                                 <td><span className={`status-badge ${s.user.accountStatus === 'Active' ? 'badge-active' : 'badge-inactive'}`}>{s.user.accountStatus}</span></td>
                                 <td><button className="text-button" disabled={busy} onClick={() => selectStudent(s._id)}>View</button></td>
                               </tr>
