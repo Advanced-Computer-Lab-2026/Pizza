@@ -397,7 +397,7 @@ export default function ScheduleTemplatesView({ onError }) {
                                 <option value="">No {type.toLowerCase()} slot</option>
                                 {slots.map(slot => (
                                   <option key={slot.slotId} value={slot.slotId}>
-                                    Group {slot.groupNumber} — {meetingsFor(slot).map(meetingLabel).join(' | ')}
+                                    Group {slot.groupNumber} — {meetingsFor(slot).map(meetingLabel).join(' | ')} — {slot.remainingCapacity ?? (slot.maxCapacity - (slot.assignedCount || 0))} seats left ({slot.assignedCount || 0}/{slot.maxCapacity})
                                   </option>
                                 ))}
                               </select>
@@ -479,7 +479,7 @@ export default function ScheduleTemplatesView({ onError }) {
             </form>
 
             <p className="muted">
-              Assignment creates or replaces the student's processed normal schedule from the published template.
+              Assignment creates or replaces the student's schedule from the published template. Slot capacity is validated atomically — if a slot is full, the assignment will be rejected.
             </p>
           </div>
         </>
