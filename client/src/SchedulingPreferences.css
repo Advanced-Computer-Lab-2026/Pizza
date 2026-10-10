@@ -1,0 +1,92 @@
+.scheduling-preferences {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.scheduling-preferences .advisor-form {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.scheduling-preferences h2 {
+  margin-bottom: 0.5rem;
+}
+
+.scheduling-preferences h3 {
+  margin: 1.5rem 0 1rem;
+}
+
+.scheduling-preferences .filters-grid {
+  margin-bottom: 1rem;
+}
+
+.scheduling-preferences .field-hint {
+  line-height: 1.5;
+}
+
+.scheduling-preferences textarea {
+  width: 100%;
+  min-height: 120px;
+  box-sizing: border-box;
+  resize: vertical;
+  font-family: inherit;
+  line-height: 1.5;
+}
+
+.scheduling-preferences .preference-card {
+  border: 1px solid #dfe5e1;
+  border-radius: 14px;
+  padding: 1.25rem;
+  margin-bottom: 1rem;
+  background: #fff;
+  box-sizing: border-box;
+}
+
+.scheduling-preferences .preference-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 1rem;
+  align-items: end;
+}
+
+.scheduling-preferences .preference-card label {
+  display: block;
+  margin-bottom: 0.4rem;
+  font-weight: 600;
+}
+
+.scheduling-preferences .preference-type-hint {
+  margin: 0.75rem 0 0;
+  color: #6b7280;
+  font-size: 0.9rem;
+}
+
+.scheduling-preferences .preference-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+}
+
+.scheduling-preferences .deadline-info {
+  margin: 0.25rem 0;
+}
+
+.scheduling-preferences .rules-note {
+  margin-top: 1rem;
+  line-height: 1.6;
+}
+
+@media (max-width: 700px) {
+  .scheduling-preferences .preference-card-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .scheduling-preferences .preference-actions {
+    justify-content: stretch;
+  }
+
+  .scheduling-preferences .preference-actions button {
+    width: 100%;
+  }
+}

@@ -87,7 +87,8 @@ export default function CourseOfferingCreate({ onError, offering, slotId, onSave
       }));
       let body = {
         course: form.course, term: form.term, instructors: form.instructors,
-        eligibleGroups: form.eligibleGroups.map(group => ({ major: group.major, semester: Number(group.semester) })),
+        // REQ 22: on creation the server uses the course's recommended semester for every group.
+        eligibleGroups: form.eligibleGroups.map(group => editing ? { major: group.major, semester: Number(group.semester) } : { major: group.major }),
         slots, ...(editing ? { expectedVersion: offering.__v || 0 } : {})
       };
       if (slotId) {
@@ -116,6 +117,7 @@ export default function CourseOfferingCreate({ onError, offering, slotId, onSave
     {!loading && unavailable && <p className="alert error">Create at least one catalogue course and academic term, and ensure an active GUC staff account exists before creating an offering.</p>}
     {created && <div className="offering-summary">
       <p className="alert success" role="status">{created.course.courseCode} created for {created.term.year} {created.term.season} as an unpublished draft.</p>
+      <p className="muted">Eligible groups: {created.offering.eligibleGroups.map(group => `${group.major} / semester ${group.semester}`).join(', ')}</p>
       <p className="muted">Assigned students start at zero. The draft must be published before scheduling can use it.</p>
       <div className="offering-table-scroll"><table className="management-table">
         <thead><tr><th>Component</th><th>Group</th><th>Meetings</th><th>Maximum</th><th>Assigned</th><th>Remaining</th></tr></thead>
@@ -148,12 +150,16 @@ export default function CourseOfferingCreate({ onError, offering, slotId, onSave
           </label>)}
         </fieldset>}
         {!slotId && <><h2>Eligible student groups</h2>
+        {!editing && <p className="muted" role="status">Semester: {!selectedCourse ? 'select a catalogue course to use its recommended semester.'
+          : selectedCourse.recommendedSemester ? <><strong>{selectedCourse.recommendedSemester}</strong> — the recommended semester of {selectedCourse.courseCode}, used for every eligible major.</>
+          : `${selectedCourse.courseCode} has no recommended semester in the course catalogue. Update the course before creating its offering.`}</p>}
         {form.eligibleGroups.map((group, index) => <div className="offering-grid offering-eligible" key={group.key}>
           <label>Major<input required placeholder="e.g. CS or DMET" value={group.major} onChange={event => setForm({ ...form, eligibleGroups: form.eligibleGroups.map(item => item.key === group.key ? { ...item, major: event.target.value } : item) })} /></label>
-          <label>Semester<input required type="number" min="1" step="1" value={group.semester} onChange={event => setForm({ ...form, eligibleGroups: form.eligibleGroups.map(item => item.key === group.key ? { ...item, semester: event.target.value } : item) })} /></label>
+          {editing ? <label>Semester<input required type="number" min="1" step="1" value={group.semester} onChange={event => setForm({ ...form, eligibleGroups: form.eligibleGroups.map(item => item.key === group.key ? { ...item, semester: event.target.value } : item) })} /></label>
+            : <label>Semester<input readOnly value={selectedCourse?.recommendedSemester ?? ''} placeholder="From course" /></label>}
           <button type="button" className="secondary" disabled={form.eligibleGroups.length === 1} aria-label={`Remove eligible group ${index + 1}`} onClick={() => setForm({ ...form, eligibleGroups: form.eligibleGroups.filter(item => item.key !== group.key) })}>Remove</button>
         </div>)}
-        <button type="button" className="secondary" onClick={() => setForm({ ...form, eligibleGroups: [...form.eligibleGroups, newEligibleGroup()] })}>Add eligible group</button></>}
+        <button type="button" className="secondary" onClick={() => setForm({ ...form, eligibleGroups: [...form.eligibleGroups, newEligibleGroup()] })}>{editing ? 'Add eligible group' : 'Add eligible major'}</button></>}
         <h2>Lecture, tutorial and lab groups</h2>
         <p className="muted">Add the groups and weekly meetings required by the curriculum. Two hours represent one lecture, tutorial or lab meeting. A group can have several meetings that share the same seats.</p>
         {selectedCourse?.components && Object.values(selectedCourse.components).some(hours => hours > 0) && <p className="muted">Catalogue hours: {selectedCourse.components.lectureHours} lecture / {selectedCourse.components.tutorialHours} tutorial / {selectedCourse.components.labHours} lab.</p>}

@@ -23,7 +23,7 @@ function payload() {
 
 // HTTP tests exercise authorization, reference checks and real Mongoose validation.
 // Only persistence and authentication queries use doubles; no existing DB is touched.
-async function endpoint(t, { role = 'Administrator', loggedIn = true, courseExists = true, termExists = true, instructors = [{ _id: ids.instructor, email: 'teacher@guc.edu.eg' }], duplicate = false, duplicateOnSave = false,
+async function endpoint(t, { role = 'Administrator', loggedIn = true, courseExists = true, recommendedSemester = 5, termExists = true, instructors = [{ _id: ids.instructor, email: 'teacher@guc.edu.eg' }], duplicate = false, duplicateOnSave = false,
   origin = 'http://localhost:5173', requestOrigin } = {}) {
   const saved = [];
   const session = { withTransaction: async work => work(), endSession: async () => {} };
@@ -39,7 +39,10 @@ async function endpoint(t, { role = 'Administrator', loggedIn = true, courseExis
     _id: ids.instructor, email: role === 'Student' ? 'student@student.guc.edu.eg' : 'staff@guc.edu.eg',
     role, accountStatus: 'Active', authVersion: 0, inAdvisingSystem: true
   }) }));
-  t.mock.method(Course, 'exists', async () => courseExists ? { _id: ids.course } : null);
+  t.mock.method(Course, 'findById', id => ({ select: () => ({ lean: async () => {
+    assert.equal(String(id), ids.course);
+    return courseExists ? { _id: ids.course, courseCode: 'CSEN501', recommendedSemester } : null;
+  } }) }));
   t.mock.method(AcademicTerm, 'exists', async () => termExists ? { _id: ids.term } : null);
   t.mock.method(User, 'find', () => ({ select: () => {
     const result = Promise.resolve(instructors);
@@ -208,4 +211,55 @@ test('form choices include courses, terms and safe instructor details', async t 
   assert.equal(body.courses[0].courseCode, 'CSEN 501');
   assert.equal(body.terms[0].year, 2026);
   assert.equal(body.instructors[0].password, undefined);
+});
+
+// REQ 22: the offering's eligible groups use the selected catalogue course's recommended semester.
+test('eligible majors use the course recommended semester when no semester is entered', async t => {
+  const api = await endpoint(t, { recommendedSemester: 3 });
+  const input = payload();
+  input.eligibleGroups = [{ major: 'CS' }, { major: 'DMET', semester: null }];
+  const { status, body } = await api.request(input);
+  assert.equal(status, 201, body.message);
+  assert.deepEqual(body.offering.eligibleGroups.map(group => [group.major, group.semester]), [['CS', 3], ['DMET', 3]]);
+  assert.deepEqual(api.saved[0].eligibleGroups.map(group => group.semester), [3, 3]);
+});
+
+test('a semester different from the course recommended semester is rejected without saving', async t => {
+  const api = await endpoint(t, { recommendedSemester: 3 });
+  const input = payload();
+  input.eligibleGroups = [{ major: 'CS' }, { major: 'DMET', semester: 5 }];
+  const result = await api.request(input);
+  assert.equal(result.status, 400);
+  assert.equal(result.body.message, 'Eligible group 2 semester must be 3, the recommended semester of CSEN501.');
+  assert.equal(api.saved.length, 0);
+});
+
+test('a course without a recommended semester cannot be offered until the catalogue is updated', async t => {
+  const api = await endpoint(t, { recommendedSemester: null });
+  const input = payload();
+  input.eligibleGroups = [{ major: 'CS' }];
+  const result = await api.request(input);
+  assert.equal(result.status, 400);
+  assert.match(result.body.message, /CSEN501 has no recommended semester/);
+  assert.equal(api.saved.length, 0);
+});
+
+test('duplicate majors are rejected once the semester comes from the course', async t => {
+  const api = await endpoint(t);
+  const input = payload();
+  input.eligibleGroups = [{ major: 'CS' }, { major: 'cs' }];
+  assert.equal((await api.request(input)).status, 400);
+  assert.equal(api.saved.length, 0);
+});
+
+test('form choices include each course recommended semester', async t => {
+  const api = await endpoint(t);
+  let projection;
+  t.mock.method(Course, 'find', () => ({ select: fields => { projection = fields; return { sort: async () =>
+    [{ _id: ids.course, courseCode: 'CSEN 501', title: 'Data Base I', recommendedSemester: 5 }] }; } }));
+  t.mock.method(AcademicTerm, 'find', () => ({ sort: async () => [] }));
+  const { status, body } = await api.request(null, '/options', 'GET');
+  assert.equal(status, 200);
+  assert.ok(projection.split(' ').includes('recommendedSemester'));
+  assert.equal(body.courses[0].recommendedSemester, 5);
 });

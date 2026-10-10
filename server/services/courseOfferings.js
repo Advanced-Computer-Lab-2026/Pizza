@@ -94,15 +94,33 @@ function offeringInput(body) {
   return { course, term, section: '1', instructors, eligibleGroups, slots, isPublished: false };
 }
 
+// REQ 22: an offering delivers an existing catalogue course, so every eligible major group uses
+// that course's recommended semester instead of a semester entered again by the Administrator.
+function withRecommendedSemester(groups, course) {
+  if (!Array.isArray(groups)) return groups;
+  const semester = course.recommendedSemester;
+  if (!Number.isSafeInteger(semester) || semester < 1) {
+    throw new OfferingError(`${course.courseCode} has no recommended semester in the course catalogue. Update the course before creating its offering.`);
+  }
+  return groups.map((group, index) => {
+    if (!group || typeof group !== 'object') return group;
+    if (group.semester !== undefined && group.semester !== null && group.semester !== semester) {
+      throw new OfferingError(`Eligible group ${index + 1} semester must be ${semester}, the recommended semester of ${course.courseCode}.`);
+    }
+    return { ...group, semester };
+  });
+}
+
 async function createOffering(body) {
-  const input = offeringInput(body);
-  const [course, term, instructors] = await Promise.all([
-    Course.exists({ _id: input.course }),
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new OfferingError('Enter offering details.');
+  const course = await Course.findById(objectId(body.course, 'Course')).select('courseCode recommendedSemester').lean();
+  if (!course) throw new OfferingError('Catalogue course not found.', 404);
+  const input = offeringInput({ ...body, eligibleGroups: withRecommendedSemester(body.eligibleGroups, course) });
+  const [term, instructors] = await Promise.all([
     AcademicTerm.exists({ _id: input.term }),
     User.find({ _id: { $in: input.instructors }, role: { $ne: 'Student' }, accountStatus: 'Active' })
       .select('_id email')
   ]);
-  if (!course) throw new OfferingError('Catalogue course not found.', 404);
   if (!term) throw new OfferingError('Academic term not found.', 404);
   if (instructors.length !== input.instructors.length || instructors.some(user => !user.email.endsWith('@guc.edu.eg'))) {
     throw new OfferingError('Instructors must be existing active GUC staff accounts.');

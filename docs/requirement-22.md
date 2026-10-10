@@ -16,7 +16,10 @@ this course two lecture hours, two tutorial hours and two lab hours per week.
 3. Choose a catalogue course and an academic year/term.
 4. Select its instructors. The existing User model has no separate Instructor
    role, so the choices are active GUC staff accounts.
-5. Add each eligible major and semester pair, such as CS / 5 and DMET / 5.
+5. Add each eligible major, such as CS and DMET. The semester is not entered again: every
+   eligible group uses the selected course's **recommended semester** from the course
+   catalogue (requirement 18), shown read-only in the form. CSEN 501 (recommended semester
+   5) therefore creates CS / 5 and DMET / 5.
 6. Add the lecture, tutorial and lab groups required by the curriculum. Each group
    needs its component type, group number, capacity, and at least one weekly
    meeting with a day, start time, end time and room. You may select a particular
@@ -46,7 +49,8 @@ offerings, use **Course Catalogue → View course offerings** through requiremen
   in `CourseOfferingCreate.css`. `App.jsx` adds the Administrator-only creation
   action within Course Catalogue, keeps the catalogue navigation selected during
   creation, and provides a button to return to the catalogue.
-- `GET /api/course-offerings/options` returns catalogue courses, academic terms
+- `GET /api/course-offerings/options` returns catalogue courses (with their recommended
+  semester), academic terms
   and instructor names/emails for the creation form.
 - `POST /api/course-offerings` is protected by the app's existing authentication
   and Administrator authorization. `server/routes/courseOfferings.js` translates
@@ -54,7 +58,10 @@ offerings, use **Course Catalogue → View course offerings** through requiremen
 - `server/services/courseOfferings.js` accepts only the relevant input fields,
   validates the data and referenced records, generates slot IDs and saves the
   offering. It sets `assignedCount` to zero and `isPublished` to false even when
-  a caller supplies different values.
+  a caller supplies different values. It loads the selected course and fills every eligible
+  group's semester with the course's `recommendedSemester`; a different semester, or a course
+  without a recommended semester, is rejected with 400. Offering edits (requirement 25) keep
+  their existing semester handling.
 - The existing `CourseOffering` Mongoose model validates group meetings and
   calculates remaining capacity. Its unique course/term index prevents two
   offerings of the same course in the same term. `server/index.js` waits for that

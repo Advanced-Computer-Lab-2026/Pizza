@@ -5,19 +5,16 @@ function apiError(message, status, errors = [], cause) {
   return error;
 }
 
-export async function api(path, { method = 'GET', body } = {}) {
-  let response;
+async function request(path, options) {
   try {
-    response = await fetch('/api' + path, {
-      method, credentials: 'include',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'GUC-Portal' },
-      ...(body ? { body: JSON.stringify(body) } : {}),
-    });
+    return await fetch('/api' + path, options);
   } catch (cause) {
     throw apiError('Cannot connect to the server. Please try again.', undefined, [], cause);
   }
-  if (response.status === 204) return null;
+}
 
+// Reads a JSON response body, turning failures into readable errors that keep the HTTP status.
+async function readJson(response) {
   let content;
   try {
     content = await response.text();
@@ -37,4 +34,48 @@ export async function api(path, { method = 'GET', body } = {}) {
     throw apiError(typeof data?.message === 'string' && data.message ? data.message : 'Request failed. Please try again.', response.status, data?.errors);
   }
   return data;
+}
+
+export async function api(path, { method = 'GET', body } = {}) {
+  const response = await request(path, {
+    method, credentials: 'include',
+    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'GUC-Portal' },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  if (response.status === 204) return null;
+  return readJson(response);
+}
+
+// REQ 56: downloads a file (such as a PDF) with its server-provided file name. A failure is read
+// as the usual JSON error, and a response of the wrong type is refused, so a broken file is never saved.
+export async function apiDownload(path, { type, filename } = {}) {
+  const response = await request(path, { credentials: 'include', headers: { 'X-Requested-With': 'GUC-Portal' } });
+  if (!response.ok) {
+    await readJson(response);
+    throw apiError('Request failed. Please try again.', response.status);
+  }
+  if (type && !(response.headers.get('Content-Type') || '').startsWith(type)) {
+    throw apiError('The server returned an unexpected file. Please try again.', response.status);
+  }
+  let blob;
+  try {
+    blob = await response.blob();
+  } catch (cause) {
+    throw apiError('The download was interrupted. Please try again.', response.status, [], cause);
+  }
+  if (!blob.size) throw apiError('The server returned an empty file. Please try again.', response.status);
+  const named = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') || '')?.[1];
+  return { blob, filename: named || filename };
+}
+
+// Saves a downloaded file through a temporary link, as the schedule download (REQ 49) does.
+export function saveFile({ blob, filename }) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

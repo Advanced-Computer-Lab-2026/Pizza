@@ -11,7 +11,8 @@ This document contains the credentials for all seeded user accounts in the syste
 | **Admin User** | Administrator | `admin@guc.edu.eg` | `AdminPass123456!` | — | Full administrative access (can toggle user account status, view all students) |
 | **Prof. Mohamed Abdelrahman** | Coordinator | `coordinator@guc.edu.eg` | `CoordinatorPass123456!` | — | Coordinator access (can add advisors, assign advisors, filter students) |
 | **Dr. Sarah Smith** | Advisor | `sarah.smith@guc.edu.eg` | `AdvisorPass123456!` | **Active** | Pre-seeded active advisor in the advising system |
-| **Dr. Hassan Ali** | Advisor / Faculty | `hassan.ali@guc.edu.eg` | `StaffPass123456!` | **Not in system yet** | Pre-seeded for testing **Req 11.0** (Add Advisor via GUC email) |
+| **Dr. Hassan Ali** | Advisor / Faculty | `hassan.ali@guc.edu.eg` | `HassanPass123456!` | **Active** | Pre-seeded advisor account |
+| **Ali Mahmoud** | Advisor | `ali.mahmoud@guc.edu.eg` | `AdvisorPass304100!` | **Active** | Added by Prof. Mohamed Abdelrahman (Req 11.0) |
 
 
 ---
@@ -50,6 +51,63 @@ from the `server` directory to create this account without reseeding existing da
 
 The new profile starts without an assigned advisor. Assign one as Coordinator
 through **Students → View**, then log in as Layla and check **My profile**.
+
+### Advising students for requirement 50
+
+Run `node scripts/add-req50-advising-students.js` from the `server` directory.
+Existing accounts are left unchanged.
+
+| Full Name | Student ID | Assigned Advisor | Schedule (current term) | Email | Password |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Karim Hassan | `64-10004` | Hassan Ali | Draft (blocking step: Advisor draft schedule) | `karim.advising@student.guc.edu.eg` | `KarimAdvising123456!` |
+| Mariam Adel | `64-10005` | Not assigned | Not started | `mariam.advising@student.guc.edu.eg` | `MariamAdvising123456!` |
+
+Log in as `sarah.smith@guc.edu.eg` and open **Advising students**: Layla (yours),
+Karim (Hassan Ali's) and Mariam (unassigned) all appear; normal students do not.
+
+### Advising student and requests for requirement 52
+
+Run `node scripts/add-req52-advising-filters.js` from the `server` directory after the
+requirement 50 script. Existing accounts are left unchanged; a current academic term is required.
+
+| Full Name | Student ID | Major | Advising Reason | Assigned Advisor | Schedule (current term) | Pending Request | Email | Password |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Salma Nabil | `64-10006` | DMET | Transfer | Dr. Sarah Smith | Ready for student review | Extra hours | `salma.advising@student.guc.edu.eg` | `SalmaAdvising123456!` |
+
+The script also adds a pending mandatory-course removal request for Karim Hassan (`64-10004`).
+
+### Advising student for requirement 54 (academic history)
+
+Run `node scripts/add-req54-academic-history.js` from the `server` directory. Existing accounts are
+left unchanged; a current academic term is required. Created and verified on 2026-10-08.
+
+| Full Name | Student ID | Major | Semester | Advising Reason | Assigned Advisor | Schedule (current term) | GPA / Completed hours | Email | Password |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Hana Mostafa | `64-10007` | Computer Science | 5 | Transfer | Dr. Sarah Smith | Processed: CSEN501, CSEN502, MATH501 (16 h) | 2.70 / 48 | `hana.advising@student.guc.edu.eg` | `HanaAdvising123456!` |
+
+Hana has no course-by-course graded records (transfer credit is recorded as totals only), so her
+completed-courses list is empty. Graded records need a past academic term, and adding one would
+change the app-wide current term.
+
+### Transcripts for requirement 55 (reversible)
+
+Run `node scripts/add-req55-transcripts.js` from the `server` directory after the requirement 54
+script. It adds past terms `W2024`, `S2024`, `SU2024` (academic year 2024) and `W2025`, `S2025`
+(academic year 2025) and 17 graded records to **Hana Mostafa** (`64-10007`, credentials above).
+No new users are created. Added and verified on 2026-10-08.
+
+| Academic year | Term | Results |
+| :--- | :--- | :--- |
+| 2024 | Winter (W2024) | Regular: CSEN102 A-, AS102 B+, PHYS101 C, MATH103 F (failed) · First makeup: MATH103 C+ |
+| 2024 | Spring (S2024) | Regular: CSEN202 B, ELCT201 B-, MATH203 F (failed) · First makeup: MATH203 unattended · Second makeup: MATH203 C- |
+| 2024 | Summer (SU2024) | Regular: DE101 A |
+| 2025 | Winter (W2025) | Regular: CSEN301 B+, MATH301 C, ELCT301 unattended |
+| 2025 | Spring (S2025) | Regular: CSEN401 A-, CSEN403 B, MATH401 F (failed) |
+
+> [!WARNING]
+> While these past terms exist, the app resolves `S2025` as the current term, so the
+> `TEST2027UPDATED` schedules and requests used by requirements 31 and 50–54 show as not started.
+> Run `node scripts/add-req55-transcripts.js --remove` to delete exactly this data and restore them.
 
 ### 1. Test Req 11.0 & 13.0 (Coordinator Adds Advisor & Account Creation)
 1. Log in with: `coordinator@guc.edu.eg` / `CoordinatorPass123456!`

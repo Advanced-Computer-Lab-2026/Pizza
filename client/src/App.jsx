@@ -5,15 +5,55 @@ import CourseOfferingsView from './CourseOfferingsView';
 import ScheduleTemplatesView from './ScheduleTemplatesView';
 import WeeklySchedule from './WeeklySchedule';
 import WalletView from './WalletView';
+import AdvisingStudentsView from './AdvisingStudentsView';
+import AcademicHistory from './AcademicHistory';
+import SchedulingPreferences from './SchedulingPreferences';
+import AdvisingDraftSchedule from './AdvisingDraftSchedule';
 import './App.css';
 
 const displayStatus = value => ({
-  ReadyForReview: 'Ready for student review', ChangeRequestPending: 'Change request pending',
-  PendingApproval: 'Pending approval', AwaitingPaymentChoice: 'Awaiting payment choice',
-  ReadyToProcess: 'Ready to process', ScheduleAssigned: 'Schedule assigned',
-  SwapRequestOpen: 'Swap request open', SwapCompleted: 'Swap completed',
-  SwapWithdrawn: 'Swap withdrawn', SwapExpired: 'Swap expired',
+  'Not Started': 'Not started',
+  Draft: 'Draft',
+  ReadyForReview: 'Ready for student review',
+  ChangeRequestPending: 'Change request pending',
+  PendingApproval: 'Pending approval',
+  AwaitingPaymentChoice: 'Awaiting payment choice',
+  ReadyToProcess: 'Ready to process',
+  Deferred: 'Deferred to next installment',
+  Processed: 'Processed',
+  Reopened: 'Reopened',
+  ScheduleAssigned: 'Schedule assigned',
+  SwapRequestOpen: 'Swap request open',
+  SwapCompleted: 'Swap completed',
+  SwapWithdrawn: 'Swap withdrawn',
+  SwapExpired: 'Swap expired',
 }[value] || value);
+
+const statusBadgeClass = value => ({
+  ScheduleAssigned: 'badge-status-assigned',
+  SwapRequestOpen: 'badge-status-pending',
+  SwapCompleted: 'badge-status-completed',
+  SwapWithdrawn: 'badge-status-withdrawn',
+  SwapExpired: 'badge-status-expired',
+  'Not Started': 'badge-status-neutral',
+  Draft: 'badge-status-draft',
+  ReadyForReview: 'badge-status-review',
+  ChangeRequestPending: 'badge-status-pending',
+  PendingApproval: 'badge-status-approval',
+  AwaitingPaymentChoice: 'badge-status-payment',
+  Deferred: 'badge-status-deferred',
+  ReadyToProcess: 'badge-status-ready',
+  Processed: 'badge-status-completed',
+  Reopened: 'badge-status-reopened',
+}[value] || 'badge-status-neutral');
+
+const standingBadgeClass = value => {
+  const v = (value || '').toLowerCase();
+  if (v.includes('good')) return 'badge-standing-good';
+  if (v.includes('warning')) return 'badge-standing-warning';
+  if (v.includes('probation')) return 'badge-standing-probation';
+  return 'badge-standing-neutral';
+};
 
 function App() {
   const [profile, setProfile] = useState(null);
@@ -28,6 +68,7 @@ function App() {
   const [notice, setNotice] = useState('');
   const [tab, setTab] = useState('profile');
   const [scheduleStudentId, setScheduleStudentId] = useState('');
+  const [advisingDraftStudentId, setAdvisingDraftStudentId] = useState('');
   const [notifications, setNotifications] = useState([]);
   const [nextCursor, setNextCursor] = useState(null);
   const [unread, setUnread] = useState(0);
@@ -67,10 +108,55 @@ function App() {
   // Student Management State
   const [students, setStudents] = useState([]);
   const [studentCursor, setStudentCursor] = useState(null);
+  const [studentsTerm, setStudentsTerm] = useState(null);
   const [selectedStudent, setSelectedStudent] = useState(null);
+  const [studentHistoryOpen, setStudentHistoryOpen] = useState(false);
   const [assignmentAdvisorId, setAssignmentAdvisorId] = useState('');
   const [filters, setFilters] = useState({
     search: '', studentType: '', assignedAdvisor: '', major: '', semester: '', standing: '', workflowStatus: '', blockingStep: '', accountStatus: ''
+  });
+  const [filterOptions, setFilterOptions] = useState({
+    studentTypes: ['Normal', 'Advising'],
+    advisors: [],
+    majors: ['Computer Science', 'DMET'],
+    semesters: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+    standings: ['Good', 'Warning', 'Probation'],
+    blockingSteps: [
+      'Advisor draft schedule',
+      'Student review',
+      'Change request pending',
+      'Pending approval',
+      'Payment choice',
+      'Ready to process'
+    ],
+    accountStatuses: ['Active', 'Inactive'],
+    workflowStatuses: [
+      {
+        group: 'Normal Student Statuses',
+        items: [
+          { value: 'ScheduleAssigned', label: 'Schedule Assigned' },
+          { value: 'SwapRequestOpen', label: 'Swap Request Open' },
+          { value: 'SwapCompleted', label: 'Swap Completed' },
+          { value: 'SwapWithdrawn', label: 'Swap Withdrawn' },
+          { value: 'SwapExpired', label: 'Swap Expired' }
+        ]
+      },
+      {
+        group: 'Advising Student Statuses',
+        items: [
+          { value: 'Not Started', label: 'Not Started' },
+          { value: 'Draft', label: 'Draft' },
+          { value: 'ReadyForReview', label: 'Ready for Student Review' },
+          { value: 'ChangeRequestPending', label: 'Change Request Pending' },
+          { value: 'PendingApproval', label: 'Pending Approval' },
+          { value: 'AwaitingPaymentChoice', label: 'Awaiting Payment Choice' },
+          { value: 'Deferred', label: 'Deferred to Next Installment' },
+          { value: 'ReadyToProcess', label: 'Ready to Process' },
+          { value: 'Processed', label: 'Processed' },
+          { value: 'Reopened', label: 'Reopened' }
+        ]
+      }
+    ]
   });
 
   // Advisor Management State (Req 11, 12, 13)
@@ -89,6 +175,7 @@ function App() {
         if (data.role === 'Coordinator' || data.role === 'Administrator') {
           loadAdvisors();
           loadAcademicTerms();
+          loadStudentFilterOptions();
         }
       }
     })
@@ -525,21 +612,98 @@ function App() {
     }
   }
 
-  async function loadStudents(cursor = null) {
+  async function loadStudentFilterOptions() {
+    try {
+      const data = await api('/students/filter-options');
+      if (data) {
+        setFilterOptions(prev => ({
+          ...prev,
+          studentTypes: data.studentTypes || prev.studentTypes,
+          advisors: data.advisors || prev.advisors,
+          majors: Array.from(new Set([...prev.majors, ...(data.majors || [])])),
+          semesters: data.semesters || prev.semesters,
+          standings: Array.from(new Set([...prev.standings, ...(data.standings || [])])),
+          blockingSteps: Array.from(new Set([...prev.blockingSteps, ...(data.blockingSteps || [])])),
+          accountStatuses: data.accountStatuses || prev.accountStatuses,
+          workflowStatuses: data.workflowStatuses || prev.workflowStatuses
+        }));
+      }
+    } catch {
+      // Keep static defaults on failure
+    }
+  }
+
+  async function loadStudents(cursor = null, customFilters = null) {
     setBusy(true); setError('');
     try {
+      const activeFilters = customFilters || filters;
       const query = new URLSearchParams();
-      Object.entries(filters).forEach(([key, val]) => { if (val) query.append(key, val); });
+      Object.entries(activeFilters).forEach(([key, val]) => {
+        if (val !== undefined && val !== null && val !== '') {
+          query.append(key, val);
+        }
+      });
       if (cursor) query.append('cursor', cursor);
 
       const data = await api('/students?' + query.toString());
       setStudents(current => cursor ? [...current, ...data.students] : data.students);
       setStudentCursor(data.nextCursor);
+      setStudentsTerm(data.term);
     } catch (err) { handleError(err); } finally { setBusy(false); }
   }
 
+  function handleClearFilters() {
+    const emptyFilters = {
+      search: '',
+      studentType: '',
+      assignedAdvisor: '',
+      major: '',
+      semester: '',
+      standing: '',
+      workflowStatus: '',
+      blockingStep: '',
+      accountStatus: ''
+    };
+    setFilters(emptyFilters);
+    setStudents([]);
+    setStudentCursor(null);
+    loadStudents(null, emptyFilters);
+  }
+
+  function handleRemoveFilter(key) {
+    const updated = { ...filters, [key]: '' };
+    setFilters(updated);
+    setStudents([]);
+    setStudentCursor(null);
+    loadStudents(null, updated);
+  }
+
+  const filterFieldLabels = {
+    studentType: 'Type',
+    assignedAdvisor: 'Advisor',
+    major: 'Major',
+    semester: 'Semester',
+    standing: 'Standing',
+    workflowStatus: 'Workflow',
+    blockingStep: 'Blocking Step',
+    accountStatus: 'Account'
+  };
+
+  function formatFilterValue(key, val) {
+    if (key === 'assignedAdvisor') {
+      if (val === 'unassigned') return 'Unassigned';
+      const adv = (filterOptions.advisors.length ? filterOptions.advisors : advisors).find(a => a.id === val);
+      return adv ? adv.fullName : val;
+    }
+    if (key === 'workflowStatus') return displayStatus(val);
+    if (key === 'blockingStep' && val.toLowerCase() === 'none') return 'None';
+    if (key === 'semester') return `Sem ${val}`;
+    return val;
+  }
+
+
   async function selectStudent(id) {
-    setBusy(true); setError('');
+    setBusy(true); setError(''); setStudentHistoryOpen(false);
     try {
       const data = await api('/students/' + id);
       setSelectedStudent(data);
@@ -557,7 +721,7 @@ function App() {
       });
       setSelectedStudent(current => ({ ...current, student: { ...current.student, assignedAdvisor: data.assignedAdvisor } }));
       setStudents(current => current.map(student => student._id === selectedStudent.student._id
-        ? { ...student, assignedAdvisor: data.assignedAdvisor._id } : student));
+        ? { ...student, assignedAdvisor: { id: String(data.assignedAdvisor._id), fullName: data.assignedAdvisor.fullName, email: data.assignedAdvisor.email } } : student));
       setNotice(data.message);
     } catch (err) { handleError(err); } finally { setBusy(false); }
   }
@@ -704,6 +868,15 @@ function App() {
         }}>{profile.role === 'Student' ? 'My weekly schedule' : 'Weekly schedules'}</button>
         {profile.role === 'Student' && profile.student?.studentType === 'Advising' &&
           <button className={tab === 'wallet' ? 'nav active' : 'nav'} onClick={() => { setTab('wallet'); setError(''); setNotice(''); }}>My wallet</button>}
+        {profile.role === 'Student' && profile.student?.studentType === 'Advising' &&
+          <button className={tab === 'academicHistory' ? 'nav active' : 'nav'} onClick={() => { setTab('academicHistory'); setError(''); setNotice(''); }}>My academic history</button>}
+        {profile.role === 'Student' && profile.student?.studentType === 'Advising' &&
+          <button className={tab === 'schedulingPreferences' ? 'nav active' : 'nav'} onClick={() => { setTab('schedulingPreferences'); setError(''); setNotice(''); }}
+  >
+    Scheduling Preferences
+  </button>}
+        {profile.role === 'Advisor' &&
+          <button className={tab === 'advisingStudents' ? 'nav active' : 'nav'} onClick={() => { setTab('advisingStudents'); setError(''); setNotice(''); }}>Advising students</button>}
         <button className={tab === 'notifications' ? 'nav active' : 'nav'} disabled={busy} onClick={() => { setTab('notifications'); refreshNotifications(); }}>Notifications {unread > 0 && <span className="badge">{unread}</span>}</button>
         {(profile.role === 'Coordinator' || profile.role === 'Administrator') && (
           <>
@@ -735,7 +908,7 @@ function App() {
 
             <button className={tab === 'advisors' ? 'nav active' : 'nav'} disabled={busy} onClick={() => { setTab('advisors'); setError(''); setNotice(''); loadAdvisors(); }}>Advisors</button>
 
-            <button className={tab === 'students' ? 'nav active' : 'nav'} disabled={busy} onClick={() => { setTab('students'); setError(''); setNotice(''); setStudents([]); setStudentCursor(null); loadStudents(); }}>Students</button>
+            <button className={tab === 'students' ? 'nav active' : 'nav'} disabled={busy} onClick={() => { setTab('students'); setError(''); setNotice(''); setSelectedStudent(null); loadStudentFilterOptions(); setStudents([]); setStudentCursor(null); loadStudents(); }}>Students</button>
 
             {profile.role === 'Coordinator' && (
               <button
@@ -755,12 +928,30 @@ function App() {
       </aside>
       <section className="account-content">
         <p className="eyebrow">{profile.role}</p>
-        <h1 style={{ marginBottom: '1rem' }}>{tab === 'wallet' ? 'My wallet' : tab === 'weeklySchedule' ? 'Weekly schedule' : tab === 'profile' ? 'My profile' : tab === 'notifications' ? 'Notifications' : tab === 'academicTerms' ? 'Academic Terms' : tab === 'courses' ? 'Course Catalogue' : tab === 'createOffering' ? 'Create course offering' : tab === 'offerings' ? 'Course offerings' : tab === 'standardSchedules' ? 'Standard Schedules' : tab === 'advisors' ? 'Advisor Management' : 'Student Management'}</h1>
-        <p className="muted">{tab === 'wallet' ? 'Your wallet balance, refund credits and payment debits.' : tab === 'weeklySchedule' ? 'Current term lecture, tutorial and lab meetings, including days off.' : tab === 'profile' ? 'Your university account and academic information.' : tab === 'notifications' ? 'Updates for your account, all in one place.' : tab === 'academicTerms' ? 'Create and update academic terms and their important registration and advising deadlines.' : tab === 'courses' ? 'Create, view, update and delete courses in the university catalogue.' : tab === 'createOffering' ? 'Set up instructors, eligible student groups and weekly lecture, tutorial and lab meetings.' : tab === 'offerings' ? 'Choose an academic term and inspect its course offerings, instructors and weekly slots.' : tab === 'standardSchedules' ? 'Create and update standard schedule templates and assign normal students to study groups.' : tab === 'advisors' ? 'Add advisors to the advising system and view active advisors.' : 'Search and manage students across the university.'}</p>
+        <h1 style={{ marginBottom: '1rem' }}>{tab === 'advisingDraft' ? 'Advising Draft Schedule' : tab === 'weeklySchedule' ? 'Weekly schedule' : tab === 'academicHistory' ? 'My academic history' : tab === 'schedulingPreferences' ? 'Scheduling Preferences' : tab === 'advisingStudents' ? 'Advising students' : tab === 'weeklySchedule' ? 'Weekly schedule' : tab === 'profile' ? 'My profile' : tab === 'notifications' ? 'Notifications' : tab === 'academicTerms' ? 'Academic Terms' : tab === 'courses' ? 'Course Catalogue' : tab === 'createOffering' ? 'Create course offering' : tab === 'offerings' ? 'Course offerings' : tab === 'standardSchedules' ? 'Standard Schedules' : tab === 'advisors' ? 'Advisor Management' : 'Student Management'}</h1>
+        <p className="muted">{tab === 'advisingDraft' ? 'Create and update the current advising student draft schedule while respecting academic and scheduling rules.' :tab === 'wallet' ? 'Your wallet balance, refund credits and payment debits.' : tab === 'academicHistory' ? 'Your completed courses with grades, current courses and remaining courses.' : tab === 'schedulingPreferences' ? 'Set your preferred days, times, groups and days off before the advising deadline.' : tab === 'advisingStudents' ? 'Every advising student with their assigned advisor, workflow status, blocking step and last update time.' : tab === 'weeklySchedule' ? 'Current term lecture, tutorial and lab meetings, including days off.' : tab === 'profile' ? 'Your university account and academic information.' : tab === 'notifications' ? 'Updates for your account, all in one place.' : tab === 'academicTerms' ? 'Create and update academic terms and their important registration and advising deadlines.' : tab === 'courses' ? 'Create, view, update and delete courses in the university catalogue.' : tab === 'createOffering' ? 'Set up instructors, eligible student groups and weekly lecture, tutorial and lab meetings.' : tab === 'offerings' ? 'Choose an academic term and inspect its course offerings, instructors and weekly slots.' : tab === 'standardSchedules' ? 'Create and update standard schedule templates and assign normal students to study groups.' : tab === 'advisors' ? 'Add advisors to the advising system and view active advisors.' : 'Search and manage students across the university.'}</p>
         {notice && <p className="alert success" role="status">{notice}</p>}
         {error && <p className="alert error" role="alert">{error}</p>}
 
-        {tab === 'wallet' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <WalletView key={profile.id} onError={handleError} /> : tab === 'weeklySchedule' ? <WeeklySchedule key={`${profile.id}-${scheduleStudentId}`} role={profile.role} studentId={scheduleStudentId} onError={handleError} /> : ['createOffering', 'offerings'].includes(tab) ? <>
+        {tab === 'wallet' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <WalletView key={profile.id} onError={handleError} /> : tab === 'academicHistory' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <AcademicHistory key={profile.id} path="/academic-history/me" onError={handleError} /> : tab === 'schedulingPreferences' && profile.role === 'Student' && profile.student?.studentType === 'Advising'? <SchedulingPreferences key={profile.id} onError={handleError} /> : tab === 'advisingStudents' && profile.role === 'Advisor' ? <AdvisingStudentsView
+  key={profile.id}
+  advisorId={profile.id}
+  onError={handleError}
+  onViewSchedule={studentId => {
+    setScheduleStudentId(studentId);
+    setTab('weeklySchedule');
+    setError('');
+    setNotice('');
+  }}
+  onViewDraft={studentId => {
+    setAdvisingDraftStudentId(studentId);
+    setTab('advisingDraft');
+    setError('');
+    setNotice('');
+  }}
+/>  : tab === 'advisingDraft' && ['Advisor', 'Coordinator'].includes(profile.role) ? ( <AdvisingDraftSchedule key={`${profile.id}-${advisingDraftStudentId}`} studentId={advisingDraftStudentId} onError={handleError} onBack={() => { setTab(profile.role === 'Advisor' ? 'advisingStudents' : 'students'); setError(''); setNotice(''); }}  />
+) : tab === 'weeklySchedule' ? <WeeklySchedule key={`${profile.id}-${scheduleStudentId}`} 
+role={profile.role} studentId={scheduleStudentId} onError={handleError} /> : ['createOffering', 'offerings'].includes(tab) ? <>
           <button type="button" className="secondary" onClick={() => { setTab('courses'); setError(''); setNotice(''); loadCourses(); }}>Back to Course Catalogue</button>
           {tab === 'createOffering' ? <CourseOfferingCreate onError={handleError} /> : <CourseOfferingsView onError={handleError} />}
         </> : tab === 'standardSchedules' ? <ScheduleTemplatesView onError={handleError} /> : tab === 'profile' ? <section className="profile-card">
@@ -1584,36 +1775,272 @@ function App() {
                 ) :
 
                   <section className="student-management">
-                    <div className="filters-grid">
-                      <input className="search-input" placeholder="Search ID, Name or Email..." value={filters.search} onChange={e => setFilters({ ...filters, search: e.target.value })} onKeyDown={e => e.key === 'Enter' && loadStudents()} />
-                      <select value={filters.studentType} onChange={e => setFilters({ ...filters, studentType: e.target.value })}>
-                        <option value="">All Types</option><option value="Normal">Normal</option><option value="Advising">Advising</option>
-                      </select>
-                      <select value={filters.assignedAdvisor} onChange={e => setFilters({ ...filters, assignedAdvisor: e.target.value })}>
-                        <option value="">All Advisors</option>
-                        {advisors.map(a => <option key={a.id} value={a.id}>{a.fullName}</option>)}
-                      </select>
-                      <select value={filters.major} onChange={e => setFilters({ ...filters, major: e.target.value })}>
-                        <option value="">All Majors</option><option value="Computer Science">Computer Science</option>
-                      </select>
-                      <select value={filters.semester} onChange={e => setFilters({ ...filters, semester: e.target.value })}>
-                        <option value="">All Semesters</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option>
-                      </select>
-                      <select value={filters.standing} onChange={e => setFilters({ ...filters, standing: e.target.value })}>
-                        <option value="">All Standings</option><option value="Good">Good</option><option value="Warning">Warning</option><option value="Probation">Probation</option>
-                      </select>
-                      <select value={filters.workflowStatus} onChange={e => setFilters({ ...filters, workflowStatus: e.target.value })}>
-                        <option value="">All Statuses</option><option value="ReadyForReview">Ready for Review</option><option value="PendingApproval">Pending Approval</option>
-                      </select>
-                      <input className="filter-input" placeholder="Blocking Step..." value={filters.blockingStep} onChange={e => setFilters({ ...filters, blockingStep: e.target.value })} />
-                      <select value={filters.accountStatus} onChange={e => setFilters({ ...filters, accountStatus: e.target.value })}>
-                        <option value="">All Account Statuses</option><option value="Active">Active</option><option value="Inactive">Inactive</option>
-                      </select>
-                      <button className="primary" disabled={busy} onClick={() => { setStudents([]); setStudentCursor(null); loadStudents(); }}>Apply Filters</button>
-                      <button className="secondary" onClick={() => { setFilters({ search: '', studentType: '', assignedAdvisor: '', major: '', semester: '', standing: '', workflowStatus: '', blockingStep: '', accountStatus: '' }); setStudents([]); setStudentCursor(null); loadStudents(); }}>Clear</button>
+                    <div className="student-management-header">
+                      <div>
+                        <h2 className="student-management-title">Students Directory</h2>
+                        <p className="muted student-management-subtitle">
+                          Search, filter, and inspect scheduling workflow statuses for all GUC students
+                        </p>
+                      </div>
+                      <div className="student-header-meta">
+                        <span className="term-badge">
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                          Current Term: {studentsTerm ? `${studentsTerm.season} ${studentsTerm.year} (${studentsTerm.termCode})` : 'None active'}
+                        </span>
+                        <span className="results-count-badge">
+                          {students.length} {students.length === 1 ? 'student' : 'students'} shown
+                        </span>
+                      </div>
                     </div>
 
-                    {selectedStudent ? (
+                    <div className="student-filter-card">
+                      <div className="search-bar-row">
+                        <div className="search-input-wrapper">
+                          <svg className="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                          <input
+                            id="student-search-input"
+                            className="search-input-field"
+                            type="search"
+                            placeholder="Search by student ID (e.g. 64-10001), full name, or GUC email..."
+                            value={filters.search}
+                            onChange={e => setFilters({ ...filters, search: e.target.value })}
+                            onKeyDown={e => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                setStudents([]);
+                                setStudentCursor(null);
+                                loadStudents();
+                              }
+                            }}
+                          />
+                          {filters.search && (
+                            <button
+                              type="button"
+                              className="clear-search-btn"
+                              title="Clear search"
+                              onClick={() => {
+                                const updated = { ...filters, search: '' };
+                                setFilters(updated);
+                                setStudents([]);
+                                setStudentCursor(null);
+                                loadStudents(null, updated);
+                              }}
+                            >
+                              ×
+                            </button>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          className="primary search-btn"
+                          disabled={busy}
+                          onClick={() => { setStudents([]); setStudentCursor(null); loadStudents(); }}
+                        >
+                          Search
+                        </button>
+                      </div>
+
+                      <div className="filter-controls-header">
+                        <div className="filter-header-left">
+                          <span className="filter-header-title">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+                            Filter Choices (Requirement 8)
+                          </span>
+                          {Object.entries(filters).filter(([k, v]) => k !== 'search' && Boolean(v)).length > 0 && (
+                            <span className="active-filter-badge">
+                              {Object.entries(filters).filter(([k, v]) => k !== 'search' && Boolean(v)).length} active
+                            </span>
+                          )}
+                        </div>
+                        {(Object.entries(filters).filter(([k, v]) => k !== 'search' && Boolean(v)).length > 0 || filters.search) && (
+                          <button
+                            type="button"
+                            className="clear-all-filters-btn"
+                            onClick={handleClearFilters}
+                          >
+                            Reset All Filters
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="filters-grid">
+                        <div className="filter-group">
+                          <label htmlFor="filter-student-type">Student Type</label>
+                          <select
+                            id="filter-student-type"
+                            value={filters.studentType}
+                            onChange={e => setFilters({ ...filters, studentType: e.target.value })}
+                          >
+                            <option value="">All Student Types</option>
+                            <option value="Normal">Normal Student</option>
+                            <option value="Advising">Advising Student</option>
+                          </select>
+                        </div>
+
+                        <div className="filter-group">
+                          <label htmlFor="filter-assigned-advisor">Assigned Advisor</label>
+                          <select
+                            id="filter-assigned-advisor"
+                            value={filters.assignedAdvisor}
+                            onChange={e => setFilters({ ...filters, assignedAdvisor: e.target.value })}
+                          >
+                            <option value="">All Advisors</option>
+                            <option value="unassigned">Unassigned / None</option>
+                            {(filterOptions.advisors.length ? filterOptions.advisors : advisors).map(a => (
+                              <option key={a.id} value={a.id}>{a.fullName}</option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div className="filter-group">
+                          <label htmlFor="filter-major">Major</label>
+                          <select
+                            id="filter-major"
+                            value={filters.major}
+                            onChange={e => setFilters({ ...filters, major: e.target.value })}
+                          >
+                            <option value="">All Majors</option>
+                            {filterOptions.majors.map(m => (
+                              <option key={m} value={m}>{m}</option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div className="filter-group">
+                          <label htmlFor="filter-semester">Current Semester</label>
+                          <select
+                            id="filter-semester"
+                            value={filters.semester}
+                            onChange={e => setFilters({ ...filters, semester: e.target.value })}
+                          >
+                            <option value="">All Semesters</option>
+                            {filterOptions.semesters.map(s => (
+                              <option key={s} value={String(s)}>Semester {s}</option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div className="filter-group">
+                          <label htmlFor="filter-standing">Academic Standing</label>
+                          <select
+                            id="filter-standing"
+                            value={filters.standing}
+                            onChange={e => setFilters({ ...filters, standing: e.target.value })}
+                          >
+                            <option value="">All Standings</option>
+                            {filterOptions.standings.map(st => (
+                              <option key={st} value={st}>{st}</option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div className="filter-group">
+                          <label htmlFor="filter-workflow-status">Workflow Status</label>
+                          <select
+                            id="filter-workflow-status"
+                            value={filters.workflowStatus}
+                            onChange={e => setFilters({ ...filters, workflowStatus: e.target.value })}
+                          >
+                            <option value="">All Workflow Statuses</option>
+                            <optgroup label="Normal Student Statuses">
+                              <option value="ScheduleAssigned">Schedule Assigned</option>
+                              <option value="SwapRequestOpen">Swap Request Open</option>
+                              <option value="SwapCompleted">Swap Completed</option>
+                              <option value="SwapWithdrawn">Swap Withdrawn</option>
+                              <option value="SwapExpired">Swap Expired</option>
+                            </optgroup>
+                            <optgroup label="Advising Student Statuses">
+                              <option value="Not Started">Not Started</option>
+                              <option value="Draft">Draft</option>
+                              <option value="ReadyForReview">Ready for Student Review</option>
+                              <option value="ChangeRequestPending">Change Request Pending</option>
+                              <option value="PendingApproval">Pending Approval</option>
+                              <option value="AwaitingPaymentChoice">Awaiting Payment Choice</option>
+                              <option value="Deferred">Deferred to Next Installment</option>
+                              <option value="ReadyToProcess">Ready to Process</option>
+                              <option value="Processed">Processed</option>
+                              <option value="Reopened">Reopened</option>
+                            </optgroup>
+                          </select>
+                        </div>
+
+                        <div className="filter-group">
+                          <label htmlFor="filter-blocking-step">Blocking Step</label>
+                          <select
+                            id="filter-blocking-step"
+                            value={filters.blockingStep}
+                            onChange={e => setFilters({ ...filters, blockingStep: e.target.value })}
+                          >
+                            <option value="">All Blocking Steps</option>
+                            <option value="none">None (No blocking step)</option>
+                            {filterOptions.blockingSteps.filter(b => b && b.toLowerCase() !== 'none').map(step => (
+                              <option key={step} value={step}>{step}</option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div className="filter-group">
+                          <label htmlFor="filter-account-status">Account Status</label>
+                          <select
+                            id="filter-account-status"
+                            value={filters.accountStatus}
+                            onChange={e => setFilters({ ...filters, accountStatus: e.target.value })}
+                          >
+                            <option value="">All Account Statuses</option>
+                            <option value="Active">Active</option>
+                            <option value="Inactive">Inactive</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      <div className="filter-footer-row">
+                        <div className="active-tags-container">
+                          {Object.entries(filters).map(([key, val]) => {
+                            if (!val || key === 'search') return null;
+                            return (
+                              <span key={key} className="active-tag-chip">
+                                <span className="tag-key">{filterFieldLabels[key] || key}:</span>
+                                <span className="tag-val">{formatFilterValue(key, val)}</span>
+                                <button
+                                  type="button"
+                                  className="tag-remove-btn"
+                                  title={`Remove ${filterFieldLabels[key] || key} filter`}
+                                  onClick={() => handleRemoveFilter(key)}
+                                >
+                                  ×
+                                </button>
+                              </span>
+                            );
+                          })}
+                        </div>
+                        <div className="filter-action-buttons">
+                          <button
+                            type="button"
+                            className="secondary reset-btn"
+                            disabled={busy || (!Object.entries(filters).filter(([k, v]) => k !== 'search' && Boolean(v)).length && !filters.search)}
+                            onClick={handleClearFilters}
+                          >
+                            Reset
+                          </button>
+                          <button
+                            type="button"
+                            className="primary apply-btn"
+                            disabled={busy}
+                            onClick={() => { setStudents([]); setStudentCursor(null); loadStudents(); }}
+                          >
+                            Apply Filters
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    {selectedStudent && studentHistoryOpen && profile.role === 'Coordinator' && selectedStudent.student.studentType === 'Advising' ? (
+                      // REQ 54: Coordinators may view any advising student's academic history.
+                      <div className="detail-view">
+                        <button className="text-button" onClick={() => setStudentHistoryOpen(false)}>← Back to student details</button>
+                        <AcademicHistory key={selectedStudent.student._id} path={'/academic-history/students/' + selectedStudent.student._id} onError={handleError} showMandatoryCandidates />
+                      </div>
+                    ) : selectedStudent ? (
                       <div className="detail-view">
                         <button className="text-button" onClick={() => { setSelectedStudent(null); setNotice(''); setError(''); }}>← Back to list</button>
                         <section className="profile-card">
@@ -1632,6 +2059,25 @@ function App() {
                             <div><dt>Current schedule</dt><dd><button type="button" className="secondary" onClick={() => {
                               setScheduleStudentId(selectedStudent.student.studentId); setTab('weeklySchedule'); setError(''); setNotice('');
                             }}>View weekly schedule</button></dd></div>
+                            {selectedStudent.student.studentType === 'Advising' && (
+  <div>
+    <dt>Draft schedule</dt>
+    <dd>
+      <button
+        type="button"
+        className="secondary"
+        onClick={() => {
+          setAdvisingDraftStudentId(selectedStudent.student._id);
+          setTab('advisingDraft');
+          setError('');
+          setNotice('');
+        }}
+      >
+        Edit draft schedule
+      </button>
+    </dd>
+  </div>
+)}
                             <div><dt>GUC Email</dt><dd>{selectedStudent.user.email}</dd></div>
                             <div><dt>Major</dt><dd>{selectedStudent.student.major}</dd></div>
                             <div><dt>Semester</dt><dd>{selectedStudent.student.currentSemester}</dd></div>
@@ -1642,6 +2088,8 @@ function App() {
                             {selectedStudent.student.studentType === 'Advising' && <div><dt>Assigned advisor</dt><dd>{selectedStudent.student.assignedAdvisor
                               ? <>{selectedStudent.student.assignedAdvisor.fullName}<br /><a href={'mailto:' + selectedStudent.student.assignedAdvisor.email}>{selectedStudent.student.assignedAdvisor.email}</a></>
                               : 'Not assigned'}</dd></div>}
+                            {profile.role === 'Coordinator' && selectedStudent.student.studentType === 'Advising' && <div><dt>Academic history</dt><dd>
+                              <button type="button" className="secondary" onClick={() => setStudentHistoryOpen(true)}>View academic history</button></dd></div>}
                           </dl>
                           {profile.role === 'Coordinator' && selectedStudent.student.studentType === 'Advising' && (
                             <form className="advisor-form" onSubmit={assignAdvisor}>
@@ -1679,21 +2127,104 @@ function App() {
                         </section>
                       </div>
                     ) : (
-                      <div className="table-container">
+                      <div className="table-container student-directory">
                         <table className="student-table">
-                          <thead><tr><th>Student ID</th><th>Name</th><th>Email</th><th>Type</th><th>Status</th><th>Account</th><th>Action</th></tr></thead>
+                          <thead>
+                            <tr>
+                              <th>Student ID</th>
+                              <th>Full Name</th>
+                              <th>GUC Email</th>
+                              <th>Type</th>
+                              <th>Major</th>
+                              <th>Semester</th>
+                              <th>Standing</th>
+                              <th>Assigned Advisor</th>
+                              <th>Workflow Status</th>
+                              <th>Blocking Step</th>
+                              <th>Last Update</th>
+                              <th>Account</th>
+                              <th>Action</th>
+                            </tr>
+                          </thead>
                           <tbody>
                             {students.map(s => (
                               <tr key={s._id}>
-                                <td>{s.studentId}</td><td>{s.user.fullName}</td><td>{s.user.email}</td><td>{s.studentType}</td><td>{displayStatus(s.workflowStatus)}</td>
-                                <td><span className={`status-badge ${s.user.accountStatus === 'Active' ? 'badge-active' : 'badge-inactive'}`}>{s.user.accountStatus}</span></td>
-                                <td><button className="text-button" disabled={busy} onClick={() => selectStudent(s._id)}>View</button></td>
+                                <td><span className="student-id-pill">{s.studentId}</span></td>
+                                <td><strong>{s.user.fullName}</strong></td>
+                                <td><a className="email-link" href={'mailto:' + s.user.email}>{s.user.email}</a></td>
+                                <td>
+                                  <span className={`status-badge ${s.studentType === 'Advising' ? 'badge-type-advising' : 'badge-type-normal'}`}>
+                                    {s.studentType}
+                                  </span>
+                                </td>
+                                <td><span className="major-tag">{s.major}</span></td>
+                                <td>{s.currentSemester != null ? `Sem ${s.currentSemester}` : '—'}</td>
+                                <td>
+                                  <span className={`status-badge ${standingBadgeClass(s.academicStanding)}`}>
+                                    {s.academicStanding || 'Good'}
+                                  </span>
+                                </td>
+                                <td>
+                                  {s.studentType === 'Advising' ? (
+                                    s.assignedAdvisor?.fullName ? (
+                                      <div className="advisor-cell">
+                                        <span className="advisor-name">{s.assignedAdvisor.fullName}</span>
+                                        <span className="advisor-email">{s.assignedAdvisor.email}</span>
+                                      </div>
+                                    ) : (
+                                      <span className="unassigned-text">Not assigned</span>
+                                    )
+                                  ) : (
+                                    <span className="muted">Not applicable</span>
+                                  )}
+                                </td>
+                                <td>
+                                  <span className={`status-badge ${statusBadgeClass(s.workflowStatus)}`}>
+                                    {displayStatus(s.workflowStatus)}
+                                  </span>
+                                </td>
+                                <td>
+                                  {s.blockingStep ? (
+                                    <span className="blocking-step-badge">{s.blockingStep}</span>
+                                  ) : (
+                                    <span className="muted">None</span>
+                                  )}
+                                </td>
+                                <td>
+                                  <time dateTime={s.lastUpdatedAt || undefined}>
+                                    {s.lastUpdatedAt ? new Date(s.lastUpdatedAt).toLocaleString('en-GB') : 'Not recorded'}
+                                  </time>
+                                </td>
+                                <td>
+                                  <span className={`status-badge ${s.user.accountStatus === 'Active' ? 'badge-active' : 'badge-inactive'}`}>
+                                    {s.user.accountStatus}
+                                  </span>
+                                </td>
+                                <td>
+                                  <button className="table-action-view" disabled={busy} onClick={() => selectStudent(s._id)}>
+                                    View Details →
+                                  </button>
+                                </td>
                               </tr>
                             ))}
                           </tbody>
                         </table>
-                        {!students.length && !busy && <div className="empty"><h2>No students found</h2><p>Try adjusting your filters.</p></div>}
-                        {studentCursor && <button className="secondary" disabled={busy} onClick={() => loadStudents(studentCursor)}>Load more students</button>}
+                        {!students.length && !busy && (
+                          <div className="empty">
+                            <h2>No students found</h2>
+                            <p>No students match your search query or selected filter criteria.</p>
+                            <button type="button" className="secondary empty-reset-btn" onClick={handleClearFilters}>
+                              Reset Filters & Search
+                            </button>
+                          </div>
+                        )}
+                        {studentCursor && (
+                          <div className="load-more-container">
+                            <button className="secondary" disabled={busy} onClick={() => loadStudents(studentCursor)}>
+                              Load More Students
+                            </button>
+                          </div>
+                        )}
                       </div>
                     )}
                   </section>}

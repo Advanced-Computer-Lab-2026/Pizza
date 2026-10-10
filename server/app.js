@@ -3,6 +3,7 @@ const cors = require('cors');
 const mongoose = require('mongoose');
 const { parse } = require('csv-parse/sync');
 const { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } = require('node:crypto');
+const schedulingPreferenceRoutes = require('./routes/schedulingPreferences');
 const User = require('./models/User');
 const AuthSession = require('./models/AuthSession');
 const AuthRateLimit = require('./models/AuthRateLimit');
@@ -13,12 +14,15 @@ const courseOfferingRoutes = require('./routes/courseOfferings');
 const scheduleTemplateRoutes = require('./routes/scheduleTemplates');
 const scheduleRoutes = require('./routes/schedules');
 const walletRoutes = require('./routes/wallet');
+const advisingStudentRoutes = require('./routes/advisingStudents');
+const academicHistoryRoutes = require('./routes/academicHistory');
 const Schedule = require('./models/Schedule');
 const Notification = require('./models/Notification');
 const AdvisorAssignmentHistory = require('./models/AdvisorAssignmentHistory');
 const transaction = require('./services/transactions');
 const { hashPassword, verifyPassword, validatePassword } = require('./utils/passwords');
 const { getCurrentTerm } = require('./utils/currentTerm');
+const { studentWorkflowStages, studentListItem } = require('./services/studentDirectory');
 const sendResetEmail = require('./services/resetEmail');
 const { generateAdvisorPassword, nameFromEmail, sendAdvisingSystemEmail } = require('./services/advisingEmail');
 
@@ -423,19 +427,125 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
       unreadCount: await Notification.countDocuments({ ...filter, isRead: false }) });
   });
 
+  const escapeFilterRegex = value => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+  app.get('/api/students/filter-options', authenticated, authorize(['Coordinator', 'Administrator']), async (req, res) => {
+    try {
+      const [distinctMajors, distinctStandings, distinctSemesters, distinctBlockingSteps, assignedAdvisorIds] = await Promise.all([
+        StudentProfile.distinct('major'),
+        StudentProfile.distinct('academicStanding'),
+        StudentProfile.distinct('currentSemester'),
+        StudentProfile.distinct('blockingStep'),
+        StudentProfile.distinct('assignedAdvisor')
+      ]);
+
+      const advisors = await User.find({
+        $or: [
+          { role: 'Advisor', inAdvisingSystem: true },
+          { _id: { $in: assignedAdvisorIds.filter(Boolean) } }
+        ]
+      }).select('fullName email').sort({ fullName: 1 });
+
+      const allMajors = Array.from(new Set(['Computer Science', 'DMET', ...distinctMajors.filter(Boolean)])).sort();
+      const allStandings = Array.from(new Set(['Good', 'Warning', 'Probation', ...distinctStandings.filter(Boolean)])).sort();
+      const allSemesters = Array.from(new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, ...distinctSemesters.filter(Number.isFinite)])).sort((a, b) => a - b);
+      const allBlockingSteps = Array.from(new Set([
+        'Advisor draft schedule',
+        'Student review',
+        'Change request pending',
+        'Pending approval',
+        'Payment choice',
+        'Ready to process',
+        ...distinctBlockingSteps.filter(Boolean)
+      ])).sort();
+
+      const workflowStatuses = [
+        {
+          group: 'Normal Student Statuses',
+          items: [
+            { value: 'ScheduleAssigned', label: 'Schedule Assigned' },
+            { value: 'SwapRequestOpen', label: 'Swap Request Open' },
+            { value: 'SwapCompleted', label: 'Swap Completed' },
+            { value: 'SwapWithdrawn', label: 'Swap Withdrawn' },
+            { value: 'SwapExpired', label: 'Swap Expired' }
+          ]
+        },
+        {
+          group: 'Advising Student Statuses',
+          items: [
+            { value: 'Not Started', label: 'Not Started' },
+            { value: 'Draft', label: 'Draft' },
+            { value: 'ReadyForReview', label: 'Ready for Student Review' },
+            { value: 'ChangeRequestPending', label: 'Change Request Pending' },
+            { value: 'PendingApproval', label: 'Pending Approval' },
+            { value: 'AwaitingPaymentChoice', label: 'Awaiting Payment Choice' },
+            { value: 'Deferred', label: 'Deferred to Next Installment' },
+            { value: 'ReadyToProcess', label: 'Ready to Process' },
+            { value: 'Processed', label: 'Processed' },
+            { value: 'Reopened', label: 'Reopened' }
+          ]
+        }
+      ];
+
+      res.json({
+        studentTypes: ['Normal', 'Advising'],
+        advisors: advisors.map(a => ({ id: String(a._id), fullName: a.fullName, email: a.email })),
+        majors: allMajors,
+        semesters: allSemesters,
+        standings: allStandings,
+        blockingSteps: allBlockingSteps,
+        accountStatuses: ['Active', 'Inactive'],
+        workflowStatuses
+      });
+    } catch (error) {
+      console.error('Failed to load filter options:', error);
+      res.status(500).json({ message: 'Failed to load filter options.' });
+    }
+  });
+
   app.get('/api/students', authenticated, authorize(['Coordinator', 'Administrator']), async (req, res) => {
-    const { search, studentType, advisorId, major, semester, standing, workflowStatus, blockingStep, accountStatus, cursor } = req.query;
+    const { search, studentType, advisorId, assignedAdvisor, major, semester, currentSemester, standing, academicStanding, workflowStatus, blockingStep, accountStatus, cursor } = req.query;
 
     const match = {};
 
     // 1. Profile Filters
     if (studentType) match.studentType = studentType;
-    if (advisorId && mongoose.isObjectIdOrHexString(advisorId)) match.assignedAdvisor = advisorId;
+
+    const chosenAdvisor = advisorId || assignedAdvisor;
+    if (chosenAdvisor === 'unassigned' || chosenAdvisor === 'none') {
+      match.$or = [{ assignedAdvisor: null }, { assignedAdvisor: { $exists: false } }];
+    } else if (chosenAdvisor && mongoose.isObjectIdOrHexString(chosenAdvisor)) {
+      match.assignedAdvisor = new mongoose.Types.ObjectId(chosenAdvisor);
+    }
+
     if (major) match.major = major;
-    if (semester) match.currentSemester = parseInt(semester);
-    if (standing) match.academicStanding = standing;
-    if (workflowStatus) match.workflowStatus = workflowStatus;
-    if (blockingStep) match.blockingStep = blockingStep;
+
+    const sem = semester || currentSemester;
+    if (sem && !Number.isNaN(parseInt(sem, 10))) match.currentSemester = parseInt(sem, 10);
+
+    const standingVal = standing || academicStanding;
+    if (standingVal) {
+      if (/^good/i.test(standingVal.trim())) {
+        match.academicStanding = { $regex: /^good/i };
+      } else {
+        match.academicStanding = new RegExp('^' + escapeFilterRegex(standingVal.trim()) + '$', 'i');
+      }
+    }
+
+    if (blockingStep) {
+      const stepTrimmed = blockingStep.trim();
+      if (stepTrimmed.toLowerCase() === 'none') {
+        const noneCond = [{ blockingStep: null }, { blockingStep: { $exists: false } }, { blockingStep: '' }];
+        if (match.$or) {
+          match.$and = [{ $or: match.$or }, { $or: noneCond }];
+          delete match.$or;
+        } else {
+          match.$or = noneCond;
+        }
+      } else {
+        match.blockingStep = new RegExp('^' + escapeFilterRegex(stepTrimmed) + '$', 'i');
+      }
+    }
 
     // 2. Pagination (Cursor)
     if (cursor && mongoose.isObjectIdOrHexString(cursor)) {
@@ -460,8 +570,8 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
     const userMatch = {};
     if (accountStatus) userMatch['user.accountStatus'] = accountStatus;
 
-    if (search) {
-      const regex = new RegExp(search, 'i');
+    if (search && search.trim()) {
+      const regex = new RegExp(escapeFilterRegex(search.trim()), 'i');
       const searchOr = [
         { 'user.fullName': regex },
         { 'user.email': regex },
@@ -469,7 +579,6 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
       ];
 
       if (Object.keys(userMatch).length > 0) {
-        // Combine accountStatus AND search
         pipeline.push({ $match: { $and: [ { 'user.accountStatus': accountStatus }, { $or: searchOr } ] } });
       } else {
         pipeline.push({ $match: { $or: searchOr } });
@@ -479,18 +588,60 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
     }
 
     pipeline.push({ $sort: { _id: -1 } });
-    pipeline.push({ $limit: 21 });
+
+    // Workflow status resolution map (REQ 6 & REQ 8)
+    const workflowStatusAliases = {
+      'not started': 'Not Started',
+      'draft': 'Draft',
+      'ready for student review': 'ReadyForReview',
+      'ready for review': 'ReadyForReview',
+      'readyforreview': 'ReadyForReview',
+      'change request pending': 'ChangeRequestPending',
+      'changerequestpending': 'ChangeRequestPending',
+      'pending approval': 'PendingApproval',
+      'pendingapproval': 'PendingApproval',
+      'awaiting payment choice': 'AwaitingPaymentChoice',
+      'awaitingpaymentchoice': 'AwaitingPaymentChoice',
+      'deferred to next installment': 'Deferred',
+      'deferred': 'Deferred',
+      'ready to process': 'ReadyToProcess',
+      'readytoprocess': 'ReadyToProcess',
+      'processed': 'Processed',
+      'reopened': 'Reopened',
+      'schedule assigned': 'ScheduleAssigned',
+      'scheduleassigned': 'ScheduleAssigned',
+      'swap request open': 'SwapRequestOpen',
+      'swaprequestopen': 'SwapRequestOpen',
+      'swap completed': 'SwapCompleted',
+      'swapcompleted': 'SwapCompleted',
+      'swap withdrawn': 'SwapWithdrawn',
+      'swapwithdrawn': 'SwapWithdrawn',
+      'swap expired': 'SwapExpired',
+      'swapexpired': 'SwapExpired'
+    };
+
+    const resolvedStatus = workflowStatus && workflowStatus.trim()
+      ? (workflowStatusAliases[workflowStatus.trim().toLowerCase()] || workflowStatus.trim())
+      : null;
 
     try {
+      // REQ 6: the workflow status is calculated for the current term, so a status filter runs
+      // after the calculation; without one, only the requested page is looked up.
+      const term = await getCurrentTerm();
+      if (!resolvedStatus) pipeline.push({ $limit: 21 });
+      pipeline.push(...studentWorkflowStages(term?._id ?? null));
+      if (resolvedStatus) pipeline.push({ $match: { workflowStatus: resolvedStatus } }, { $limit: 21 });
+
       const results = await StudentProfile.aggregate(pipeline);
 
-      const hasMore = results.length >= 20;
+      const hasMore = results.length > 20;
       const items = results.slice(0, 20).map(s => ({
-        ...s,
+        ...studentListItem(s),
         user: { ...safeUser(s.user), accountStatus: s.user.accountStatus }
       }));
 
       res.json({
+        term: term ? { termCode: term.termCode, year: term.year, season: term.season } : null,
         students: items,
         nextCursor: hasMore ? String(items.at(-1)._id) : null
       });
@@ -1343,7 +1494,12 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
   app.use('/api/course-offerings', authenticated, authorize(['Administrator']), courseOfferingRoutes);
   app.use('/api/schedules', authenticated, authorize(['Student', 'Advisor', 'Coordinator', 'Administrator']), scheduleRoutes);
   app.use('/api/wallet', authenticated, authorize(['Student']), walletRoutes);
-app.use('/api/schedule-templates', authenticated, authorize(['Coordinator']), scheduleTemplateRoutes);
+  // REQ 50: Advisors view all advising students, not only their own assignments.
+  app.use('/api/advising-students', authenticated, authorize(['Advisor']), advisingStudentRoutes);
+  // REQ 54: advising students view their own history; Advisors and Coordinators view any advising student.
+  app.use('/api/academic-history', authenticated, authorize(['Student', 'Advisor', 'Coordinator']), academicHistoryRoutes);
+  app.use('/api/schedule-templates', authenticated, authorize(['Coordinator']), scheduleTemplateRoutes);
+  app.use('/api/scheduling-preferences',authenticated,authorize(['Student']),schedulingPreferenceRoutes);
 
   app.use('/api', (req, res) => res.status(404).json({ message: 'Endpoint not found.' }));
   app.use((error, req, res, next) => {

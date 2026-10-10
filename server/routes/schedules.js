@@ -2,12 +2,17 @@ const express = require('express');
 const mongoose = require('mongoose');
 const StudentProfile = require('../models/StudentProfile');
 const Schedule = require('../models/Schedule');
+const SchedulingPreference = require('../models/SchedulingPreference');
 const { resolveCalendar, studentCanView } = require('../services/scheduleView');
 const registeredCourses = require('../services/registeredCourses');
 const ScheduleTemplate = require('../models/ScheduleTemplate');
 const { eligibleDestinations } = require('../services/scheduleSwapDestinations');
 const { getCurrentTerm } = require('../utils/currentTerm');
 const router = express.Router();
+const Course = require('../models/Course');
+const CourseOffering = require('../models/CourseOffering');
+const AcademicHistory = require('../models/AcademicHistory');
+const { saveAdvisingDraft } = require('../services/advisingDraftSchedule');
 
 async function view(req, res) {
   res.set('Cache-Control', 'no-store');
@@ -61,6 +66,307 @@ router.get('/me/swap-destinations', async (req, res) => {
     .populate('courses.offering', 'course term isPublished slots');
   const groups = eligibleDestinations(schedule, templates);
   res.json({ groups, message: groups.length ? null : 'No eligible destination groups match your registered subjects.' });
+});
+
+// REQ 58: Load an advising student's current draft and scheduling preferences.
+router.get('/students/:id/draft', async (req, res) => {
+  try {
+    if (!['Advisor', 'Coordinator'].includes(req.user.role)) {
+      return res.status(403).json({
+        message: 'Only advisors and coordinators may view advising drafts.'
+      });
+    }
+
+    const { id } = req.params;
+
+    if (!mongoose.isObjectIdOrHexString(id)) {
+      return res.status(400).json({
+        message: 'Invalid student ID.'
+      });
+    }
+
+    const student = await StudentProfile.findById(id)
+      .populate('assignedAdvisor', 'fullName email')
+      .lean();
+
+    if (!student) {
+      return res.status(404).json({
+        message: 'Student not found.'
+      });
+    }
+
+    if (student.studentType !== 'Advising') {
+      return res.status(404).json({
+        message: 'This student is not an advising student.'
+      });
+    }
+
+    const term = await getCurrentTerm();
+
+    if (!term) {
+      return res.status(409).json({
+        message: 'No current academic term is available.'
+      });
+    }
+
+    const [schedule, preferenceDoc] = await Promise.all([
+      Schedule.findOne({
+        student: student._id,
+        term: term._id
+      })
+        .populate('courses.course')
+        .populate('courses.offering')
+        .lean(),
+
+      SchedulingPreference.findOne({
+        student: student._id,
+        term: term._id
+      }).lean()
+    ]);
+
+    const preferences = [...(preferenceDoc?.preferences || [])]
+      .map((preference, index) => ({
+        ...preference,
+        _order: index
+      }))
+      .sort(
+        (a, b) =>
+          (Number(a.priority) || 1) - (Number(b.priority) || 1) ||
+          a._order - b._order
+      )
+      .map(({ _order, ...preference }) => preference);
+
+    return res.json({
+      student: {
+        _id: student._id,
+        studentId: student.studentId,
+        studentType: student.studentType,
+        major: student.major,
+        currentSemester: student.currentSemester,
+        academicStanding: student.academicStanding || 'Not recorded',
+        assignedAdvisor: student.assignedAdvisor
+          ? {
+              _id: student.assignedAdvisor._id,
+              fullName: student.assignedAdvisor.fullName,
+              email: student.assignedAdvisor.email
+            }
+          : null
+      },
+
+      term: {
+        _id: term._id,
+        year: term.year,
+        season: term.season,
+        termCode: term.termCode,
+        advisingDeadline: term.advisingDeadline
+      },
+
+      schedule: schedule
+        ? {
+            _id: schedule._id,
+            status: schedule.status,
+            version: schedule.version,
+            groupNumber: schedule.groupNumber || null,
+            courses: schedule.courses || [],
+            updatedAt: schedule.updatedAt
+          }
+        : null,
+
+      preferences: {
+        items: preferences,
+        lastUpdatedAt:
+          preferenceDoc?.lastUpdatedAt ||
+          preferenceDoc?.updatedAt ||
+          null
+      }
+    });
+  } catch (error) {
+    console.error('Failed to load advising draft:', error);
+
+    return res.status(500).json({
+      message: 'Failed to load the advising draft.'
+    });
+  }
+});
+
+// REQ 58: Create or update an advising student's draft schedule.
+router.put('/students/:id/draft', async (req, res) => {
+  try {
+    if (!['Advisor', 'Coordinator'].includes(req.user.role)) {
+      return res.status(403).json({
+        message: 'Only advisors and coordinators may edit advising drafts.'
+      });
+    }
+
+    const schedule = await saveAdvisingDraft({
+      studentId: req.params.id,
+      userId: req.user._id,
+      body: req.body
+    });
+
+    await schedule.populate([
+      {
+        path: 'courses.course',
+        select: 'courseCode title credits courseType'
+      },
+      {
+        path: 'courses.offering',
+        select: 'course term isPublished eligibleGroups slots'
+      }
+    ]);
+
+    return res.status(200).json({
+      schedule: {
+        _id: schedule._id,
+        status: schedule.status,
+        version: schedule.version,
+        courses: schedule.courses,
+        updatedAt: schedule.updatedAt,
+        lastUpdatedBy: schedule.lastUpdatedBy
+      },
+      message: 'Advising draft saved successfully.'
+    });
+  } catch (error) {
+    console.error('Failed to save advising draft:', error);
+
+    return res.status(error.status || 400).json({
+      message: error.message || 'Failed to save the advising draft.'
+    });
+  }
+});
+
+// REQ 58: Return published course offerings that can be considered
+// for the selected advising student's current draft.
+router.get('/students/:id/draft-options', async (req, res) => {
+  try {
+    if (!['Advisor', 'Coordinator'].includes(req.user.role)) {
+      return res.status(403).json({
+        message: 'Only advisors and coordinators may view advising draft options.'
+      });
+    }
+
+    const { id } = req.params;
+
+    if (!mongoose.isObjectIdOrHexString(id)) {
+      return res.status(400).json({
+        message: 'Invalid student ID.'
+      });
+    }
+
+    const student = await StudentProfile.findById(id).lean();
+
+    if (!student) {
+      return res.status(404).json({
+        message: 'Student not found.'
+      });
+    }
+
+    if (student.studentType !== 'Advising') {
+      return res.status(404).json({
+        message: 'This student is not an advising student.'
+      });
+    }
+
+    const term = await getCurrentTerm();
+
+    if (!term) {
+      return res.status(409).json({
+        message: 'No current academic term is available.'
+      });
+    }
+
+    const history = await AcademicHistory.findOne({
+      student: student._id
+    })
+      .select('records.course records.resultStatus')
+      .lean();
+
+    const passedCourseIds = new Set(
+      (history?.records || [])
+        .filter(record => record.resultStatus === 'Passed')
+        .map(record => String(record.course))
+    );
+
+    const offerings = await CourseOffering.find({
+      term: term._id,
+      isPublished: true
+    })
+      .populate({
+        path: 'course',
+        select: 'courseCode title credits courseType major recommendedSemester prerequisites'
+      })
+      .lean();
+
+    const normalizedStudentMajor =
+      String(student.major || '').trim().toLowerCase();
+
+    const majorAliases = new Set([
+      normalizedStudentMajor,
+      normalizedStudentMajor === 'computer science' ? 'cs' : normalizedStudentMajor,
+      normalizedStudentMajor === 'cs' ? 'computer science' : normalizedStudentMajor
+    ]);
+
+    const options = offerings
+      .filter(offering => offering.course)
+      .filter(offering => {
+        const eligible = (offering.eligibleGroups || []).some(group => {
+          const groupMajor = String(group.major || '').trim().toLowerCase();
+
+          return (
+            majorAliases.has(groupMajor) &&
+            group.semester === student.currentSemester
+          );
+        });
+
+        return eligible;
+      })
+      .filter(offering => !passedCourseIds.has(String(offering.course._id)))
+      .map(offering => ({
+        _id: offering._id,
+        course: {
+          _id: offering.course._id,
+          courseCode: offering.course.courseCode,
+          title: offering.course.title,
+          credits: offering.course.credits,
+          courseType: offering.course.courseType,
+          recommendedSemester: offering.course.recommendedSemester,
+          prerequisites: (offering.course.prerequisites || []).map(
+            prerequisite => String(prerequisite)
+          )
+        },
+        term: offering.term,
+        section: offering.section,
+        eligibleGroups: offering.eligibleGroups || [],
+        slots: offering.slots || []
+      }))
+      .sort((a, b) =>
+        String(a.course.courseCode || '').localeCompare(
+          String(b.course.courseCode || '')
+        )
+      );
+
+    return res.json({
+      student: {
+        _id: student._id,
+        studentId: student.studentId,
+        major: student.major,
+        currentSemester: student.currentSemester
+      },
+      term: {
+        _id: term._id,
+        termCode: term.termCode,
+        year: term.year,
+        season: term.season
+      },
+      offerings: options
+    });
+  } catch (error) {
+    console.error('Failed to load advising draft options:', error);
+
+    return res.status(500).json({
+      message: 'Failed to load advising draft options.'
+    });
+  }
 });
 
 router.get('/me', view);

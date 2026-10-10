@@ -3,6 +3,7 @@ const StudentProfile = require('../models/StudentProfile');
 const ScheduleTemplate = require('../models/ScheduleTemplate');
 const Schedule = require('../models/Schedule');
 const AcademicTerm = require('../models/AcademicTerm');
+const CourseOffering = require('../models/CourseOffering');
 const { OfferingError } = require('./courseOfferings');
 const transaction = require('./transactions');
 const lockTerms = require('./schedulingLock');
@@ -12,6 +13,12 @@ const idOf = value => String(value?._id || value);
 const normalizedMajor = value =>
   ({ 'computer science': 'cs', csen: 'cs' }[String(value).trim().toLowerCase()] ||
    String(value).trim().toLowerCase());
+
+const slotFields = [
+  ['lectureSlotId', 'Lecture'],
+  ['tutorialSlotId', 'Tutorial'],
+  ['labSlotId', 'Lab']
+];
 
 function validateInput({ studentId, termId, groupNumber, body }) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
@@ -125,6 +132,110 @@ async function assignStudentToScheduleGroup({
       };
     });
 
+    // Load all course offerings referenced by this template so we can
+    // update their slot assignedCounts atomically within the transaction.
+    const offeringIds = [...new Set(
+      template.courses.map(entry => String(entry.offering)).filter(Boolean)
+    )];
+
+    const offeringDocs = await CourseOffering.find({
+      _id: { $in: offeringIds }
+    }).session(session);
+
+    const offeringMap = new Map(
+      offeringDocs.map(offering => [idOf(offering._id), offering])
+    );
+
+    // Check for an existing schedule. If the student is being re-assigned
+    // to a different group, decrement the old slot counts first.
+    const existingSchedule = await Schedule.findOne({
+      student: student._id,
+      term: term._id
+    }).session(session);
+
+    if (existingSchedule) {
+      // Load old offerings (may overlap with new ones).
+      const oldOfferingIds = [...new Set(
+        existingSchedule.courses
+          .map(entry => String(entry.offering))
+          .filter(Boolean)
+      )];
+
+      const oldOfferingDocs = await CourseOffering.find({
+        _id: { $in: oldOfferingIds }
+      }).session(session);
+
+      for (const oldDoc of oldOfferingDocs) {
+        const key = idOf(oldDoc._id);
+        if (!offeringMap.has(key)) offeringMap.set(key, oldDoc);
+      }
+
+      // Decrement assignedCount for each previously held slot.
+      for (const entry of existingSchedule.courses) {
+        if (!entry.offering) continue;
+        const offering = offeringMap.get(String(entry.offering));
+        if (!offering) continue;
+
+        for (const [field, type] of slotFields) {
+          const slotId = entry[field];
+          if (!slotId) continue;
+
+          const slot = offering.slots.find(
+            s => s.slotId === slotId && s.type === type
+          );
+
+          if (slot && slot.assignedCount > 0) {
+            slot.assignedCount--;
+          }
+        }
+      }
+    }
+
+    // Increment assignedCount for each slot in the new template assignment,
+    // checking capacity before committing.
+    for (const entry of scheduleCourses) {
+      if (!entry.offering) continue;
+      const offering = offeringMap.get(String(entry.offering));
+
+      if (!offering) {
+        throw new OfferingError(
+          'A course offering referenced by the template could not be found.',
+          409
+        );
+      }
+
+      for (const [field, type] of slotFields) {
+        const slotId = entry[field];
+        if (!slotId) continue;
+
+        const slot = offering.slots.find(
+          s => s.slotId === slotId && s.type === type
+        );
+
+        if (!slot) {
+          throw new OfferingError(
+            `The template references a missing ${type.toLowerCase()} slot.`,
+            409
+          );
+        }
+
+        if (slot.assignedCount >= slot.maxCapacity) {
+          throw new OfferingError(
+            `No remaining seats in the ${type.toLowerCase()} group (slot ${slotId}).`,
+            409
+          );
+        }
+
+        slot.assignedCount++;
+      }
+    }
+
+    // Save all modified offerings atomically.
+    for (const offering of offeringMap.values()) {
+      await offering.save({ session });
+    }
+
+    // Upsert the student's schedule.
     const schedule = await Schedule.findOneAndUpdate(
       {
         student: student._id,
@@ -134,7 +245,7 @@ async function assignStudentToScheduleGroup({
         student: student._id,
         term: term._id,
         scheduleType: 'Normal',
-        status: 'Processed',
+        status: 'ScheduleAssigned',
         version: 1,
         courses: scheduleCourses,
         scheduleTemplate: template._id,

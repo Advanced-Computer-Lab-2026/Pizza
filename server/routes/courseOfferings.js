@@ -27,7 +27,7 @@ function validId(value) {
 // These choices support requirement 22's creation form.
 router.get('/options', async (req, res) => {
   const [courses, terms, instructors] = await Promise.all([
-    Course.find().select('courseCode title components').sort({ courseCode: 1 }),
+    Course.find().select('courseCode title components recommendedSemester').sort({ courseCode: 1 }),
     AcademicTerm.find().sort({ year: -1, season: 1 }),
     User.find({ role: { $ne: 'Student' }, accountStatus: 'Active', email: /@guc\.edu\.eg$/ })
       .select('fullName email').sort({ fullName: 1 })
