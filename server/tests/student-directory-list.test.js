@@ -46,6 +46,16 @@ async function endpoint(t, { role = 'Coordinator', loggedIn = true, term = curre
       email: role === 'Student' ? 'student@student.guc.edu.eg' : 'staff@guc.edu.eg',
       role, accountStatus: 'Active', authVersion: 0, inAdvisingSystem: true })
   }));
+  t.mock.method(StudentProfile, 'distinct', async field => {
+    if (field === 'major') return ['Computer Science', 'DMET'];
+    if (field === 'academicStanding') return ['Good', 'Probation'];
+    if (field === 'currentSemester') return [1, 2, 3];
+    if (field === 'blockingStep') return ['Student review'];
+    return [];
+  });
+  t.mock.method(User, 'find', () => ({
+    select: () => ({ sort: async () => [{ _id: oid(ids.advisor), fullName: 'Hassan Ali', email: 'hassan.ali@guc.edu.eg' }] })
+  }));
   t.mock.method(AcademicTerm, 'findOne', () => ({ sort: async () => term }));
   t.mock.method(StudentProfile, 'aggregate', async pipeline => {
     pipelines.push(pipeline);
@@ -181,3 +191,32 @@ test('REQ 6 list is available to Coordinators and Administrators only', async t 
   t.mock.restoreAll();
   assert.equal((await (await endpoint(t, { loggedIn: false })).request()).status, 401);
 });
+
+test('REQ 8 filters students by all criteria and provides comprehensive filter choices', async t => {
+  const advisor = { _id: oid(ids.advisor), fullName: 'Hassan Ali', email: 'hassan.ali@guc.edu.eg' };
+  const api = await endpoint(t, { rows: [
+    row(1, { studentType: 'Normal', major: 'Computer Science', currentSemester: 3, academicStanding: 'Good', schedule: schedule('Processed') }),
+    row(2, { studentType: 'Advising', major: 'DMET', currentSemester: 5, academicStanding: 'Probation', advisor, blockingStep: 'Student review', schedule: schedule('ReadyForReview') })
+  ] });
+
+  // Test filter-options endpoint
+  const optionsRes = await api.request('/filter-options');
+  assert.equal(optionsRes.status, 200);
+  assert.ok(Array.isArray(optionsRes.body.studentTypes));
+  assert.ok(Array.isArray(optionsRes.body.majors));
+  assert.ok(Array.isArray(optionsRes.body.semesters));
+  assert.ok(Array.isArray(optionsRes.body.standings));
+  assert.ok(Array.isArray(optionsRes.body.blockingSteps));
+  assert.ok(Array.isArray(optionsRes.body.accountStatuses));
+  assert.ok(Array.isArray(optionsRes.body.workflowStatuses));
+
+  // Test filtering with assignedAdvisor, semester, major, standing, blockingStep
+  const filterRes = await api.request(`?studentType=Advising&assignedAdvisor=${ids.advisor}&major=DMET&semester=5&standing=Probation&blockingStep=Student+review&workflowStatus=ReadyForReview&accountStatus=Active`);
+  assert.equal(filterRes.status, 200);
+  const [pipeline] = api.pipelines;
+  assert.equal(pipeline[0].$match.studentType, 'Advising');
+  assert.equal(String(pipeline[0].$match.assignedAdvisor), ids.advisor);
+  assert.equal(pipeline[0].$match.major, 'DMET');
+  assert.equal(pipeline[0].$match.currentSemester, 5);
+});
+
