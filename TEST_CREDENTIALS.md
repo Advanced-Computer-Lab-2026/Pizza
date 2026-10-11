@@ -1,154 +1,115 @@
-# GUC Portal — Test Accounts & Credentials
+# GUC Portal — Test Accounts, Credentials & Database Enhancement
 
-This document contains the credentials for all seeded user accounts in the system.
+This document contains credentials and profiles for all seeded and enhanced accounts in the MongoDB database, fully satisfying all **Sprint 1 requirements** and **Evaluation Database Specifications** from `University_Scheduling_System_Functional_Requirements (1).txt`.
+
+---
+
+## 📋 Database Enhancement Summary (Sprint 1)
+
+### 1. Requirements Met
+- **1 Administrator**: Full administrative rights (user status toggle, profile audit).
+- **1 Coordinator**: Advising coordinator rights (add/remove advisors, assign advisors to students, filter directory, manage schedule templates).
+- **5 Advisors**: All active in the advising system (`inAdvisingSystem: true`).
+- **10 Advising Students**: Complete with:
+  - **Student ID**: Official `XX-XXXXX` format (`64-10003` through `64-10012`).
+  - **Full Name**: Distinct student identities.
+  - **GPA**: Cumulative GPA stored in `AcademicHistory` with passed/failed records.
+  - **Faculty**: `MET` (Media Engineering and Technology).
+  - **Major**: `Computer Science` (CS) or `DMET`.
+  - **Academic Standing**: `Probation` or `Good Academic Standing`.
+  - **Study Group / Semester**: `1st semester`, `2nd semester`, `3rd semester`, `4th semester`, `5th semester`, `6th semester`.
+  - **Enrollment / Account Status**: `Active` (9 students) and `Inactive` (1 student for testing inactive filtering and login rejection).
+  - **Assigned Advisor**: Assigned to specific active advisors, plus 1 unassigned student (`Mariam Adel`) specifically for testing Coordinator advisor assignment (Req 14.0).
+  - **Linked Sub-systems**: `Wallet`, `WalletTransaction`, `Notification`, and `AcademicHistory` records initialized for each advising student.
+- **Normal Students**: Existing 3 normal students retained (`Nour Mohamed`, `Youssef Medhat`, `Omar Ahmed`) with verified `MET` faculty and `Good Academic Standing`.
+- **All CS and DMET Courses**: **100% preserved and untouched** (already uploaded in DB).
 
 ---
 
 ## 🏛️ Staff & Administration Accounts
 
-| Full Name | Role | Email | Password | Advising System Status | Notes |
+| Full Name | Role | Email | Password | Advising System Status | System Capabilities & Notes |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Admin User** | Administrator | `admin@guc.edu.eg` | `AdminPass123456!` | — | Full administrative access (can toggle user account status, view all students) |
-| **Prof. Mohamed Abdelrahman** | Coordinator | `coordinator@guc.edu.eg` | `CoordinatorPass123456!` | — | Coordinator access (can add advisors, assign advisors, filter students) |
-| **Dr. Sarah Smith** | Advisor | `sarah.smith@guc.edu.eg` | `AdvisorPass123456!` | **Active** | Pre-seeded active advisor in the advising system |
-| **Dr. Hassan Ali** | Advisor / Faculty | `hassan.ali@guc.edu.eg` | `HassanPass123456!` | **Active** | Pre-seeded advisor account |
-| **Ali Mahmoud** | Advisor | `ali.mahmoud@guc.edu.eg` | `AdvisorPass304100!` | **Active** | Added by Prof. Mohamed Abdelrahman (Req 11.0) |
-
+| **Admin User** | Administrator | `admin@guc.edu.eg` | `AdminPass123456!` | — | Full administrator access (Req 9.0, 10.0: toggle user status, inspect users, view all offerings/templates) |
+| **Prof. Mohamed Abdelrahman** | Coordinator | `coordinator@guc.edu.eg` | `CoordinatorPass123456!` | — | Coordinator access (Req 11.0, 12.0, 14.0, 16.0–23.0: add/remove advisors, assign advisors, manage offerings and standard templates) |
+| **Dr. Sarah Smith** | Advisor | `sarah.smith@guc.edu.eg` | `AdvisorPass123456!` | **Active** | Primary advisor for Layla, Salma, Hana, Ahmed |
+| **Dr. Hassan Ali** | Advisor | `hassan.ali@guc.edu.eg` | `HassanPass123456!` | **Active** | Primary advisor for Karim Hassan and Dina Magdy |
+| **Dr. Tarek Mahmoud** | Advisor | `tarek.mahmoud@guc.edu.eg` | `StaffPass123456!` | **Active** | Primary advisor for Nouran Sherif |
+| **Ali Mahmoud** | Advisor | `ali.mahmoud@guc.edu.eg` | `AdvisorPass304100!` | **Active** | Primary advisor for Yasmine Amr |
+| **Dr. Mona El-Sayed** | Advisor | `mona.elsayed@guc.edu.eg` | `MonaPass123456!` | **Active** | Primary advisor for Mostafa Ibrahim |
 
 ---
 
-## 🎓 Student Accounts
+## 🎓 10 Existing Advising Students
 
-All student accounts have active student profiles and are enrolled in Computer Science (Faculty of Media Engineering & Technology).
-
-| Full Name | Student ID | Semester | Student Type | Email | Password | Notes |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Nour Mohamed** | `61-10000` | 3 | Normal | `nour.sobh@student.guc.edu.eg` | `Nour12345678` | *Default seed password (or your updated password if reset via OTP)* |
-| **Youssef Medhat** | `61-10001` | 3 | Normal | `youssif.eissa@student.guc.edu.eg` | `YoussefPass123456!` | Good academic standing |
-| **Omar Ahmed** | `61-10002` | 3 | Normal | `omar.ahmed@student.guc.edu.eg` | `OmarPass123456!` | Good academic standing |
+| Full Name | Student ID | Faculty | Major | Study Group / Semester | Academic Standing | GPA | Assigned Advisor | Account Status | Email | Plaintext Password | Testing Role / Scenario |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **Layla Ahmed** | `64-10003` | MET | CS | 3rd semester | Probation | 1.85 | Dr. Sarah Smith | **Active** | `layla.advising@student.guc.edu.eg` | `LaylaAdvising123456!` | Req 15.0: View assigned advisor in profile |
+| **Karim Hassan** | `64-10004` | MET | CS | 5th semester | Probation | 1.70 | Dr. Hassan Ali | **Active** | `karim.advising@student.guc.edu.eg` | `KarimAdvising123456!` | Req 50.0: Draft schedule workflow testing |
+| **Mariam Adel** | `64-10005` | MET | CS | 5th semester | Probation | 1.90 | *None (Unassigned)* | **Active** | `mariam.advising@student.guc.edu.eg` | `MariamAdvising123456!` | **Req 14.0**: Test Coordinator assigning an advisor |
+| **Salma Nabil** | `64-10006` | MET | DMET | 4th semester | Good Academic Standing | 3.20 | Dr. Sarah Smith | **Active** | `salma.advising@student.guc.edu.eg` | `SalmaAdvising123456!` | Req 52.0: Transfer advising reason, pending requests |
+| **Hana Mostafa** | `64-10007` | MET | CS | 5th semester | Good Academic Standing | 2.70 | Dr. Sarah Smith | **Active** | `hana.advising@student.guc.edu.eg` | `HanaAdvising123456!` | Req 54.0 & 55.0: Academic history & official transcripts |
+| **Yasmine Amr** | `64-10008` | MET | DMET | 2nd semester | Probation | 1.95 | Ali Mahmoud | **Active** | `yasmine.advising@student.guc.edu.eg` | `YasmineAdvising123!` | Req 8.0: Filter by DMET / Sem 2 / Probation |
+| **Mostafa Ibrahim** | `64-10009` | MET | CS | 4th semester | Good Academic Standing | 2.85 | Dr. Mona El-Sayed | **Active** | `mostafa.advising@student.guc.edu.eg` | `MostafaAdvising123!` | Req 8.0: Filter by CS / Sem 4 / Good Standing |
+| **Nouran Sherif** | `64-10010` | MET | DMET | 6th semester | Probation | 1.65 | Dr. Tarek Mahmoud | **Active** | `nouran.advising@student.guc.edu.eg` | `NouranAdvising123!` | Req 8.0: Filter by DMET / Sem 6 / Probation |
+| **Ahmed Tamer** | `64-10011` | MET | CS | 1st semester | Good Academic Standing | 3.40 | Dr. Sarah Smith | **Active** | `ahmed.advising@student.guc.edu.eg` | `AhmedAdvising123!` | Req 8.0: Filter by CS / Sem 1 / Freshmen advising |
+| **Dina Magdy** | `64-10012` | MET | DMET | 3rd semester | Probation | 1.80 | Dr. Hassan Ali | **Inactive** | `dina.advising@student.guc.edu.eg` | `DinaAdvising123!` | **Req 8.0 & 10.0**: Test Inactive filter & blocked login |
 
 ---
 
-## 🛠️ Testing Workflows
+## 🎒 Normal Student Accounts
 
-### Course Offerings & Schedule Template
-
-The following course offerings are available:
-
-- `CSEN 1001` — Computer and Network Security
-- `CSEN301` — Data Structures and Algorithms
-
-A schedule template has been created from these offerings for **Semester 3, Group 1**. It is assigned to **Nour Mohamed** only.
-
-### Advising student for requirements 14 and 15 — pending database creation
-
-Database creation has not been verified. Run `node scripts/add-advising-student.js`
-from the `server` directory to create this account without reseeding existing data.
-
-| Full Name | Student ID | Student Type | Email | Password |
-| :--- | :--- | :--- | :--- | :--- |
-| Layla Ahmed | `64-10003` | Advising | `layla.advising@student.guc.edu.eg` | `LaylaAdvising123456!` |
-
-The new profile starts without an assigned advisor. Assign one as Coordinator
-through **Students → View**, then log in as Layla and check **My profile**.
-
-### Advising students for requirement 50
-
-Run `node scripts/add-req50-advising-students.js` from the `server` directory.
-Existing accounts are left unchanged.
-
-| Full Name | Student ID | Assigned Advisor | Schedule (current term) | Email | Password |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| Karim Hassan | `64-10004` | Hassan Ali | Draft (blocking step: Advisor draft schedule) | `karim.advising@student.guc.edu.eg` | `KarimAdvising123456!` |
-| Mariam Adel | `64-10005` | Not assigned | Not started | `mariam.advising@student.guc.edu.eg` | `MariamAdvising123456!` |
-
-Log in as `sarah.smith@guc.edu.eg` and open **Advising students**: Layla (yours),
-Karim (Hassan Ali's) and Mariam (unassigned) all appear; normal students do not.
-
-### Advising student and requests for requirement 52
-
-Run `node scripts/add-req52-advising-filters.js` from the `server` directory after the
-requirement 50 script. Existing accounts are left unchanged; a current academic term is required.
-
-| Full Name | Student ID | Major | Advising Reason | Assigned Advisor | Schedule (current term) | Pending Request | Email | Password |
+| Full Name | Student ID | Faculty | Major | Semester | Academic Standing | Email | Plaintext Password | Notes |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| Salma Nabil | `64-10006` | DMET | Transfer | Dr. Sarah Smith | Ready for student review | Extra hours | `salma.advising@student.guc.edu.eg` | `SalmaAdvising123456!` |
+| **Nour Mohamed** | `61-10000` | MET | Computer Science | 3 | Good Academic Standing | `nour.sobh@student.guc.edu.eg` | `Nour12345678` | Assigned to standard schedule group Sem 3 Group 1 |
+| **Youssef Medhat** | `61-10001` | MET | Computer Science | 3 | Good Academic Standing | `youssif.eissa@student.guc.edu.eg` | `YoussefPass123456!` | Normal student for schedule assignment tests |
+| **Omar Ahmed** | `61-10002` | MET | Computer Science | 3 | Good Academic Standing | `omar.ahmed@student.guc.edu.eg` | `OmarPass123456!` | Normal student for schedule assignment tests |
 
-The script also adds a pending mandatory-course removal request for Karim Hassan (`64-10004`).
+---
 
-### Advising student for requirement 54 (academic history)
+## 🛠️ Sprint 1 Testing Workflows & Verification Steps
 
-Run `node scripts/add-req54-academic-history.js` from the `server` directory. Existing accounts are
-left unchanged; a current academic term is required. Created and verified on 2026-10-08.
+### 1. Test Req 14.0 (Coordinator Assigns Advisor to Unassigned Advising Student)
+1. Log in with **Coordinator** credentials: `coordinator@guc.edu.eg` / `CoordinatorPass123456!`.
+2. Go to the **Students** tab.
+3. Locate **Mariam Adel** (`64-10005`), who has no assigned advisor.
+4. Click **View / Assign Advisor**.
+5. Select any active advisor (e.g. `Dr. Sarah Smith` or `Dr. Mona El-Sayed`) and save.
+6. Verify the assigned advisor is updated immediately in the student directory.
+7. Log out and log in as **Mariam Adel** (`mariam.advising@student.guc.edu.eg` / `MariamAdvising123456!`).
+8. Open **My Profile** — observe that the selected advisor is displayed as her assigned advisor (Req 15.0).
 
-| Full Name | Student ID | Major | Semester | Advising Reason | Assigned Advisor | Schedule (current term) | GPA / Completed hours | Email | Password |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| Hana Mostafa | `64-10007` | Computer Science | 5 | Transfer | Dr. Sarah Smith | Processed: CSEN501, CSEN502, MATH501 (16 h) | 2.70 / 48 | `hana.advising@student.guc.edu.eg` | `HanaAdvising123456!` |
+### 2. Test Req 8.0 & 10.0 (Filter Directory by Inactive Status & Inactive Login Rejection)
+1. Log in with **Administrator** (`admin@guc.edu.eg` / `AdminPass123456!`) or **Coordinator** (`coordinator@guc.edu.eg` / `CoordinatorPass123456!`).
+2. Go to the **Students** tab.
+3. Open the **Account Status** filter and select **Inactive**.
+4. Observe **Dina Magdy** (`64-10012`) appearing in the results.
+5. In an incognito window, try logging in with `dina.advising@student.guc.edu.eg` / `DinaAdvising123!`.
+6. Observe rejection: *"Invalid credentials or inactive account"*.
+7. As Administrator, click **"Activate Account"** on Dina's profile.
+8. Re-attempt login as Dina — access granted!
 
-Hana has no course-by-course graded records (transfer credit is recorded as totals only), so her
-completed-courses list is empty. Graded records need a past academic term, and adding one would
-change the app-wide current term.
+### 3. Test Req 8.0 (Comprehensive Student Directory Filtering)
+Log in as Coordinator or Administrator:
+- Filter by **Faculty**: Select `MET` (all students display).
+- Filter by **Major**: Select `CS` (shows Layla, Karim, Mariam, Hana, Mostafa, Ahmed) vs. `DMET` (shows Salma, Yasmine, Nouran, Dina).
+- Filter by **Academic Standing**: Select `Probation` (shows Layla, Karim, Mariam, Yasmine, Nouran, Dina) vs. `Good Academic Standing` (shows Salma, Hana, Mostafa, Ahmed, Nour, Youssef, Omar).
+- Filter by **Study Group / Semester**: Select Sem 1, 2, 3, 4, 5, or 6.
 
-### Transcripts for requirement 55 (reversible)
+### 4. Test Req 11.0, 12.0 & 13.0 (Add & Remove Advisors in Advising System)
+1. Log in as **Coordinator** (`coordinator@guc.edu.eg` / `CoordinatorPass123456!`).
+2. Open the **Advisors** tab. All 5 active advisors are listed in the table.
+3. Add a new advisor by entering a `@guc.edu.eg` email (e.g. `khaled.sayed@guc.edu.eg`).
+4. Click **"Add to Advising System"** — temporary password is generated and displayed.
+5. Remove an advisor from the table — confirm warning dialog.
+6. Verify the advisor can no longer access advising features, while all historical schedule logs are preserved.
 
-Run `node scripts/add-req55-transcripts.js` from the `server` directory after the requirement 54
-script. It adds past terms `W2024`, `S2024`, `SU2024` (academic year 2024) and `W2025`, `S2025`
-(academic year 2025) and 17 graded records to **Hana Mostafa** (`64-10007`, credentials above).
-No new users are created. Added and verified on 2026-10-08.
-
-| Academic year | Term | Results |
-| :--- | :--- | :--- |
-| 2024 | Winter (W2024) | Regular: CSEN102 A-, AS102 B+, PHYS101 C, MATH103 F (failed) · First makeup: MATH103 C+ |
-| 2024 | Spring (S2024) | Regular: CSEN202 B, ELCT201 B-, MATH203 F (failed) · First makeup: MATH203 unattended · Second makeup: MATH203 C- |
-| 2024 | Summer (SU2024) | Regular: DE101 A |
-| 2025 | Winter (W2025) | Regular: CSEN301 B+, MATH301 C, ELCT301 unattended |
-| 2025 | Spring (S2025) | Regular: CSEN401 A-, CSEN403 B, MATH401 F (failed) |
-
-> [!WARNING]
-> While these past terms exist, the app resolves `S2025` as the current term, so the
-> `TEST2027UPDATED` schedules and requests used by requirements 31 and 50–54 show as not started.
-> Run `node scripts/add-req55-transcripts.js --remove` to delete exactly this data and restore them.
-
-### 1. Test Req 11.0 & 13.0 (Coordinator Adds Advisor & Account Creation)
-1. Log in with: `coordinator@guc.edu.eg` / `CoordinatorPass123456!`
-2. Navigate to the **Advisors** tab in the sidebar.
-3. In the email field, enter `tarek.mahmoud@guc.edu.eg` (or any new staff email, e.g. `hassan.ali@guc.edu.eg`).
-4. Observe the live preview box immediately showing:
-   - **Full Name:** `Dr. Tarek Mahmoud` (or `Hassan Ali` derived from email)
-   - **Status:** `Eligible to Add (Account will be created/activated)`
-5. Click **"Add to Advising System"**.
-6. Observe:
-   - Success box displays the advisor's **Login Email** and **Generated Password** (e.g. `AdvisorPass749201!`).
-   - The server terminal console prints the formatted credentials banner.
-   - The advisor is added to the Active Advisors table.
-7. Open an incognito window or log out, then log in with the new advisor credentials (`tarek.mahmoud@guc.edu.eg` / `AdvisorPass...`) -> Access granted!
-
-### 2. Test Req 12.0 & 13.0 (Coordinator Removes Advisor & History Preservation)
-1. Log in as Coordinator (`coordinator@guc.edu.eg`).
-2. In the **Advisors** tab:
-   - Either enter `tarek.mahmoud@guc.edu.eg` in the search box to view the preview and click **"Remove from Advising System"**, OR click **"Remove"** directly on their row in the Active Advisors table.
-3. Confirm the popup alert.
-4. Observe:
-   - The server terminal prints the removal notice.
-   - The advisor is removed from the active table.
-   - All `ScheduleActivity` audit history in the database is **100% preserved**.
-5. Try logging in as `tarek.mahmoud@guc.edu.eg` -> Blocked with `403 Forbidden` (*"Your advisor account has not been added to the advising system by a coordinator"*).
-
-### 3. Test Req 10.0 (Administrator Toggles User Status)
-1. Log in with: `admin@guc.edu.eg` / `AdminPass123456!`
-2. Navigate to the **Students** tab.
-3. Select any student (e.g. `Nour Mohamed`).
-4. Click **"Deactivate Account"** and confirm.
-5. In another browser tab / window, try logging in with that deactivated account — observe the error: *"Invalid credentials or inactive account."*
-
-### 4. Test Req 2.0 (Password Reset via OTP)
-1. On the login screen, click **"Forgot your password?"**.
-2. Enter any active user's email (e.g. `admin@guc.edu.eg`).
-3. If SMTP is configured in `.env`, check the inbox; otherwise, copy the 6-digit OTP from the server terminal console.
-4. Enter the code along with a new 12+ character password.
-5. Log in with the new password.
+### 5. Test Req 23.0 & Notes (Accurate Course Seat & Remaining Calculation)
+- Course offerings track remaining seats dynamically using:
+  $$\text{Remaining Seats} = \text{Capacity} - \text{Assigned Students}$$
+- When 2 students are assigned to a schedule group/template sharing a slot, the slot reflects `2` assigned students and accurately calculates `Remaining = Capacity - 2`.
 
 ---
 
 > [!NOTE]
-> Passwords in MongoDB are stored as cryptographic hashes (`scrypt` / `bcrypt`). The plaintext passwords above are defined in [`server/seed.js`](./server/seed.js) and [`server/addCoordinator.js`](./server/addCoordinator.js).
+> All passwords are cryptographically hashed in MongoDB with `scrypt`. The plaintext credentials listed above are the exact test credentials matching the hashes stored in the database.

@@ -2,9 +2,15 @@ const days = ['Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday'
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 
+const normalFinalStatuses = new Set(['ScheduleAssigned', 'SwapRequestOpen', 'SwapCompleted', 'SwapWithdrawn', 'SwapExpired', 'Processed']);
+
 export function canExportSchedule(role, data) {
-  return role === 'Student' && ['Normal', 'Advising'].includes(data?.student?.studentType) &&
-    data?.schedule?.status === 'Processed' && data.schedule.isFinal === true;
+  if (role !== 'Student' || !data?.schedule?.isFinal) return false;
+  const { studentType } = data?.student || {};
+  const { status } = data?.schedule || {};
+  if (studentType === 'Normal') return normalFinalStatuses.has(status);
+  if (studentType === 'Advising') return status === 'Processed';
+  return false;
 }
 
 export function scheduleFilename(data) {

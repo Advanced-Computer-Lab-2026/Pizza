@@ -6,9 +6,21 @@ import './WeeklySchedule.css';
 import WeeklyCalendar from './WeeklyCalendar';
 import SwapDestinations from './SwapDestinations';
 import { canExportSchedule, downloadSchedule, printSchedule } from './scheduleExport';
-const statusNames = { ReadyForReview: 'Ready for student review', ChangeRequestPending: 'Change request pending',
-  PendingApproval: 'Pending approval', AwaitingPaymentChoice: 'Awaiting payment choice',
-  ReadyToProcess: 'Ready to process', Deferred: 'Deferred to next installment' };
+const statusNames = {
+  ScheduleAssigned: 'Schedule assigned',
+  SwapRequestOpen: 'Swap request open',
+  SwapCompleted: 'Swap completed',
+  SwapWithdrawn: 'Swap withdrawn',
+  SwapExpired: 'Swap expired',
+  Processed: 'Processed',
+  ReadyForReview: 'Ready for student review',
+  ChangeRequestPending: 'Change request pending',
+  PendingApproval: 'Pending approval',
+  AwaitingPaymentChoice: 'Awaiting payment choice',
+  ReadyToProcess: 'Ready to process',
+  Deferred: 'Deferred to next installment'
+};
+
 
 export default function WeeklySchedule({ role, studentId = '', onError }) {
   const [input, setInput] = useState(studentId);

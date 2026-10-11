@@ -1,8 +1,10 @@
 const registeredCourseDetails = require('./registeredCourseDetails');
 
+const finalStatuses = new Set(['Processed', 'ScheduleAssigned', 'SwapRequestOpen', 'SwapCompleted', 'SwapWithdrawn', 'SwapExpired']);
+
 // Count courses, not their lecture/tutorial/lab meetings. Draft choices are not registrations.
 function registeredCourses(schedule) {
-  if (schedule.status !== 'Processed') return null;
+  if (!finalStatuses.has(schedule?.status)) return null;
   const seen = new Set();
   const courses = [];
   for (const [index, entry] of (schedule.courses || []).entries()) {

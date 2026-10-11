@@ -10,6 +10,7 @@ const StudentProfile = require('../models/StudentProfile');
 const ScheduleTemplate = require('../models/ScheduleTemplate');
 const Schedule = require('../models/Schedule');
 const Course = require('../models/Course');
+const CourseOffering = require('../models/CourseOffering');
 const createApp = require('../app');
 
 const ids = {
@@ -107,6 +108,19 @@ async function endpoint(t, {
   t.mock.method(Course, 'find', () => chain([{
     _id: ids.course,
     courseType: 'Core'
+  }]));
+
+  t.mock.method(Schedule, 'findOne', () => chain(null));
+
+  t.mock.method(CourseOffering, 'find', () => chain([{
+    _id: ids.offering,
+    slots: [{
+      slotId: 'lecture-1',
+      type: 'Lecture',
+      maxCapacity: 30,
+      assignedCount: 0
+    }],
+    save: async () => {}
   }]));
 
   t.mock.method(Schedule, 'findOneAndUpdate', async (filter, update, options) => {
