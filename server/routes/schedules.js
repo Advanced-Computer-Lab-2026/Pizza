@@ -44,7 +44,10 @@ async function view(req, res) {
   const calendar = resolveCalendar(schedule);
   if (self && !studentCanView(student, schedule, calendar)) return unavailable();
   res.json({ ...summary, schedule: { status: schedule.status, version: schedule.version,
-    groupNumber: schedule.groupNumber, isFinal: schedule.status === 'Processed',
+    groupNumber: schedule.groupNumber,
+    isFinal: schedule.scheduleType === 'Normal'
+      ? ['ScheduleAssigned', 'SwapRequestOpen', 'SwapCompleted', 'SwapWithdrawn', 'SwapExpired', 'Processed'].includes(schedule.status)
+      : schedule.status === 'Processed',
     updatedAt: schedule.updatedAt, registeredCourses: registeredCourses(schedule), ...calendar } });
 }
 
@@ -58,7 +61,8 @@ router.get('/me/swap-destinations', async (req, res) => {
   if (!term) return res.json({ groups: [], message: 'No current academic term has been configured.' });
   const schedule = await Schedule.findOne({ student: student._id, term: term._id })
     .populate('courses.course', 'courseCode');
-  if (!schedule || schedule.scheduleType !== 'Normal' || schedule.status !== 'Processed') {
+  if (!schedule || schedule.scheduleType !== 'Normal' ||
+      !['ScheduleAssigned', 'SwapRequestOpen', 'Processed'].includes(schedule.status)) {
     return res.json({ groups: [], message: 'Your processed standard schedule is not available yet.' });
   }
   const templates = await ScheduleTemplate.find({ term: schedule.term, status: 'Published' })

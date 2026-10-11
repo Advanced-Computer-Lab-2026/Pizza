@@ -3,6 +3,8 @@ const { days, time, meetingsFor, overlaps } = require('../models/shared/meetings
 const idOf = value => String(value?._id || value || '');
 const reviewStatuses = new Set(['ReadyForReview', 'ChangeRequestPending', 'PendingApproval',
   'AwaitingPaymentChoice', 'Deferred', 'ReadyToProcess']);
+// All terminal statuses for normal students — schedule is fully assigned and visible.
+const normalFinalStatuses = new Set(['ScheduleAssigned', 'SwapRequestOpen', 'SwapCompleted', 'SwapWithdrawn', 'SwapExpired', 'Processed']);
 const fields = [['lectureSlotId', 'Lecture'], ['tutorialSlotId', 'Tutorial'], ['labSlotId', 'Lab']];
 
 // Resolve only the assigned groups, never all groups in a course offering.
@@ -50,8 +52,11 @@ function resolveCalendar(schedule) {
 
 function studentCanView(student, schedule, calendar) {
   if (student.studentType !== schedule.scheduleType) return false;
+  // Normal students can view their schedule whenever it has a final assigned status.
+  if (student.studentType === 'Normal') return normalFinalStatuses.has(schedule.status);
+  // Advising students: 'Processed' is always viewable.
   if (schedule.status === 'Processed') return true;
-  if (student.studentType !== 'Advising' || !reviewStatuses.has(schedule.status) || calendar.issues.length) return false;
+  if (!reviewStatuses.has(schedule.status) || calendar.issues.length) return false;
   // A status label alone cannot prove that all required courses and academic checks passed.
   // The advising workflow records this versioned result when marking a draft ready.
   const review = schedule.reviewValidation;

@@ -147,14 +147,14 @@ async function assignStudentToScheduleGroup({
     );
 
     // Check for an existing schedule. If the student is being re-assigned
-    // to a different group, decrement the old slot counts first.
+    // to a different group, release old slots that are no longer held.
     const existingSchedule = await Schedule.findOne({
       student: student._id,
       term: term._id
     }).session(session);
 
+    const oldSlotKeys = new Set();
     if (existingSchedule) {
-      // Load old offerings (may overlap with new ones).
       const oldOfferingIds = [...new Set(
         existingSchedule.courses
           .map(entry => String(entry.offering))
@@ -170,29 +170,41 @@ async function assignStudentToScheduleGroup({
         if (!offeringMap.has(key)) offeringMap.set(key, oldDoc);
       }
 
-      // Decrement assignedCount for each previously held slot.
       for (const entry of existingSchedule.courses) {
         if (!entry.offering) continue;
-        const offering = offeringMap.get(String(entry.offering));
-        if (!offering) continue;
-
         for (const [field, type] of slotFields) {
           const slotId = entry[field];
-          if (!slotId) continue;
-
-          const slot = offering.slots.find(
-            s => s.slotId === slotId && s.type === type
-          );
-
-          if (slot && slot.assignedCount > 0) {
-            slot.assignedCount--;
+          if (slotId) {
+            oldSlotKeys.add(`${String(entry.offering)}:${slotId}:${type}`);
           }
         }
       }
     }
 
-    // Increment assignedCount for each slot in the new template assignment,
-    // checking capacity before committing.
+    const newSlotKeys = new Set();
+    for (const entry of scheduleCourses) {
+      if (!entry.offering) continue;
+      for (const [field, type] of slotFields) {
+        const slotId = entry[field];
+        if (slotId) {
+          newSlotKeys.add(`${String(entry.offering)}:${slotId}:${type}`);
+        }
+      }
+    }
+
+    // Decrement assignedCount for released slots (in old but not in new).
+    for (const key of oldSlotKeys) {
+      if (newSlotKeys.has(key)) continue;
+      const [offeringId, slotId, type] = key.split(':');
+      const offering = offeringMap.get(offeringId);
+      if (!offering) continue;
+      const slot = offering.slots.find(s => s.slotId === slotId && s.type === type);
+      if (slot && slot.assignedCount > 0) {
+        slot.assignedCount--;
+      }
+    }
+
+    // Increment assignedCount for newly acquired slots (in new but not in old).
     for (const entry of scheduleCourses) {
       if (!entry.offering) continue;
       const offering = offeringMap.get(String(entry.offering));
@@ -219,14 +231,16 @@ async function assignStudentToScheduleGroup({
           );
         }
 
-        if (slot.assignedCount >= slot.maxCapacity) {
-          throw new OfferingError(
-            `No remaining seats in the ${type.toLowerCase()} group (slot ${slotId}).`,
-            409
-          );
+        const key = `${String(entry.offering)}:${slotId}:${type}`;
+        if (!oldSlotKeys.has(key)) {
+          if (slot.assignedCount >= slot.maxCapacity) {
+            throw new OfferingError(
+              `No remaining seats in the ${type.toLowerCase()} group (slot ${slotId}).`,
+              409
+            );
+          }
+          slot.assignedCount++;
         }
-
-        slot.assignedCount++;
       }
     }
 
@@ -245,7 +259,7 @@ async function assignStudentToScheduleGroup({
         student: student._id,
         term: term._id,
         scheduleType: 'Normal',
-        status: 'ScheduleAssigned',
+        status: 'Processed',
         version: 1,
         courses: scheduleCourses,
         scheduleTemplate: template._id,

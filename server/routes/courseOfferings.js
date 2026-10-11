@@ -35,6 +35,45 @@ router.get('/options', async (req, res) => {
   res.json({ courses, terms, instructors });
 });
 
+async function syncOfferingSlotCounts(termId, offerings) {
+  if (mongoose.connection.readyState !== 1) return;
+  try {
+    const Schedule = mongoose.model('Schedule');
+    const schedules = await Schedule.find({ term: termId }).lean();
+    const slotCounts = new Map();
+    for (const schedule of schedules) {
+      for (const course of schedule.courses || []) {
+        for (const field of ['lectureSlotId', 'tutorialSlotId', 'labSlotId']) {
+          const slotId = course[field];
+          if (slotId) {
+            slotCounts.set(slotId, (slotCounts.get(slotId) || 0) + 1);
+          }
+        }
+      }
+    }
+
+    const offeringList = Array.isArray(offerings) ? offerings : [offerings].filter(Boolean);
+    for (const offering of offeringList) {
+      let modified = false;
+      for (const slot of offering.slots || []) {
+        const actualCount = slotCounts.get(slot.slotId) || 0;
+        if (slot.assignedCount !== actualCount) {
+          slot.assignedCount = actualCount;
+          modified = true;
+        }
+      }
+      if (modified && offering._id) {
+        CourseOffering.updateOne(
+          { _id: offering._id },
+          { $set: { slots: offering.slots } }
+        ).catch(() => {});
+      }
+    }
+  } catch {
+    // If Schedule model is unavailable or in mock tests, fallback to stored counts
+  }
+}
+
 // REQ 23: administrators can inspect both drafts and published offerings.
 router.get('/', async (req, res) => {
   if (!validId(req.query.term)) return res.status(400).json({ message: 'Select a valid academic term.' });
@@ -43,6 +82,7 @@ router.get('/', async (req, res) => {
   // Keep Mongoose documents: their slot virtuals calculate remaining capacity.
   const offerings = await CourseOffering.find({ term })
     .populate(offeringDetails).sort({ createdAt: -1, _id: 1 });
+  await syncOfferingSlotCounts(term, offerings);
   res.json({ offerings });
 });
 
@@ -54,6 +94,7 @@ router.get('/:id', async (req, res) => {
   const filter = { _id: req.params.id, ...(req.query.term ? { term: req.query.term } : {}) };
   const offering = await CourseOffering.findOne(filter).populate(offeringDetails);
   if (!offering) return res.status(404).json({ message: 'Course offering not found in the selected term.' });
+  await syncOfferingSlotCounts(offering.term?._id || offering.term, offering);
   res.json({ offering });
 });
 
