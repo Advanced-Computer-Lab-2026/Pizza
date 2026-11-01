@@ -1,3 +1,4 @@
+import ActionButton from './ui/ActionButton';
 import { useEffect, useState } from 'react';
 import { api } from './api';
 import AcademicHistory from './AcademicHistory';
@@ -13,6 +14,7 @@ const optionNames = { MultipleFailures: 'Multiple failures', UnattendedCourses: 
   MandatoryRemoval: 'Mandatory course removal', ExitExam: 'Exit exam' };
 const label = value => statusNames[value] || optionNames[value] || value.replace(/([a-z])([A-Z])/g, '$1 $2');
 const noFilters = { advisor: '', major: '', advisingReason: '', scheduleStatus: '', pendingRequestType: '' };
+const viewState = new Map();
 
 function dateLabel(value) {
   const date = new Date(value);
@@ -36,11 +38,11 @@ function AdvisingStudentDetails({ id, advisorId, onBack, onViewSchedule, onViewD
   const student = result?.data?.student;
   // REQ 54: the academic history opens in place of the details; going back keeps the loaded details.
   if (showHistory) return <div className="detail-view">
-    <button type="button" className="text-button" onClick={() => setShowHistory(false)}>← Back to advising details</button>
+    <ActionButton type="button" className="text-button" onClick={() => setShowHistory(false)}>← Back to advising details</ActionButton>
     <AcademicHistory path={'/academic-history/students/' + encodeURIComponent(id)} onError={onError} showMandatoryCandidates />
   </div>;
   return <div className="detail-view">
-    <button type="button" className="text-button" onClick={onBack}>← Back to results</button>
+    <ActionButton type="button" className="text-button" onClick={onBack}>← Return to advising student list</ActionButton>
     {!result && <p role="status">Loading advising details…</p>}
     {result?.error && <p className="alert error" role="alert">{result.error}</p>}
     {student && <section className="profile-card" aria-label="Advising details">
@@ -65,24 +67,29 @@ function AdvisingStudentDetails({ id, advisorId, onBack, onViewSchedule, onViewD
         <div><dt>Pending requests</dt><dd>{student.pendingRequests.length ? <ul className="pending-requests">
           {student.pendingRequests.map(request => <li key={request.id}>{label(request.type)}
             <span className="muted"> · submitted {dateLabel(request.submittedAt)}</span></li>)}</ul> : 'None'}</dd></div>
-        <div><dt>Current schedule</dt><dd><button type="button" className="secondary"
-          onClick={() => onViewSchedule(student.studentId)}>View weekly schedule</button></dd></div>
-        <div><dt>Draft schedule</dt><dd><button type="button" className="secondary"
-          onClick={() => onViewDraft(student.id)}>Edit draft schedule</button></dd></div>
-        <div><dt>Academic history</dt><dd><button type="button" className="secondary"
-          onClick={() => setShowHistory(true)}>View academic history</button></dd></div>
+        <div><dt>Current schedule</dt><dd><ActionButton type="button" className="secondary"
+          onClick={() => onViewSchedule(student.studentId)}>View weekly schedule</ActionButton></dd></div>
+        <div><dt>Draft schedule</dt><dd><ActionButton type="button" className="secondary"
+          onClick={() => onViewDraft(student.id)}>Edit draft schedule</ActionButton></dd></div>
+        <div><dt>Academic history</dt><dd><ActionButton type="button" className="secondary"
+          onClick={() => setShowHistory(true)}>View academic history</ActionButton></dd></div>
       </dl>
     </section>}
   </div>;
 }
 
 export default function AdvisingStudentsView({ advisorId, onError, onViewSchedule, onViewDraft }) {
-  const [selectedId, setSelectedId] = useState(null);
-  const [request, setRequest] = useState({ cursor: null, search: '', filters: noFilters, revision: 0 });
-  const [searchInput, setSearchInput] = useState('');
-  const [result, setResult] = useState(null);
+  const previous = viewState.get(advisorId);
+  const [selectedId, setSelectedId] = useState(() => previous?.selectedId ?? null);
+  const [request, setRequest] = useState(() => previous?.request ?? { cursor: null, search: '', filters: noFilters, revision: 0 });
+  const [searchInput, setSearchInput] = useState(() => previous?.searchInput ?? '');
+  const [result, setResult] = useState(() => previous?.result ?? null);
   const [options, setOptions] = useState({ data: null, error: '' });
   const key = `${request.revision}:${request.cursor || ''}`;
+
+  useEffect(() => {
+    viewState.set(advisorId, { selectedId, request, searchInput, result });
+  }, [advisorId, selectedId, request, searchInput, result]);
 
   useEffect(() => {
     let active = true;
@@ -132,8 +139,8 @@ export default function AdvisingStudentsView({ advisorId, onError, onViewSchedul
     {/* The list stays mounted while details are open, so going back keeps the search, filters and loaded rows. */}
     <div hidden={Boolean(selectedId)}>
     <div className="list-heading"><h2>All advising students</h2>
-      <button type="button" className="secondary" disabled={loading} onClick={() =>
-        setRequest(current => ({ ...current, cursor: null, revision: current.revision + 1 }))}>Refresh</button>
+      <ActionButton type="button" className="secondary" disabled={loading} onClick={() =>
+        setRequest(current => ({ ...current, cursor: null, revision: current.revision + 1 }))}>Refresh</ActionButton>
     </div>
     <form className="advising-search" role="search" onSubmit={event => { event.preventDefault(); search(searchInput); }}>
       <label htmlFor="advising-search-input">Search advising students</label>
@@ -144,9 +151,9 @@ export default function AdvisingStudentsView({ advisorId, onError, onViewSchedul
             // Emptying the box (typing or the browser's clear button) brings back the full list.
             if (!event.target.value.trim() && request.search) search('');
           }} />
-        <button type="submit" className="primary" disabled={loading}>Search</button>
-        {(request.search || searchInput.trim()) && <button type="button" className="secondary" disabled={loading}
-          onClick={() => { setSearchInput(''); search(''); }}>Clear search</button>}
+        <ActionButton type="submit" className="primary" disabled={loading}>Search</ActionButton>
+        {(request.search || searchInput.trim()) && <ActionButton type="button" className="secondary" disabled={loading}
+          onClick={() => { setSearchInput(''); search(''); }}>Clear search</ActionButton>}
       </div>
     </form>
     <div className="advising-filters" role="group" aria-label="Filter advising students">
@@ -163,7 +170,7 @@ export default function AdvisingStudentsView({ advisorId, onError, onViewSchedul
       {select('advisingReason', 'Advising reason', options.data?.advisingReasons || [])}
       {select('scheduleStatus', 'Schedule status', options.data?.scheduleStatuses || [])}
       {select('pendingRequestType', 'Pending request', options.data?.pendingRequestTypes || [])}
-      {filtered && <button type="button" className="secondary" disabled={loading} onClick={() => filter(noFilters)}>Clear filters</button>}
+      {filtered && <ActionButton type="button" className="secondary" disabled={loading} onClick={() => filter(noFilters)}>Clear filters</ActionButton>}
     </div>
     {options.error && <p className="alert error" role="alert">{options.error}</p>}
     <p className="muted">Includes students assigned to other advisors. Workflow status is calculated from
@@ -186,8 +193,8 @@ export default function AdvisingStudentsView({ advisorId, onError, onViewSchedul
             <th scope="col">Last update</th></tr></thead>
           <tbody>{data.students.map(student => <tr key={student.id}>
             <td>{student.studentId}</td>
-            <td><button type="button" className="student-link" onClick={() => setSelectedId(student.id)}
-              aria-label={`Open advising details for ${student.fullName} (${student.studentId})`}>{student.fullName}</button></td>
+            <td><ActionButton type="button" className="student-link" onClick={() => setSelectedId(student.id)}
+              aria-label={`Open advising details for ${student.fullName} (${student.studentId})`}>{student.fullName}</ActionButton></td>
             <td>{student.email}</td>
             <td>{student.assignedAdvisor ? <>{student.assignedAdvisor.fullName}
               {student.assignedAdvisor.id === advisorId && <span className="you-tag"> (you)</span>}</> : 'Not assigned'}</td>
@@ -197,8 +204,8 @@ export default function AdvisingStudentsView({ advisorId, onError, onViewSchedul
           </tr>)}</tbody>
         </table>
       </div>)}
-    {data?.nextCursor && <button type="button" className="secondary" disabled={loading} onClick={() =>
-      setRequest(current => ({ ...current, cursor: data.nextCursor, revision: current.revision + 1 }))}>Load more students</button>}
+    {data?.nextCursor && <ActionButton type="button" className="secondary" disabled={loading} onClick={() =>
+      setRequest(current => ({ ...current, cursor: data.nextCursor, revision: current.revision + 1 }))}>Load more students</ActionButton>}
     </div>
   </section>;
 }

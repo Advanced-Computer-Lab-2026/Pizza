@@ -1,0 +1,40 @@
+const staff = ['Administrator', 'Coordinator'];
+const pages = [
+  { tab: 'home', label: 'Home', icon: 'home', roles: ['Student', 'Advisor', ...staff] },
+  { tab: 'weeklySchedule', label: 'Weekly schedules', studentLabel: 'My weekly schedule', icon: 'calendar', roles: ['Student', 'Advisor', ...staff] },
+  { tab: 'wallet', label: 'My wallet', icon: 'wallet', advisingOnly: true },
+  { tab: 'academicHistory', label: 'My academic history', icon: 'book', advisingOnly: true },
+  { tab: 'schedulingPreferences', label: 'Scheduling preferences', icon: 'clock', advisingOnly: true },
+  { tab: 'advisingStudents', label: 'Advising students', icon: 'people', roles: ['Advisor'] },
+  { tab: 'students', label: 'Students', icon: 'people', roles: staff },
+  { tab: 'standardSchedules', label: 'Standard schedules', icon: 'grid', roles: ['Coordinator'] },
+  { tab: 'courses', label: 'Course catalogue', icon: 'book', roles: ['Administrator'] },
+  { tab: 'academicTerms', label: 'Academic terms', icon: 'calendar', roles: ['Administrator'] },
+  { tab: 'advisors', label: 'Advisors', icon: 'people', roles: staff },
+  { tab: 'notifications', label: 'Notifications', icon: 'bell', roles: ['Student', 'Advisor', ...staff] }
+];
+
+export function navigationFor(profile) {
+  if (!profile) return [];
+  return pages.filter(page => page.advisingOnly
+    ? profile.role === 'Student' && profile.student?.studentType === 'Advising'
+    : page.roles.includes(profile.role)
+  ).map(page => ({ ...page, label: profile.role === 'Student' && page.studentLabel ? page.studentLabel : page.label }));
+}
+
+export function canAccessPage(profile, tab) {
+  if (!profile) return false;
+  if (tab === 'profile') return true;
+  if (['createOffering', 'offerings'].includes(tab)) return profile.role === 'Administrator';
+  if (tab === 'advisingDraft') return ['Advisor', 'Coordinator'].includes(profile.role);
+  return navigationFor(profile).some(page => page.tab === tab);
+}
+
+export function homeLinksFor(profile) {
+  const targets = profile.role === 'Administrator' ? ['courses', 'academicTerms', 'students']
+    : profile.role === 'Coordinator' ? ['students', 'standardSchedules', 'advisors']
+      : profile.role === 'Advisor' ? ['advisingStudents', 'weeklySchedule', 'notifications']
+        : profile.student?.studentType === 'Advising' ? ['weeklySchedule', 'schedulingPreferences', 'academicHistory']
+          : ['weeklySchedule', 'notifications'];
+  return navigationFor(profile).filter(page => targets.includes(page.tab)).sort((a, b) => targets.indexOf(a.tab) - targets.indexOf(b.tab));
+}

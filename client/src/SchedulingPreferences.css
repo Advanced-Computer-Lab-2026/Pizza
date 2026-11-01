@@ -35,7 +35,7 @@
 }
 
 .scheduling-preferences .preference-card {
-  border: 1px solid #dfe5e1;
+  border: 1px solid var(--line);
   border-radius: 14px;
   padding: 1.25rem;
   margin-bottom: 1rem;

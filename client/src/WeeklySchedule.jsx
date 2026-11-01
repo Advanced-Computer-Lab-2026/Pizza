@@ -1,5 +1,7 @@
+import ActionButton from './ui/ActionButton';
 import { useEffect, useState } from 'react';
 import { api } from './api';
+import { showToast } from './ui/feedback';
 import RegisteredCourses from './RegisteredCourses';
 import './WeeklySchedule.css';
 
@@ -22,7 +24,7 @@ const statusNames = {
 };
 
 
-export default function WeeklySchedule({ role, studentId = '', onError }) {
+export default function WeeklySchedule({ role, studentId = '', onError, onBack }) {
   const [input, setInput] = useState(studentId);
   const [target, setTarget] = useState(role === 'Student' ? 'me' : studentId);
   const [result, setResult] = useState(null);
@@ -49,12 +51,14 @@ export default function WeeklySchedule({ role, studentId = '', onError }) {
   const data = target && result?.key === requestKey && result.data;
   const schedule = data?.schedule;
   return <section className="weekly-schedule" aria-label="Weekly schedule">
+    {onBack && <ActionButton type="button" className="secondary back-action" onClick={onBack}>← {role === 'Advisor' ? 'Back to student details' : 'Return to student list'}</ActionButton>}
     {role !== 'Student' && <form className="schedule-search" onSubmit={event => {
       event.preventDefault(); setError(''); setTarget(input.trim()); setRevision(value => value + 1);
     }}>
       <label htmlFor="schedule-student-id">Student ID{role === 'Advisor' ? ' (advising students)' : ''}</label>
       <div><input id="schedule-student-id" required pattern="[0-9]{2}-[0-9]{5}" maxLength={8} value={input} onChange={event => setInput(event.target.value)} placeholder="64-12345" />
-        <button className="primary" disabled={Boolean(loading)}>View schedule</button></div>
+        <ActionButton className="primary" disabled={Boolean(loading) || !/^[0-9]{2}-[0-9]{5}$/.test(input.trim())} title={loading ? 'Loading the selected schedule' : !/^[0-9]{2}-[0-9]{5}$/.test(input.trim()) ? 'Enter a student ID in the format 64-12345' : undefined}>View schedule</ActionButton></div>
+      <p className="field-hint">Use the student ID format 64-12345.</p>
     </form>}
     {loading && <p role="status">Loading weekly schedule…</p>}
     {!loading && error && <p className="alert error" role="alert">{error}</p>}
@@ -63,28 +67,28 @@ export default function WeeklySchedule({ role, studentId = '', onError }) {
       <div className="schedule-heading"><div>
         <h2>{data.student.fullName || data.student.studentId}</h2>
         <p className="muted">{data.student.studentId} · {data.student.studentType} student{data.term && ` · ${data.term.termCode}`}</p>
-      </div><button type="button" className="secondary" onClick={() => { setError(''); setRevision(value => value + 1); }}>Refresh</button></div>
+      </div><ActionButton type="button" className="secondary" onClick={() => { setError(''); setRevision(value => value + 1); }}>Refresh</ActionButton></div>
       {!schedule ? <p className="empty" role="status">{data.message}</p> : <>
         {canExportSchedule(role, data) && <div className="schedule-export-actions">
-          <button type="button" className="secondary" onClick={() => {
+          <ActionButton type="button" className="secondary" onClick={() => {
             setError('');
-            try { downloadSchedule(data); } catch (err) { setError(err.message); }
-          }}>Download schedule (HTML)</button>
-          <button type="button" className="primary" onClick={() => {
+            try { downloadSchedule(data); showToast('Your schedule download is ready.'); } catch (err) { setError(err.message); showToast(err.message, 'error'); }
+          }}>Download schedule (HTML)</ActionButton>
+          <ActionButton type="button" className="primary" onClick={() => {
             setError('');
             try { printSchedule(data, err => setError(err.message)); } catch (err) { setError(err.message); }
-          }}>Print / Save as PDF</button>
+          }}>Print / Save as PDF</ActionButton>
           <p className="muted">The download opens in your browser. To save a PDF, select Save as PDF in the print dialog.</p>
         </div>}
         <p><strong>{statusNames[schedule.status] || schedule.status}</strong> · {schedule.isFinal ? 'Final schedule' : 'Draft — not final'}
           {schedule.groupNumber != null && ` · Study group ${schedule.groupNumber}`} · Read only</p>
-        <RegisteredCourses registration={schedule.registeredCourses} />
         {schedule.issues.length > 0 && <div className="alert error" role="status">
           <strong>Some schedule details need attention.</strong>
           <ul>{schedule.issues.map(issue => <li key={issue}>{issue}</li>)}</ul>
         </div>}
         <p className="muted">{schedule.issues.length ? 'Days without assigned meetings' : 'Days off'}: {schedule.daysOff.length ? schedule.daysOff.join(', ') : 'None'}. Times are campus local time.</p>
         <WeeklyCalendar schedule={schedule} />
+        <RegisteredCourses registration={schedule.registeredCourses} />
         {role === 'Student' && data.student.studentType === 'Normal' && schedule.isFinal &&
           <SwapDestinations key={requestKey} onError={onError} />}
       </>}

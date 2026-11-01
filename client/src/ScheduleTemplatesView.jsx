@@ -1,5 +1,12 @@
+import ActionButton from './ui/ActionButton';
 import { useEffect, useState } from 'react';
 import { api } from './api';
+import { scheduleConflicts } from './scheduleConflicts';
+import { askToConfirm, showToast } from './ui/feedback';
+import DraftBar from './ui/DraftBar';
+import { useLocalDraft } from './ui/useLocalDraft';
+import WeeklyCalendar from './WeeklyCalendar';
+import { schedulePreview } from './schedulePreview';
 
 const components = ['Lecture', 'Tutorial', 'Lab'];
 
@@ -22,7 +29,7 @@ function emptyCourse() {
   };
 }
 
-export default function ScheduleTemplatesView({ onError }) {
+export default function ScheduleTemplatesView({ onError, draftOwner }) {
   const [terms, setTerms] = useState([]);
   const [termId, setTermId] = useState('');
   const [offerings, setOfferings] = useState([]);
@@ -41,6 +48,20 @@ export default function ScheduleTemplatesView({ onError }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [loadedTerm, setLoadedTerm] = useState('');
+  const termLoading = Boolean(termId) && loadedTerm !== termId;
+  const localDraft = useLocalDraft(`${draftOwner}:template:${termId}:${selectedTemplate?._id || 'new'}`);
+  const invalidReason = !major.trim() || !Number.isInteger(Number(semester)) || Number(semester) < 1 || !Number.isInteger(Number(groupNumber)) || Number(groupNumber) < 1 ? 'Enter a major, positive semester and study group.'
+    : !courses.length ? 'Add at least one course.'
+      : courses.some(course => !offerings.some(offering => offering._id === course.offering)) ? 'Choose an available published offering for every course.'
+        : courses.some(course => ![course.lectureSlotId, course.tutorialSlotId, course.labSlotId].some(Boolean)) ? 'Choose at least one meeting group for every course.'
+          : new Set(courses.map(course => course.offering)).size !== courses.length ? 'Each course may appear only once.' : '';
+  const clashes = scheduleConflicts(courses, offerings);
+  const normalizeMajor = value => ({ 'computer science': 'cs', csen: 'cs' }[String(value).trim().toLowerCase()] || String(value).trim().toLowerCase());
+  const assignmentStudent = students.find(student => student._id === selectedStudent);
+  const assignmentTemplate = assignmentStudent && templates.find(template => template.status === 'Published' && Number(template.groupNumber) === Number(assignGroup) && Number(template.semester) === Number(assignmentStudent.currentSemester) && normalizeMajor(template.major) === normalizeMajor(assignmentStudent.major));
+  const assignmentClashes = assignmentTemplate ? scheduleConflicts(assignmentTemplate.courses, offerings) : [];
+  const assignmentReason = !selectedStudent ? 'Choose a student before assigning a schedule.' : !Number.isInteger(Number(assignGroup)) || Number(assignGroup) < 1 ? 'Enter a positive study group number.' : !assignmentTemplate ? 'No published template matches this student’s major, semester and group.' : assignmentClashes.length ? 'Resolve the template’s timetable conflicts before assigning it.' : '';
 
   useEffect(() => {
     api('/schedule-templates/terms')
@@ -52,11 +73,8 @@ export default function ScheduleTemplatesView({ onError }) {
   }, [onError]);
 
   useEffect(() => {
-    if (!termId) {
-      setOfferings([]);
-      setTemplates([]);
-      return;
-    }
+    if (!termId) return;
+    let active = true;
 
     Promise.all([
       api('/schedule-templates/published-offerings?term=' + encodeURIComponent(termId)),
@@ -64,14 +82,19 @@ export default function ScheduleTemplatesView({ onError }) {
       api('/students?studentType=Normal')
     ])
       .then(([offeringData, templateData, studentData]) => {
+        if (!active) return;
         setOfferings((offeringData.offerings || []).filter(item => item.isPublished));
         setTemplates(templateData.templates || []);
         setStudents(studentData.students || []);
+        setLoadedTerm(termId);
       })
       .catch(err => {
+        if (!active) return;
         setError(err.message);
+        setLoadedTerm(termId);
         if (err.status === 401) onError(err);
       });
+    return () => { active = false; };
   }, [termId, onError]);
 
   function updateCourse(index, field, value) {
@@ -113,6 +136,7 @@ export default function ScheduleTemplatesView({ onError }) {
 
   async function saveTemplate(event) {
     event.preventDefault();
+    if (clashes.length) { showToast('Resolve the overlapping meetings before creating the template.', 'error'); return; }
     setBusy(true);
     setError('');
     setNotice('');
@@ -131,6 +155,7 @@ export default function ScheduleTemplatesView({ onError }) {
         body
       });
 
+      localDraft.clear();
       setNotice(data.message);
       setTemplates(current => [...current, data.template]);
       setSelectedTemplate(data.template);
@@ -169,6 +194,7 @@ export default function ScheduleTemplatesView({ onError }) {
   async function updateTemplate(event) {
     event.preventDefault();
     if (!selectedTemplate) return;
+    if (clashes.length) { showToast('Resolve the overlapping meetings before updating the template.', 'error'); return; }
 
     setBusy(true);
     setError('');
@@ -187,6 +213,7 @@ export default function ScheduleTemplatesView({ onError }) {
         }
       });
 
+      localDraft.clear();
       setNotice(data.message);
       setTemplates(current =>
         current.map(template =>
@@ -204,6 +231,8 @@ export default function ScheduleTemplatesView({ onError }) {
 
   async function assignStudent(event) {
     event.preventDefault();
+    if (assignmentReason || termLoading) return;
+    if (!await askToConfirm(`Assign ${assignmentStudent.user?.fullName || assignmentStudent.studentId} to study group ${assignGroup}? This replaces their current schedule for the selected term.`, { title: 'Confirm schedule assignment' })) return;
     setBusy(true);
     setError('');
     setNotice('');
@@ -227,8 +256,6 @@ export default function ScheduleTemplatesView({ onError }) {
     }
   }
 
-  const selectedTerm = terms.find(term => term._id === termId);
-
   return (
     <section className="offering-browser">
       <div className="profile-card">
@@ -244,6 +271,10 @@ export default function ScheduleTemplatesView({ onError }) {
           Academic year and term
           <select value={termId} disabled={busy} onChange={event => {
             setTermId(event.target.value);
+            resetForm();
+            setSelectedStudent('');
+            setOfferings([]);
+            setTemplates([]);
             setSelectedTemplate(null);
             setError('');
             setNotice('');
@@ -267,6 +298,7 @@ export default function ScheduleTemplatesView({ onError }) {
 
       {termId && (
         <>
+          {termLoading && <p role="status" className="muted">Loading published offerings, templates and students…</p>}
           {templates.length > 0 && (
             <div className="profile-card">
               <h2>Existing standard schedule templates</h2>
@@ -303,7 +335,7 @@ export default function ScheduleTemplatesView({ onError }) {
           <div className="profile-card">
             <h2>{selectedTemplate ? 'Update standard schedule template' : 'Create standard schedule template'}</h2>
 
-            <form onSubmit={selectedTemplate ? updateTemplate : saveTemplate}>
+            <DraftBar controller={localDraft} value={{ major, semester, groupNumber, courses }} onRestore={value => { setMajor(value.major); setSemester(value.semester); setGroupNumber(value.groupNumber); setCourses(value.courses); }} disabled={busy}/><form onSubmit={selectedTemplate ? updateTemplate : saveTemplate}>
               <div className="form-grid">
                 <label>
                   Major
@@ -408,37 +440,39 @@ export default function ScheduleTemplatesView({ onError }) {
                     )}
 
                     {courses.length > 1 && (
-                      <button
+                      <ActionButton
                         type="button"
                         className="secondary danger"
                         onClick={() => setCourses(current => current.filter((_, i) => i !== index))}
                       >
                         Remove course
-                      </button>
+                      </ActionButton>
                     )}
                   </div>
                 );
               })}
 
-              <div className="offering-actions">
-                <button
+              {clashes.length > 0 && <section className="alert error" role="status" aria-label="Scheduling conflicts">
+                <strong>Scheduling conflicts</strong><p>Choose different meeting groups before saving this template.</p>
+                <ul>{clashes.map(clash => <li key={clash}>{clash}</li>)}</ul>
+              </section>}
+
+              {invalidReason && <p className="field-hint" role="status">{invalidReason}</p>}<div className="offering-actions">
+                <ActionButton
                   type="button"
                   className="secondary"
                   onClick={() => setCourses(current => [...current, emptyCourse()])}
                 >
                   Add course
-                </button>
+                </ActionButton>
 
-                <button type="submit" className="primary" disabled={busy}>
+                <ActionButton type="submit" className="primary" disabled={busy || termLoading || Boolean(clashes.length) || Boolean(invalidReason)} title={termLoading ? 'Wait for the selected term to load' : invalidReason || (clashes.length ? 'Resolve scheduling conflicts before saving' : undefined)}>
                   {busy ? 'Saving…' : selectedTemplate ? 'Update template' : 'Create template'}
-                </button>
+                </ActionButton>
 
-                {selectedTemplate && (
-                  <button type="button" className="secondary" disabled={busy} onClick={resetForm}>
-                    Create another template
-                  </button>
-                )}
+                <ActionButton type="button" className="secondary" disabled={busy} onClick={() => { resetForm(); showToast('Template changes cancelled.'); }}>Cancel changes</ActionButton>
               </div>
+              {courses.some(course => course.offering) && <details className="schedule-preview"><summary>Preview weekly timetable</summary><p className="muted">Preview of selected meeting groups. Save the template to apply your changes.</p><WeeklyCalendar schedule={schedulePreview(courses, offerings)}/></details>}
             </form>
           </div>
 
@@ -473,13 +507,16 @@ export default function ScheduleTemplatesView({ onError }) {
                 />
               </label>
 
-              <button type="submit" className="primary" disabled={busy || !selectedStudent}>
+              {assignmentReason && <p className="field-hint" id="assignment-reason" role="status">{assignmentReason}</p>}
+              {assignmentClashes.length > 0 && <div className="alert error" role="status"><strong>Template scheduling conflicts</strong><ul>{assignmentClashes.map(clash => <li key={clash}>{clash}</li>)}</ul></div>}
+              {assignmentTemplate && <p className="muted">Matching published template: {assignmentTemplate.major} · Semester {assignmentTemplate.semester} · Group {assignmentTemplate.groupNumber} · {assignmentTemplate.courses.length} courses.</p>}
+              <ActionButton type="submit" className="primary" disabled={busy || termLoading || Boolean(assignmentReason)} title={assignmentReason || undefined} aria-describedby="assignment-reason">
                 {busy ? 'Assigning…' : 'Assign student'}
-              </button>
+              </ActionButton>
             </form>
 
             <p className="muted">
-              Assignment creates or replaces the student's schedule from the published template. Slot capacity is validated atomically — if a slot is full, the assignment will be rejected.
+              Assignment creates or replaces the student's schedule from the matching published template. Availability and academic rules are checked again when you confirm.
             </p>
           </div>
         </>

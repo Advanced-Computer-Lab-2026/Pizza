@@ -1,11 +1,42 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap');
-:root { font-family: 'DM Sans', 'Segoe UI', sans-serif; color: #20272b; background: #f5f6f5; font-synthesis: none; text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; }
-* { box-sizing: border-box; }
-body { margin: 0; min-width: 320px; }
-button, input { font: inherit; }
-button, a { -webkit-tap-highlight-color: transparent; }
-button { cursor: pointer; }
-button:disabled { cursor: wait; opacity: .6; }
-a { color: #176455; }
-button:focus-visible, a:focus-visible { outline: 3px solid #b68234; outline-offset: 4px; }
-h1,h2,p { margin-top: 0; }
+:root {
+  font-family: 'Segoe UI',Inter,Arial,sans-serif;
+  color: #22242a;
+  background: #f5f5f7;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  min-width: 320px;
+}
+button,input,select,textarea {
+  font: inherit;
+}
+button,a {
+  -webkit-tap-highlight-color: transparent;
+}
+button {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: not-allowed;
+}
+a {
+  color: #a61930;
+  text-underline-offset: 3px;
+}
+h1,h2,h3,h4,p {
+  margin-top: 0;
+}
+:where(button,a,input,select,textarea,[tabindex]):focus-visible {
+  outline: 3px solid #996c00;
+  outline-offset: 3px;
+}
+::selection {
+  background: #f5d985;
+  color: #1d1e22;
+}

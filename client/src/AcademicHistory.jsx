@@ -1,3 +1,4 @@
+import ActionButton from './ui/ActionButton';
 import { useEffect, useState } from 'react';
 import { api } from './api';
 import Transcript from './Transcript';
@@ -50,7 +51,7 @@ export default function AcademicHistory({ path, onError, showMandatoryCandidates
   const student = data?.student;
   return <section className="academic-history" aria-label="Academic history" aria-busy={loading}>
     <div className="list-heading"><h2>Academic history</h2>
-      <button type="button" className="secondary" disabled={loading} onClick={() => setRevision(value => value + 1)}>Refresh</button>
+      <ActionButton type="button" className="secondary" disabled={loading} onClick={() => setRevision(value => value + 1)}>Refresh</ActionButton>
     </div>
     {loading && <p role="status">Loading academic history…</p>}
     {!loading && result?.error && <p className="alert error" role="alert">{result.error}</p>}

@@ -1,5 +1,7 @@
+import ActionButton from './ui/ActionButton';
 import { useEffect, useState } from 'react';
 import { api } from './api';
+import { askToConfirm } from './ui/feedback';
 import CourseOfferingCreate from './CourseOfferingCreate';
 import './CourseOfferingsView.css';
 
@@ -12,7 +14,9 @@ function PublicationStatus({ published }) {
   return <span className={`status-badge ${published ? 'badge-active' : 'badge-inactive'}`}>{published ? 'Published' : 'Unpublished draft'}</span>;
 }
 
-export default function CourseOfferingsView({ onError }) {
+export default function CourseOfferingsView({ onError, draftOwner }) {
+  const [query, setQuery] = useState('');
+  const [publication, setPublication] = useState('');
   const [terms, setTerms] = useState(null);
   const [termError, setTermError] = useState('');
   const [termRefresh, setTermRefresh] = useState(0);
@@ -30,6 +34,10 @@ export default function CourseOfferingsView({ onError }) {
   const [deleteError, setDeleteError] = useState('');
   const [publicationBusy, setPublicationBusy] = useState(false);
   const [publicationError, setPublicationError] = useState('');
+  const filteredOfferings = (offerings || []).filter(item =>
+    (!publication || Boolean(item.isPublished) === (publication === 'published'))
+    && `${item.course?.courseCode} ${item.course?.title} ${names(item.instructors)}`.toLowerCase().includes(query.trim().toLowerCase())
+  );
 
   useEffect(() => {
     let active = true;
@@ -82,7 +90,7 @@ export default function CourseOfferingsView({ onError }) {
 
   async function remove(slot) {
     const label = slot ? `${slot.type} group ${slot.groupNumber}` : `${offering.course?.courseCode || 'this course'} offering`;
-    if (!window.confirm(`Delete ${label}? ${slot ? 'All weekly meetings in this group will be removed.' : 'All its lecture, tutorial and lab groups will be removed.'} This cannot be undone.`)) return;
+    if (!await askToConfirm(`Delete ${label}? ${slot ? 'All weekly meetings in this group will be removed.' : 'All lecture, tutorial and lab groups will be removed.'} This cannot be undone.`, { title: 'Delete offering', destructive: true })) return;
     setDeleting(true); setDeleteError(''); setNotice('');
     try {
       const data = await api('/course-offerings/' + encodeURIComponent(offering._id) +
@@ -132,13 +140,13 @@ export default function CourseOfferingsView({ onError }) {
 
   if (editing && offering) return <section className="offering-browser">
     <h2>{editing.slotId ? 'Edit slot' : 'Edit offering'} — {offering.course?.courseCode}</h2>
-    <CourseOfferingCreate key={editing.slotId || offering._id} offering={offering} slotId={editing.slotId} onError={onError} onSaved={saved} onCancel={() => setEditing(null)} onReload={() => { setEditing(null); setOffering(null); setDetailError(''); setDetailRefresh(value => value + 1); }} />
+    <CourseOfferingCreate draftOwner={draftOwner} key={editing.slotId || offering._id} offering={offering} slotId={editing.slotId} onError={onError} onSaved={saved} onCancel={() => setEditing(null)} onReload={() => { setEditing(null); setOffering(null); setDetailError(''); setDetailRefresh(value => value + 1); }} />
   </section>;
 
   if (offeringId) return <section className="offering-browser" aria-busy={Boolean(loadingDetails || deleting)}>
     <div className="list-heading offering-browser-heading">
-      <button type="button" className="secondary" disabled={deleting} onClick={() => { setOfferingId(''); setOffering(null); setDetailError(''); setDeleteError(''); }}>Back to term offerings</button>
-      <button type="button" className="secondary" disabled={Boolean(loadingDetails || deleting)} onClick={() => { setOffering(null); setDetailError(''); setDeleteError(''); setDetailRefresh(value => value + 1); }}>Refresh details</button>
+      <ActionButton type="button" className="secondary" disabled={deleting} onClick={() => { setOfferingId(''); setOffering(null); setDetailError(''); setDeleteError(''); }}>Back to term offerings</ActionButton>
+      <ActionButton type="button" className="secondary" disabled={Boolean(loadingDetails || deleting)} onClick={() => { setOffering(null); setDetailError(''); setDeleteError(''); setDetailRefresh(value => value + 1); }}>Refresh details</ActionButton>
     </div>
     {loadingDetails && <p role="status">Loading offering details…</p>}
     {detailError && <p className="alert error" role="alert">{detailError}</p>}
@@ -152,7 +160,7 @@ export default function CourseOfferingsView({ onError }) {
         <div className="offering-browser-heading"><h2>{offering.course?.courseCode || 'Course unavailable'} — {offering.course?.title || 'Catalogue record unavailable'}</h2><PublicationStatus published={offering.isPublished} /></div>
         {!offering.isPublished && <p className="muted">This offering is unpublished and cannot be used for scheduling.</p>}
         <div className="offering-actions">
-          <button
+          <ActionButton
             type="button"
             className="primary"
             disabled={deleting || publicationBusy}
@@ -161,9 +169,9 @@ export default function CourseOfferingsView({ onError }) {
             {publicationBusy
               ? (offering.isPublished ? 'Unpublishing…' : 'Publishing…')
               : (offering.isPublished ? 'Unpublish offering' : 'Publish offering')}
-          </button>
-          <button type="button" className="secondary" disabled={deleting || publicationBusy} onClick={() => { setEditing({ slotId: null }); setNotice(''); setDeleteError(''); setPublicationError(''); }}>Edit offering</button>
-          <button type="button" className="secondary danger" disabled={deleting || publicationBusy || offering.slots.some(slot => slot.assignedCount > 0)} onClick={() => remove()} >Delete offering</button>
+          </ActionButton>
+          <ActionButton type="button" className="secondary" disabled={deleting || publicationBusy} onClick={() => { setEditing({ slotId: null }); setNotice(''); setDeleteError(''); setPublicationError(''); }}>Edit offering</ActionButton>
+          <ActionButton type="button" className="secondary danger" disabled={deleting || publicationBusy || offering.slots.some(slot => slot.assignedCount > 0)} onClick={() => remove()} >Delete offering</ActionButton>
         </div>
         {offering.slots.some(slot => slot.assignedCount > 0) && <p className="muted">Move or remove assigned students before deleting this offering.</p>}
         <dl className="details">
@@ -191,8 +199,8 @@ export default function CourseOfferingsView({ onError }) {
               <td>{slot.instructor ? <>{slot.instructor.fullName}<br /><a href={'mailto:' + slot.instructor.email}>{slot.instructor.email}</a></> : names(offering.instructors)}</td>
               <td>{slot.maxCapacity}</td><td>{slot.assignedCount}</td><td>{slot.remainingCapacity}</td>
               <td><div className="offering-actions">
-                <button type="button" className="secondary" disabled={deleting} aria-label={`Edit ${slot.type} group ${slot.groupNumber}`} onClick={() => { setEditing({ slotId: slot.slotId }); setNotice(''); setDeleteError(''); }}>Edit slot</button>
-                <button type="button" className="secondary danger" disabled={deleting || slot.assignedCount > 0} aria-label={`Delete ${slot.type} group ${slot.groupNumber}`} onClick={() => remove(slot)}>Delete slot</button>
+                <ActionButton type="button" className="secondary" disabled={deleting} aria-label={`Edit ${slot.type} group ${slot.groupNumber}`} onClick={() => { setEditing({ slotId: slot.slotId }); setNotice(''); setDeleteError(''); }}>Edit slot</ActionButton>
+                <ActionButton type="button" className="secondary danger" disabled={deleting || slot.assignedCount > 0} aria-label={`Delete ${slot.type} group ${slot.groupNumber}`} onClick={() => remove(slot)}>Delete slot</ActionButton>
               </div>{slot.assignedCount > 0 && <p className="muted">Move or remove assignments first.</p>}</td>
             </tr>)}</tbody>
           </table></div>}
@@ -211,25 +219,26 @@ export default function CourseOfferingsView({ onError }) {
           {terms?.map(term => <option key={term._id} value={term._id}>{termLabel(term)}</option>)}
         </select>
       </label>
-      <button type="button" className="secondary" disabled={!termId || offerings === null} onClick={refreshList}>Refresh offerings</button>
-      <button type="button" className="secondary" disabled={terms === null} onClick={() => { chooseTerm(''); setTerms(null); setTermError(''); setTermRefresh(value => value + 1); }}>Refresh terms</button>
+      <ActionButton type="button" className="secondary" disabled={!termId || offerings === null} onClick={refreshList}>Refresh offerings</ActionButton>
+      <ActionButton type="button" className="secondary" disabled={terms === null} onClick={() => { chooseTerm(''); setTerms(null); setTermError(''); setTermRefresh(value => value + 1); }}>Refresh terms</ActionButton>
     </div>
     {terms === null && <p role="status">Loading academic terms…</p>}
     {termError && <p className="alert error" role="alert">{termError}</p>}
     {terms?.length === 0 && !termError && <div className="empty"><h2>No academic terms yet</h2><p>Create an academic term, then refresh the terms here.</p></div>}
     {Boolean(terms?.length) && !termId && <div className="empty"><h2>Choose an academic term</h2><p>View its published offerings and unpublished drafts.</p></div>}
-    {termId && <>
-      <div className="list-heading"><span>{termLabel(selectedTerm)}</span><span>{offerings === null ? 'Loading…' : `${offerings.length} offering${offerings.length === 1 ? '' : 's'}`}</span></div>
+    {termId && <><div className="catalogue-filter"><label>Search offerings<input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Course code, title or instructor" /></label><label>Publication status<select value={publication} onChange={event => setPublication(event.target.value)}><option value="">All statuses</option><option value="published">Published</option><option value="draft">Unpublished draft</option></select></label><ActionButton type="button" className="secondary" onClick={() => { setQuery(''); setPublication(''); }}>Clear filters</ActionButton></div>
+      <div className="list-heading"><span>{termLabel(selectedTerm)}</span><span role="status">{offerings === null ? 'Loading…' : `${filteredOfferings.length} of ${offerings.length} offerings`}</span></div>
       {offerings === null && <p role="status">Loading course offerings…</p>}
       {listError && <p className="alert error" role="alert">{listError}</p>}
       {offerings?.length === 0 && !listError && <div className="empty"><h2>No offerings for this term</h2><p>Use Course Catalogue → Create course offering to add one.</p></div>}
-      {Boolean(offerings?.length) && <div className="offering-table-scroll"><table className="management-table">
+      {Boolean(offerings?.length) && !filteredOfferings.length && <div className="empty"><h2>No matching offerings</h2><p>Try another course code, title, instructor or publication status.</p><ActionButton type="button" className="secondary" onClick={() => { setQuery(''); setPublication(''); }}>Clear filters</ActionButton></div>}
+      {Boolean(filteredOfferings.length) && <div className="offering-table-scroll"><table className="management-table">
         <thead><tr><th scope="col">Course code</th><th scope="col">Course name</th><th scope="col">Publication status</th><th scope="col">Instructors</th><th scope="col">Eligible groups</th><th scope="col">Slots</th><th scope="col">Details</th></tr></thead>
-        <tbody>{offerings.map(item => <tr key={item._id}>
+        <tbody>{filteredOfferings.map(item => <tr key={item._id}>
           <td>{item.course?.courseCode || 'Unavailable'}</td><td>{item.course?.title || 'Catalogue record unavailable'}</td>
           <td><PublicationStatus published={item.isPublished} /></td><td>{names(item.instructors)}</td>
           <td>{item.eligibleGroups.map(group => `${group.major} / semester ${group.semester}`).join(', ') || 'None specified'}</td>
-          <td>{item.slots.length}</td><td><button type="button" className="secondary" aria-label={`View details for ${item.course?.courseCode || 'course offering'}`} onClick={() => openOffering(item._id)}>View details</button></td>
+          <td>{item.slots.length}</td><td><ActionButton type="button" className="secondary" aria-label={`View details for ${item.course?.courseCode || 'course offering'}`} onClick={() => openOffering(item._id)}>View details</ActionButton></td>
         </tr>)}</tbody>
       </table></div>}
     </>}

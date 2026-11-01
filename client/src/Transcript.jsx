@@ -1,3 +1,4 @@
+import ActionButton from './ui/ActionButton';
 import { useEffect, useState } from 'react';
 import { api, apiDownload, saveFile } from './api';
 
@@ -65,8 +66,8 @@ export default function Transcript({ path, onError }) {
             {years.list.map(value => <option key={value} value={value}>{value}</option>)}
           </select>
         </label>
-        {data && <button type="button" className="secondary" disabled={download.busy} onClick={downloadPdf}>
-          {download.busy ? 'Preparing PDF…' : `Download ${data.year} transcript (PDF)`}</button>}
+        {data && <ActionButton type="button" className="secondary" disabled={download.busy} onClick={downloadPdf}>
+          {download.busy ? 'Preparing PDF…' : `Download ${data.year} transcript (PDF)`}</ActionButton>}
       </div>
       {data && download.busy && <p className="muted" role="status">Preparing the {data.year} transcript PDF…</p>}
       {data && download.error && download.year === data.year &&
