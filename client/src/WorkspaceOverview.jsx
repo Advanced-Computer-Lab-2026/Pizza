@@ -1,38 +1,43 @@
 import ActionButton from './ui/ActionButton';
 import Icon from './ui/Icon';
+import { homeLinksFor } from './workspaceNavigation';
 
-function linksFor(profile) {
-  if (profile.role === 'Student') return [
-    { tab: 'weeklySchedule', icon: 'calendar', title: 'Your weekly schedule', copy: 'See your classes and available days' },
-    { tab: 'notifications', icon: 'bell', title: 'University updates', copy: 'Stay up to date with your account' },
-    profile.student?.studentType === 'Advising'
-      ? { tab: 'schedulingPreferences', icon: 'clock', title: 'Scheduling preferences', copy: 'Make your academic week work for you' }
-      : { tab: 'profile', icon: 'user', title: 'Academic information', copy: 'Your student details, in one place' }
-  ];
-  if (profile.role === 'Advisor') return [
-    { tab: 'advisingStudents', icon: 'people', title: 'Advising students', copy: 'Find students and review their progress' },
-    { tab: 'weeklySchedule', icon: 'calendar', title: 'Weekly schedules', copy: 'Explore a student’s academic week' },
-    { tab: 'notifications', icon: 'bell', title: 'University updates', copy: 'Review your latest notifications' }
-  ];
-  return [
-    { tab: 'students', icon: 'people', title: 'Student directory', copy: 'Find students and manage advising' },
-    { tab: 'courses', icon: 'book', title: 'Course catalogue', copy: 'Manage curriculum and course offerings' },
-    { tab: 'academicTerms', icon: 'calendar', title: 'Academic terms', copy: 'Plan term dates and deadlines' }
-  ];
-}
+const descriptions = {
+  weeklySchedule: 'See meetings, rooms and available days',
+  notifications: 'Stay up to date with university updates',
+  schedulingPreferences: 'Share the days and times that work for you',
+  academicHistory: 'Review courses, results and transcripts',
+  advisingStudents: 'Review student progress and prepare advising drafts',
+  students: 'Find students and open their academic details',
+  standardSchedules: 'Prepare templates and assign study groups',
+  advisors: 'Manage the university’s advising team',
+  courses: 'Manage curriculum and course offerings',
+  academicTerms: 'Plan teaching dates and academic deadlines'
+};
+const guidance = {
+  Administrator: ['Prepare the academic term', 'Set dates and deadlines, maintain catalogue courses, and review offering availability before scheduling begins.'],
+  Coordinator: ['Keep advising moving', 'Review student progress, coordinate advisor assignments, and prepare standard schedules for normal students.'],
+  Advisor: ['Support the next academic step', 'Open a student by name, review their academic history and preferences, then prepare an advising draft.'],
+  Student: ['Make time for what comes next', 'Check your timetable and university updates regularly. Your account and academic details are available from your name at the top right.']
+};
 
 export default function WorkspaceOverview({ profile, onNavigate }) {
+  const links = homeLinksFor(profile);
+  const primary = links[0];
+  const firstName = profile.fullName?.trim().replace(/^(?:(?:prof|dr|mr|ms|mrs)\.?\s+)+/i, '').split(/\s+/)[0] || 'back';
+  const [title, description] = guidance[profile.role] || guidance.Student;
   return <>
     <section className="overview-hero">
-      <div><p className="eyebrow">YOUR ACADEMIC WORKSPACE</p><h2>Welcome, {profile.fullName?.split(' ')[0]}.</h2>
-        <p>{profile.role === 'Student' ? 'A little more clarity for your academic journey. Your schedule, university updates and next steps, together.' : 'Bring every academic detail into focus. Manage schedules, support students and keep the term moving.'}</p>
+      <div><p className="eyebrow">YOUR {profile.role.toUpperCase()} WORKSPACE</p><h2>Welcome, {firstName}.</h2>
+        <p>{profile.role === 'Student' ? 'Your academic week starts here. Find your schedule, follow university updates and plan your next step.' : 'Your starting point for academic planning, student support and a well-organized term.'}</p>
       </div>
-      <ActionButton type="button" className="secondary" onClick={() => onNavigate('weeklySchedule')}><Icon name="calendar"/>Open weekly schedule</ActionButton>
+      {primary && <ActionButton type="button" className="secondary" onClick={() => onNavigate(primary.tab)}><Icon name={primary.icon}/>{primary.label}</ActionButton>}
     </section>
-    <div className="quick-links">{linksFor(profile).map(item =>
+    <div className="quick-links">{links.map(item =>
       <ActionButton type="button" key={item.tab} className="quick-link" onClick={() => onNavigate(item.tab)}>
-        <Icon name={item.icon} size={20}/><span><strong>{item.title}</strong><small>{item.copy}</small></span><Icon name="chevron" size={15}/>
+        <Icon name={item.icon} size={20}/><span><strong>{item.label}</strong><small>{descriptions[item.tab]}</small></span><Icon name="chevron" size={15}/>
       </ActionButton>
     )}</div>
+    <section className="home-guidance"><span className="home-guidance-icon"><Icon name="shield" size={23}/></span><div><p className="eyebrow">NEXT STEPS</p><h2>{title}</h2><p className="muted">{description}</p></div></section>
   </>;
 }

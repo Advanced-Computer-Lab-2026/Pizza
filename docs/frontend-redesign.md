@@ -44,3 +44,11 @@ The tests cover API error handling, meeting conflicts, resource conflicts, chain
 ## Grading boundary
 
 The original non-functional grading workbook is not present in this checkout. This implementation addresses the stated frontend criteria; it is not evidence of a guaranteed grade, formal WCAG certification, a performance/load audit or compliance with backend/deployment requirements. Evaluate the original rubric separately, including any system-wide security, availability and concurrency criteria outside frontend scope.
+
+## Home and navigation update
+
+Each role now lands on a dedicated Home page, separate from My profile. Profile access is the account button at the top right, with a user icon and an accessible name. The footer has been removed. Navigation is fixed below the header, scrolls independently and collapses to an icon rail; the toggle exposes its expanded state, and Escape collapses the panel and returns focus to the toggle. Narrow screens start collapsed and expand over the page with a dismiss control.
+
+`src/workspaceNavigation.js` supplies both sidebar entries and Home shortcuts from the existing backend permissions. Coordinators no longer see administrator-only catalogue or academic-term tools; administrators do not see coordinator-only standard schedules. Normal students do not see advising-only wallet, history or preference tools. Profile is available from the account control and has no sidebar entry.
+
+In the administrator/coordinator student directory, each student's name now opens their details. The redundant View Details button and its action column were removed. Advisor directories already use student names for navigation.

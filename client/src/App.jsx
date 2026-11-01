@@ -13,14 +13,17 @@ import AdvisingDraftSchedule from './AdvisingDraftSchedule';
 import FeedbackLayer from './ui/FeedbackLayer';
 import WorkspaceOverview from './WorkspaceOverview';
 import Breadcrumbs from './ui/Breadcrumbs';
+import { canAccessPage, navigationFor } from './workspaceNavigation';
 import { askToConfirm } from './ui/feedback';
 import Icon from './ui/Icon';
 import DraftBar from './ui/DraftBar';
 import { useLocalDraft } from './ui/useLocalDraft';
 import './App.css';
 import './design.css';
+import './workspace.css';
 
 const pageTitles = {
+  home: 'Home',
   profile: 'My profile', weeklySchedule: 'Weekly schedule', wallet: 'My wallet',
   academicHistory: 'My academic history', schedulingPreferences: 'Scheduling preferences',
   advisingStudents: 'Advising students', advisingDraft: 'Advising draft schedule',
@@ -30,6 +33,7 @@ const pageTitles = {
 };
 
 const pageDescriptions = {
+  home: 'Your academic workspace, with the tools and next steps for your role.',
   profile: 'Your university account and academic information.',
   weeklySchedule: 'Your current term, weekly meetings and available days off.',
   wallet: 'Your wallet balance, refund credits and payment debits.',
@@ -102,7 +106,12 @@ function App() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [tab, setTab] = useState('profile');
+  const [tab, setTab] = useState('home');
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    if (window.matchMedia('(max-width: 800px)').matches) return true;
+    try { return localStorage.getItem('guc:sidebar-collapsed') === 'true'; } catch { return false; }
+  });
+  const sidebarToggle = useRef(null);
   const [courseEditorOpen, setCourseEditorOpen] = useState(false);
   const [termEditorOpen, setTermEditorOpen] = useState(false);
   const [csvImportOpen, setCsvImportOpen] = useState(false);
@@ -253,7 +262,7 @@ function App() {
     event.preventDefault(); setBusy(true); setError(''); setNotice('');
     try {
       const data = await api('/auth/login', { method: 'POST', body: { email, password } });
-      setProfile(data.user); setPassword(''); setTab('profile');
+      setProfile(data.user); setPassword(''); setTab('home');
       const details = await api('/me');
       setProfile(details.profile);
       await loadNotifications();
@@ -914,13 +923,37 @@ function App() {
   const termInvalidReason = Object.entries(academicTermForm).some(([,value]) => !value) ? 'Complete all term details and required dates.' : academicTermForm.termStart >= academicTermForm.termEnd ? 'The term end must follow the term start.' : academicTermForm.teachingStart > academicTermForm.teachingEnd || academicTermForm.teachingStart < academicTermForm.termStart || academicTermForm.teachingEnd > academicTermForm.termEnd ? 'Teaching dates must be ordered and fall within the term.' : '';
   const courseInvalidReason = !courseForm.courseCode.trim() || !courseForm.title.trim() || !Number.isInteger(Number(courseForm.credits)) || Number(courseForm.credits) < 1 || !Number.isInteger(Number(courseForm.recommendedSemester)) || Number(courseForm.recommendedSemester) < 1 ? 'Enter a course code, title, positive credit hours and a recommended semester.' : '';
 
+  function toggleSidebar() {
+    const collapsed = !sidebarCollapsed;
+    setSidebarCollapsed(collapsed);
+    try { localStorage.setItem('guc:sidebar-collapsed', String(collapsed)); } catch { /* Navigation still works without storage. */ }
+  }
+
+  function navigateWorkspace(page) {
+    if (!canAccessPage(profile, page)) return;
+    setTab(page); setError(''); setNotice('');
+    if (window.matchMedia('(max-width: 800px)').matches) setSidebarCollapsed(true);
+    if (page === 'weeklySchedule') setScheduleStudentId('');
+    if (page === 'students') { setSelectedStudent(null); setStudentHistoryOpen(false); loadStudents(); loadStudentFilterOptions(); }
+    if (page === 'courses') loadCourses();
+    if (page === 'academicTerms') loadAcademicTerms();
+    if (page === 'advisors') loadAdvisors();
+    if (page === 'notifications') refreshNotifications();
+  }
+
   if (loading) return <main className="loading" role="status">Opening your account…</main>;
 
-  return <div className={profile ? 'portal' : 'portal auth-portal'}>
+  return <div className={profile ? `portal has-workspace${sidebarCollapsed ? ' sidebar-collapsed' : ''}` : 'portal auth-portal'}>
     <FeedbackLayer />
     <a className="skip-link" href="#main-content">Skip to main content</a>
-    <header className="topbar"><ActionButton type="button" className="brand" onClick={() => { setTab('profile'); setError(''); setNotice(''); }}><span className="brand-mark">GUC</span><span className="brand-words"><strong>University Schedule</strong><small>Academic management system</small></span></ActionButton><span className="workspace-tag"><Icon name="shield" size={15}/>German University in Cairo</span>
-      {profile && <div className="topbar-account"><span className="topbar-user"><strong>{profile.fullName}</strong><small>{profile.role}</small></span><ActionButton className="secondary" disabled={busy} onClick={logout}><Icon name="logout" size={16} />Log out</ActionButton></div>}
+    <header className="topbar">
+      {profile && <ActionButton ref={sidebarToggle} type="button" className="sidebar-toggle" aria-label={sidebarCollapsed ? 'Expand navigation' : 'Collapse navigation'} title={sidebarCollapsed ? 'Expand navigation' : 'Collapse navigation'} aria-expanded={!sidebarCollapsed} aria-controls="workspace-navigation" onClick={toggleSidebar}><Icon name={sidebarCollapsed ? 'menu' : 'panel'} size={21}/></ActionButton>}
+      <ActionButton type="button" className="brand" onClick={() => { setTab('home'); setError(''); setNotice(''); }}><span className="brand-mark">GUC</span><span className="brand-words"><strong>University Schedule</strong><small>Academic management system</small></span></ActionButton>
+      <span className="workspace-tag"><Icon name="shield" size={15}/>German University in Cairo</span>
+      {profile && <div className="topbar-account">
+        <ActionButton type="button" className={tab === 'profile' ? 'account-profile active' : 'account-profile'} aria-label={`Open profile for ${profile.fullName}`} aria-current={tab === 'profile' ? 'page' : undefined} title="My profile" onClick={() => navigateWorkspace('profile')}><span className="account-user-icon"><Icon name="user" size={20}/></span><span className="topbar-user"><strong>{profile.fullName}</strong><small>{profile.role}</small></span><Icon name="chevron" size={12}/></ActionButton>
+        <ActionButton className="secondary" disabled={busy} onClick={logout}><Icon name="logout" size={16} />Log out</ActionButton>
+      </div>}
     </header>
     {!profile ? <main className="auth-layout" id="main-content" tabIndex={-1}>
       <section className="welcome"><div className="flag-stripe" aria-hidden="true"><i/><i/><i/></div><p className="eyebrow">GERMAN UNIVERSITY IN CAIRO</p><h1>A clearer path<br />through your <em>academic week.</em></h1>
@@ -946,85 +979,33 @@ function App() {
         <p className="account-note">Accounts are provided by the university. Only active accounts can log in.</p>
       </section>
     </main> : <main className="account-layout">
-      <aside aria-label="Main navigation">
-        <div className="sidebar-intro"><span className="sidebar-emblem" aria-hidden="true">✦</span><span><strong>Academic workspace</strong><small>UNIVERSITY PORTAL</small></span></div>
+      <aside id="workspace-navigation" aria-label="Main navigation" onKeyDown={event => {
+        if (event.key === 'Escape' && !sidebarCollapsed) { setSidebarCollapsed(true); sidebarToggle.current?.focus(); }
+      }}>
+        <div className="sidebar-intro"><span className="sidebar-emblem" aria-hidden="true">✦</span><span><strong>Academic workspace</strong><small>{profile.role.toUpperCase()} PORTAL</small></span></div>
         <p className="eyebrow">NAVIGATION</p>
-        <ActionButton className={tab === 'profile' ? 'nav active' : 'nav'} onClick={() => { setTab('profile'); setError(''); }}><Icon name="user"/>My profile</ActionButton>
-        <ActionButton className={tab === 'weeklySchedule' ? 'nav active' : 'nav'} onClick={() => {
-          setScheduleStudentId(''); setTab('weeklySchedule'); setError(''); setNotice('');
-        }}><Icon name="calendar"/>{profile.role === 'Student' ? 'My weekly schedule' : 'Weekly schedules'}</ActionButton>
-        {profile.role === 'Student' && profile.student?.studentType === 'Advising' &&
-          <ActionButton className={tab === 'wallet' ? 'nav active' : 'nav'} onClick={() => { setTab('wallet'); setError(''); setNotice(''); }}><Icon name="wallet"/>My wallet</ActionButton>}
-        {profile.role === 'Student' && profile.student?.studentType === 'Advising' &&
-          <ActionButton className={tab === 'academicHistory' ? 'nav active' : 'nav'} onClick={() => { setTab('academicHistory'); setError(''); setNotice(''); }}><Icon name="book"/>My academic history</ActionButton>}
-        {profile.role === 'Student' && profile.student?.studentType === 'Advising' &&
-          <ActionButton className={tab === 'schedulingPreferences' ? 'nav active' : 'nav'} onClick={() => { setTab('schedulingPreferences'); setError(''); setNotice(''); }}
-  >
-    <Icon name="clock"/>Scheduling preferences
-  </ActionButton>}
-        {profile.role === 'Advisor' &&
-          <ActionButton className={tab === 'advisingStudents' ? 'nav active' : 'nav'} onClick={() => { setTab('advisingStudents'); setError(''); setNotice(''); }}><Icon name="people"/>Advising students</ActionButton>}
-        <ActionButton className={tab === 'notifications' ? 'nav active' : 'nav'} disabled={busy} onClick={() => { setTab('notifications'); refreshNotifications(); }}><Icon name="bell"/>Notifications {unread > 0 && <span className="badge">{unread}</span>}</ActionButton>
-        {(profile.role === 'Coordinator' || profile.role === 'Administrator') && (
-          <>
-            <ActionButton
-              className={tab === 'academicTerms' ? 'nav active' : 'nav'}
-              disabled={busy}
-              onClick={() => {
-                setTab('academicTerms');
-                setError('');
-                setNotice('');
-                loadAcademicTerms();
-              }}
-            >
-              <Icon name="calendar"/>Academic terms
-            </ActionButton>
-
-            <ActionButton
-              className={['courses', 'createOffering', 'offerings'].includes(tab) ? 'nav active' : 'nav'}
-              disabled={busy}
-              onClick={() => {
-                setTab('courses');
-                setError('');
-                setNotice('');
-                loadCourses();
-              }}
-            >
-              <Icon name="book"/>Course catalogue
-            </ActionButton>
-
-            <ActionButton className={tab === 'advisors' ? 'nav active' : 'nav'} disabled={busy} onClick={() => { setTab('advisors'); setError(''); setNotice(''); loadAdvisors(); }}><Icon name="people"/>Advisors</ActionButton>
-
-            <ActionButton className={tab === 'students' ? 'nav active' : 'nav'} disabled={busy} onClick={() => { setTab('students'); setError(''); setNotice(''); setSelectedStudent(null); loadStudentFilterOptions(); setStudents([]); setStudentCursor(null); loadStudents(); }}><Icon name="people"/>Students</ActionButton>
-
-            {profile.role === 'Coordinator' && (
-              <ActionButton
-                className={tab === 'standardSchedules' ? 'nav active' : 'nav'}
-                disabled={busy}
-                onClick={() => {
-                  setTab('standardSchedules');
-                  setError('');
-                  setNotice('');
-                }}
-              >
-                <Icon name="grid"/>Standard schedules
-              </ActionButton>
-            )}
-          </>
-        )}
+        <nav className="workspace-nav" aria-label="Workspace pages">
+          {navigationFor(profile).map(item => <ActionButton type="button" key={item.tab}
+            className={(tab === item.tab || (item.tab === 'courses' && ['createOffering', 'offerings'].includes(tab))) ? 'nav active' : 'nav'}
+            aria-label={item.label} title={item.label} onClick={() => navigateWorkspace(item.tab)}>
+            <Icon name={item.icon}/><span className="nav-label">{item.label}</span>
+            {item.tab === 'notifications' && unread > 0 && <span className="badge" aria-label={`${unread} unread notifications`}>{unread}</span>}
+          </ActionButton>)}
+        </nav>
         <div className="sidebar-bottom"><Icon name="shield" size={19}/><span>German University in Cairo<br/>Plan with clarity. Learn with purpose.</span></div>
       </aside>
+      {!sidebarCollapsed && <button type="button" className="sidebar-backdrop" aria-label="Close navigation overlay" onClick={() => { setSidebarCollapsed(true); sidebarToggle.current?.focus(); }}/>}
       <section className="account-content" id="main-content" tabIndex={-1}>
         <Breadcrumbs items={[
-          { label: 'Home', onClick: () => { setTab('profile'); setError(''); setNotice(''); } },
+          { label: 'Home', onClick: () => { setTab('home'); setError(''); setNotice(''); } },
           ...(['createOffering', 'offerings'].includes(tab) ? [{ label: 'Course catalogue', onClick: () => { setTab('courses'); loadCourses(); } }] : []),
           ...(tab === 'advisingDraft' ? [{ label: 'Students', onClick: () => setTab(profile.role === 'Advisor' ? 'advisingStudents' : 'students') }] : []),
           ...(tab === 'courses' && courseEditorOpen ? [{ label: 'Course catalogue', onClick: () => setCourseEditorOpen(false) }] : []),
           ...(tab === 'academicTerms' && termEditorOpen ? [{ label: 'Academic terms', onClick: () => setTermEditorOpen(false) }] : []),
-          ...(tab !== 'profile' ? [{ label: tab === 'courses' && courseEditorOpen ? selectedCourse ? 'Edit course' : 'Create course' : tab === 'academicTerms' && termEditorOpen ? selectedAcademicTerm ? 'Edit academic term' : 'Create academic term' : pageTitles[tab] }] : [])
+          ...(tab !== 'home' ? [{ label: tab === 'courses' && courseEditorOpen ? selectedCourse ? 'Edit course' : 'Create course' : tab === 'academicTerms' && termEditorOpen ? selectedAcademicTerm ? 'Edit academic term' : 'Create academic term' : pageTitles[tab] }] : [])
         ]}/>
         <p className="eyebrow">{profile.role} · UNIVERSITY PORTAL</p>
-        <h1 ref={pageHeading} tabIndex={-1}>{pageTitles[tab] || 'Students'}</h1>
+        <h1 ref={pageHeading} tabIndex={-1}>{tab === 'home' ? `${profile.role === 'Student' && profile.student?.studentType === 'Advising' ? 'Advising student' : profile.role} home` : pageTitles[tab] || 'Students'}</h1>
         <p className="muted page-description">{pageDescriptions[tab] || pageDescriptions.students}</p>
         {notice && <p className="alert success" role="status">{notice}</p>}
         {error && <p className="alert error" role="alert">{error}</p>}
@@ -1050,17 +1031,11 @@ function App() {
 role={profile.role} studentId={scheduleStudentId} onError={handleError} onBack={scheduleStudentId ? () => setTab(profile.role === 'Advisor' ? 'advisingStudents' : 'students') : undefined} /> : ['createOffering', 'offerings'].includes(tab) ? <>
           <ActionButton type="button" className="secondary back-action" onClick={() => { setTab('courses'); setError(''); setNotice(''); loadCourses(); }}><Icon name="arrow"/>Return to course catalogue</ActionButton>
           {tab === 'createOffering' ? <CourseOfferingCreate draftOwner={profile.id} onError={handleError} onCancel={() => { setTab('courses'); loadCourses(); }} /> : <CourseOfferingsView draftOwner={profile.id} onError={handleError} />}
-        </> : tab === 'standardSchedules' ? <ScheduleTemplatesView draftOwner={profile.id} onError={handleError} /> : tab === 'profile' ? <><WorkspaceOverview profile={profile} onNavigate={page => {
-            setTab(page); setError(''); setNotice('');
-            if (page === 'students') { loadStudents(); loadStudentFilterOptions(); }
-            if (page === 'courses') loadCourses();
-            if (page === 'academicTerms') loadAcademicTerms();
-            if (page === 'notifications') refreshNotifications();
-          }}/><section className="profile-card">
+        </> : tab === 'standardSchedules' ? <ScheduleTemplatesView draftOwner={profile.id} onError={handleError} /> : tab === 'home' ? <WorkspaceOverview profile={profile} onNavigate={navigateWorkspace}/> : tab === 'profile' ? <section className="profile-card">
           <div className="profile-heading"><div className="avatar">{profile.fullName?.split(' ').map(part => part[0]).slice(0, 2).join('')}</div><div><h2>{profile.fullName}</h2><p className="muted">{profile.student ? profile.student.studentType + ' student' : profile.role}</p></div></div>
           <dl className="details"><div><dt>Full name</dt><dd>{profile.fullName}</dd></div><div><dt>GUC email</dt><dd>{profile.email}</dd></div><div><dt>Role</dt><dd>{profile.role}</dd></div>
             {profile.student && <><div><dt>Student ID</dt><dd>{profile.student.studentId}</dd></div><div><dt>Student type</dt><dd>{profile.student.studentType}</dd></div><div><dt>Major</dt><dd>{profile.student.major}</dd></div><div><dt>Current semester</dt><dd>{profile.student.currentSemester}</dd></div><div><dt>Academic standing</dt><dd>{profile.student.academicStanding}</dd></div><div><dt>Assigned advisor</dt><dd>{profile.student.assignedAdvisor ? <>{profile.student.assignedAdvisor.fullName}<br /><a href={'mailto:' + profile.student.assignedAdvisor.email}>{profile.student.assignedAdvisor.email}</a></> : 'Not assigned'}</dd></div><div><dt>Schedule status</dt><dd>{displayStatus(profile.student.scheduleStatus)}</dd></div></>}
-          </dl></section></> :
+          </dl></section> :
           tab === 'notifications' ? <section className="notification-section" aria-busy={busy}>
             <div className="list-heading"><span>{unread} unread</span><ActionButton className="secondary" disabled={busy} onClick={() => refreshNotifications()}>Refresh</ActionButton></div>
             {!notifications.length && <div className="empty"><h2>{busy ? 'Loading updates…' : 'You are all caught up'}</h2><p>Your in-app notifications will appear here.</p></div>}
@@ -2272,14 +2247,13 @@ role={profile.role} studentId={scheduleStudentId} onError={handleError} onBack={
                               <th scope="col">Blocking Step</th>
                               <th scope="col">Last Update</th>
                               <th scope="col">Account</th>
-                              <th scope="col">Action</th>
                             </tr>
                           </thead>
                           <tbody>
                             {students.map(s => (
                               <tr key={s._id}>
                                 <td><span className="student-id-pill">{s.studentId}</span></td>
-                                <td><strong>{s.user.fullName}</strong></td>
+                                <td><ActionButton type="button" className="student-link" disabled={busy} onClick={() => selectStudent(s._id)} aria-label={`Open details for ${s.user.fullName} (${s.studentId})`}>{s.user.fullName}</ActionButton></td>
                                 <td><a className="email-link" href={'mailto:' + s.user.email}>{s.user.email}</a></td>
                                 <td>
                                   <span className={`status-badge ${s.studentType === 'Advising' ? 'badge-type-advising' : 'badge-type-normal'}`}>
@@ -2329,11 +2303,6 @@ role={profile.role} studentId={scheduleStudentId} onError={handleError} onBack={
                                     {s.user.accountStatus}
                                   </span>
                                 </td>
-                                <td>
-                                  <ActionButton className="table-action-view" disabled={busy} onClick={() => selectStudent(s._id)}>
-                                    View Details →
-                                  </ActionButton>
-                                </td>
                               </tr>
                             ))}
                           </tbody>
@@ -2359,7 +2328,6 @@ role={profile.role} studentId={scheduleStudentId} onError={handleError} onBack={
                   </section>}
       </section>
     </main>}
-    <footer>German University in Cairo <span>Student & advising portal</span></footer>
   </div>;
 }
 export default App;

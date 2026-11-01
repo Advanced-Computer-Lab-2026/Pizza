@@ -1,4 +1,7 @@
 const paths = {
+  home: <><path d="m3 10 9-7 9 7v11h-6v-7H9v7H3V10Z"/></>,
+  panel: <><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16m7-12-3 4 3 4"/></>,
+  menu: <path d="M4 6h16M4 12h16M4 18h16"/>,
   edit: <><path d="m15 4 5 5M4 20l5-1L21 7l-5-5L4 14v6Z"/></>,
   trash: <><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></>,
   download: <><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></>,
