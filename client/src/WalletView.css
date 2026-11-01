@@ -1,14 +1,14 @@
-.wallet-view { background: white; border: 1px solid #dfe6e0; border-radius: 8px; padding: 24px; margin-top: 24px; min-width: 0; }
-.wallet-balance { font-size: 32px; font-weight: 700; color: #173f35; margin: 16px 0 32px; }
+.wallet-view { background: white; border: 1px solid var(--line); border-radius: 8px; padding: 24px; margin-top: 24px; min-width: 0; }
+.wallet-balance { font-size: 32px; font-weight: 700; color: var(--crimson); margin: 16px 0 32px; }
 .wallet-history-scroll { overflow-x: auto; margin: 20px 0; }
-.wallet-history-scroll:focus-visible { outline: 2px solid #173f35; outline-offset: 3px; }
+.wallet-history-scroll:focus-visible { outline: 2px solid var(--crimson); outline-offset: 3px; }
 .wallet-view table { width: 100%; border-collapse: collapse; text-align: left; font-size: 14px; }
-.wallet-view caption { text-align: left; margin-bottom: 12px; color: #63716a; }
-.wallet-view th, .wallet-view td { padding: 12px; border-bottom: 1px solid #dfe6e0; vertical-align: top; }
-.wallet-view thead { background: #f4f8f5; }
+.wallet-view caption { text-align: left; margin-bottom: 12px; color: var(--muted); }
+.wallet-view th, .wallet-view td { padding: 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.wallet-view thead { background: #f8f8fb; }
 .wallet-view td:nth-child(4), .wallet-view td:last-child { white-space: nowrap; }
-.wallet-credit { color: #23563f; font-weight: 600; }
+.wallet-credit { color: var(--crimson); font-weight: 600; }
 .wallet-debit { color: #9c3030; font-weight: 600; }
 .wallet-reference { min-width: 210px; overflow-wrap: anywhere; }
 .wallet-reference p { margin: 0 0 8px; }
-.wallet-reference span { font-size: 12px; color: #63716a; }
+.wallet-reference span { font-size: 12px; color: var(--muted); }

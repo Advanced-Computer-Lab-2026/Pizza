@@ -1,3 +1,4 @@
+import ActionButton from './ui/ActionButton';
 import { useId, useState } from 'react';
 
 export default function RegisteredCourses({ registration }) {
@@ -14,11 +15,11 @@ export default function RegisteredCourses({ registration }) {
               <caption>Registered courses for the current academic term. Select a course to view its assigned groups and meetings.</caption>
               <thead><tr><th scope="col">Course code</th><th scope="col">Course name</th><th scope="col">Credit hours</th></tr></thead>
               <tbody>{registration.courses.map(course => <tr key={course.id}>
-                <td><button type="button" className="registered-course-select" aria-expanded={selected?.id === course.id}
+                <td><ActionButton type="button" className="registered-course-select" aria-expanded={selected?.id === course.id}
                   aria-controls={detailsId} onClick={() => setSelectedId(selectedId === course.id ? null : course.id)}
                   aria-label={`View assigned details for ${course.courseCode || 'unavailable course'}`}>
                   {course.courseCode || 'Unavailable'}
-                </button></td><td>{course.courseName || 'Course details unavailable'}</td>
+                </ActionButton></td><td>{course.courseName || 'Course details unavailable'}</td>
                 <td>{course.creditHours ?? 'Unavailable'}</td>
               </tr>)}</tbody>
               <tfoot><tr><th scope="row" colSpan={2}>Total registered credit hours</th><td>{registration.totalCreditHours ?? 'Unavailable'}</td></tr></tfoot>

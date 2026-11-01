@@ -1,5 +1,10 @@
+import ActionButton from './ui/ActionButton';
 import { useEffect, useState } from 'react';
 import { api } from './api';
+import DraftBar from './ui/DraftBar';
+import { useLocalDraft } from './ui/useLocalDraft';
+import { showToast } from './ui/feedback';
+import Icon from './ui/Icon';
 import './SchedulingPreferences.css';
 
 const preferenceTypes = [
@@ -57,10 +62,20 @@ function needsGroup(type) {
   return type === 'PreferredGroup';
 }
 
-export default function SchedulingPreferences({ onError }) {
+function invalidPreference(item) {
+  if (!Number.isInteger(Number(item.priority)) || Number(item.priority) < 1) return 'Choose a positive whole-number priority.';
+  if (needsDay(item.type) && !item.day) return 'Choose a day for this preference.';
+  if (needsTime(item.type) && (!item.startTime || !item.endTime || item.startTime >= item.endTime)) return 'Set a time range with an end later than its start.';
+  if (needsGroup(item.type) && (!Number.isInteger(Number(item.groupNumber)) || Number(item.groupNumber) < 1)) return 'Choose a positive whole-number group.';
+  return '';
+}
+
+export default function SchedulingPreferences({ onError, draftOwner }) {
   const [term, setTerm] = useState(null);
+  const localDraft = useLocalDraft(`${draftOwner}:preferences:${term?._id || term?.termCode || 'current'}`);
   const [preferences, setPreferences] = useState([]);
   const [note, setNote] = useState('');
+  const [saved, setSaved] = useState({ preferences: [], note: '' });
   const [newPreference, setNewPreference] = useState(createEmptyPreference());
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -68,26 +83,19 @@ export default function SchedulingPreferences({ onError }) {
   const [localError, setLocalError] = useState('');
 
   useEffect(() => {
-    loadPreferences();
-  }, []);
-
-  async function loadPreferences() {
-    setLoading(true);
-    setLocalError('');
-    setMessage('');
-
-    try {
-      const data = await api('/scheduling-preferences');
-
+    let active = true;
+    api('/scheduling-preferences').then(data => {
+      if (!active) return;
+      const loadedPreferences = data.schedulingPreferences?.preferences || [];
+      const loadedNote = data.schedulingPreferences?.note || '';
       setTerm(data.term || null);
-      setPreferences(data.schedulingPreferences?.preferences || []);
-      setNote(data.schedulingPreferences?.note || '');
-    } catch (err) {
-      onError(err);
-    } finally {
-      setLoading(false);
-    }
-  }
+      setPreferences(loadedPreferences);
+      setNote(loadedNote);
+      setSaved({ preferences: loadedPreferences, note: loadedNote });
+    }).catch(err => { if (active) onError(err); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [onError]);
 
   function updateNewPreference(field, value) {
     setNewPreference(current => ({
@@ -151,6 +159,7 @@ export default function SchedulingPreferences({ onError }) {
 
     setPreferences(current => [...current, item]);
     setNewPreference(createEmptyPreference());
+    showToast('Preference added to your draft. Save to keep it.');
   }
 
   function updatePreference(index, field, value) {
@@ -215,8 +224,12 @@ export default function SchedulingPreferences({ onError }) {
       });
 
       setTerm(data.term || term);
-      setPreferences(data.schedulingPreferences?.preferences || cleanPreferences);
-      setNote(data.schedulingPreferences?.note || note);
+      const savedPreferences = data.schedulingPreferences?.preferences || cleanPreferences;
+      const savedNote = data.schedulingPreferences?.note || note;
+      setPreferences(savedPreferences);
+      setNote(savedNote);
+      setSaved({ preferences: savedPreferences, note: savedNote });
+      localDraft.clear();
       setMessage(data.message || 'Scheduling preferences saved successfully.');
     } catch (err) {
       onError(err);
@@ -230,6 +243,9 @@ export default function SchedulingPreferences({ onError }) {
     : null;
 
   const deadlinePassed = deadline ? new Date() >= deadline : false;
+  const hasUnsavedChanges = note !== saved.note || JSON.stringify(preferences) !== JSON.stringify(saved.preferences);
+  const newPreferenceReason = invalidPreference(newPreference);
+  const savedPreferenceReason = preferences.map(invalidPreference).find(Boolean) || '';
 
   if (loading) {
     return (
@@ -241,7 +257,7 @@ export default function SchedulingPreferences({ onError }) {
 
   return (
     <section className="scheduling-preferences">
-      <div className="advisor-form">
+      <div className="advisor-form preference-builder-card">
         <h2>Advising Scheduling Preferences</h2>
 
         {term && (
@@ -276,7 +292,7 @@ export default function SchedulingPreferences({ onError }) {
           </p>
         )}
 
-        <div style={{ marginTop: '1.5rem' }}>
+        <div className="preference-builder">
           <h3>Add a Preference</h3>
 
           <div className="filters-grid">
@@ -379,18 +395,22 @@ export default function SchedulingPreferences({ onError }) {
             </div>
           </div>
 
-          <button
+          <ActionButton
             type="button"
             className="secondary"
-            disabled={saving || deadlinePassed}
+            disabled={saving || deadlinePassed || Boolean(newPreferenceReason)}
+            title={deadlinePassed ? 'The advising deadline has passed' : newPreferenceReason || undefined}
+            aria-describedby="new-preference-reason"
             onClick={addPreference}
           >
-            Add Preference
-          </button>
+            <Icon name="plus" /> Add Preference
+          </ActionButton>
+          {newPreferenceReason && <p className="field-hint" role="status" id="new-preference-reason">{newPreferenceReason}</p>}
         </div>
       </div>
 
-      <form onSubmit={savePreferences} className="advisor-form">
+      <DraftBar controller={localDraft} value={{ preferences, note }} onRestore={value => { setPreferences(value.preferences); setNote(value.note); }} disabled={saving || deadlinePassed}/>
+      <form onSubmit={savePreferences} className="advisor-form preference-saved-card">
         <div className="list-heading">
           <div>
             <h2>Your Preferences</h2>
@@ -408,26 +428,12 @@ export default function SchedulingPreferences({ onError }) {
         ) : (
           <div>
             {preferences.map((item, index) => (
-              <div
-                key={index}
-                style={{
-                  border: '1px solid #e5e7eb',
-                  borderRadius: '12px',
-                  padding: '1rem',
-                  marginBottom: '0.75rem'
-                }}
-              >
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
-                    gap: '1rem',
-                    alignItems: 'end'
-                  }}
-                >
+              <div className="preference-card" key={index}>
+                <div className="preference-card-grid">
                   <div>
-                    <label>Type</label>
+                    <label htmlFor={`preference-${index}-type`}>Type</label>
                     <select
+                      id={`preference-${index}-type`}
                       value={item.type}
                       disabled={saving || deadlinePassed}
                       onChange={e =>
@@ -444,8 +450,9 @@ export default function SchedulingPreferences({ onError }) {
 
                   {needsDay(item.type) && (
                     <div>
-                      <label>Day</label>
+                      <label htmlFor={`preference-${index}-day`}>Day</label>
                       <select
+                        id={`preference-${index}-day`}
                         value={item.day || 'Monday'}
                         disabled={saving || deadlinePassed}
                         onChange={e =>
@@ -464,8 +471,9 @@ export default function SchedulingPreferences({ onError }) {
                   {needsTime(item.type) && (
                     <>
                       <div>
-                        <label>Start</label>
+                        <label htmlFor={`preference-${index}-start`}>Start</label>
                         <input
+                          id={`preference-${index}-start`}
                           type="time"
                           value={item.startTime || ''}
                           disabled={saving || deadlinePassed}
@@ -476,8 +484,9 @@ export default function SchedulingPreferences({ onError }) {
                       </div>
 
                       <div>
-                        <label>End</label>
+                        <label htmlFor={`preference-${index}-end`}>End</label>
                         <input
+                          id={`preference-${index}-end`}
                           type="time"
                           value={item.endTime || ''}
                           disabled={saving || deadlinePassed}
@@ -491,8 +500,9 @@ export default function SchedulingPreferences({ onError }) {
 
                   {needsGroup(item.type) && (
                     <div>
-                      <label>Group</label>
+                      <label htmlFor={`preference-${index}-group`}>Group</label>
                       <input
+                        id={`preference-${index}-group`}
                         type="number"
                         min="1"
                         value={item.groupNumber || ''}
@@ -505,8 +515,9 @@ export default function SchedulingPreferences({ onError }) {
                   )}
 
                   <div>
-                    <label>Priority</label>
+                    <label htmlFor={`preference-${index}-priority`}>Priority</label>
                     <input
+                      id={`preference-${index}-priority`}
                       type="number"
                       min="1"
                       value={item.priority || 1}
@@ -517,17 +528,18 @@ export default function SchedulingPreferences({ onError }) {
                     />
                   </div>
 
-                  <button
+                  <ActionButton
                     type="button"
                     className="secondary"
                     disabled={saving || deadlinePassed}
+                    title={deadlinePassed ? 'The advising deadline has passed' : undefined}
                     onClick={() => removePreference(index)}
                   >
                     Remove
-                  </button>
+                  </ActionButton>
                 </div>
 
-                <p className="field-hint" style={{ marginTop: '0.75rem' }}>
+                <p className="field-hint preference-type-hint">
                   {typeLabel(item.type)}
                 </p>
               </div>
@@ -535,7 +547,7 @@ export default function SchedulingPreferences({ onError }) {
           </div>
         )}
 
-        <div style={{ marginTop: '1.5rem' }}>
+        <div className="preference-note">
           <label htmlFor="preference-note">Optional Note</label>
           <textarea
             id="preference-note"
@@ -548,16 +560,21 @@ export default function SchedulingPreferences({ onError }) {
           />
         </div>
 
-        <button
-          type="submit"
-          className="primary"
-          disabled={saving || deadlinePassed}
-          style={{ marginTop: '1rem' }}
-        >
-          {saving ? 'Saving…' : 'Save Scheduling Preferences'}
-        </button>
+        {hasUnsavedChanges && <span className="draft-unsaved" role="status">Unsaved changes</span>}
+        <div className="preference-actions">
+          <ActionButton
+            type="submit"
+            className="primary"
+            disabled={saving || deadlinePassed || !hasUnsavedChanges || Boolean(savedPreferenceReason)}
+            title={deadlinePassed ? 'The advising deadline has passed' : savedPreferenceReason || (!hasUnsavedChanges ? 'No changes to save' : undefined)}
+          >
+            <Icon name="save" /> {saving ? 'Saving…' : 'Save Scheduling Preferences'}
+          </ActionButton>
+          <ActionButton type="button" className="secondary" disabled={saving || !hasUnsavedChanges} title={!hasUnsavedChanges ? 'No changes to discard' : undefined} onClick={() => { setPreferences(saved.preferences); setNote(saved.note); setLocalError(''); setMessage(''); showToast('Changes reverted to the last saved preferences.'); }}>Cancel changes</ActionButton>
+        </div>
 
-        <p className="field-hint" style={{ marginTop: '1rem' }}>
+        {savedPreferenceReason && <p className="field-hint" role="status">{savedPreferenceReason}</p>}
+        <p className="field-hint rules-note">
           These preferences do not override mandatory courses, prerequisites,
           published offerings, capacity, timetable clashes, credit-hour limits,
           or approved extra-hour rules.

@@ -1,3 +1,5 @@
+import { showToast } from './ui/feedback.js';
+
 function apiError(message, status, errors = [], cause) {
   const error = new Error(message, cause ? { cause } : undefined);
   error.status = status;
@@ -37,13 +39,26 @@ async function readJson(response) {
 }
 
 export async function api(path, { method = 'GET', body } = {}) {
-  const response = await request(path, {
-    method, credentials: 'include',
-    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'GUC-Portal' },
-    ...(body ? { body: JSON.stringify(body) } : {}),
-  });
-  if (response.status === 204) return null;
-  return readJson(response);
+  const changingData = !['GET', 'HEAD'].includes(method.toUpperCase());
+  try {
+    const response = await request(path, {
+      method, credentials: 'include',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'GUC-Portal' },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    const data = response.status === 204 ? null : await readJson(response);
+    if (changingData && !path.includes('/validate')) {
+      const fallback = path === '/auth/login' ? 'You are signed in. Welcome to your academic workspace.'
+        : path === '/auth/logout' ? 'You have been signed out.'
+        : method.toUpperCase() === 'DELETE' ? 'The selected record was removed.'
+        : 'Your changes were saved.';
+      showToast(data?.message || fallback);
+    }
+    return data;
+  } catch (error) {
+    if (changingData) showToast(error.message, 'error');
+    throw error;
+  }
 }
 
 // REQ 56: downloads a file (such as a PDF) with its server-provided file name. A failure is read
@@ -77,5 +92,6 @@ export function saveFile({ blob, filename }) {
   document.body.append(link);
   link.click();
   link.remove();
+  showToast('Your download is ready.');
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

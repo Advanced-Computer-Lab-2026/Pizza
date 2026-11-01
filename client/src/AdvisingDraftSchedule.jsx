@@ -1,5 +1,12 @@
+import ActionButton from './ui/ActionButton';
 import { useEffect, useMemo, useState } from 'react';
 import { api } from './api';
+import DraftBar from './ui/DraftBar';
+import { useLocalDraft } from './ui/useLocalDraft';
+import WeeklyCalendar from './WeeklyCalendar';
+import { schedulePreview } from './schedulePreview';
+import { scheduleConflicts } from './scheduleConflicts';
+import { askToConfirm, showToast } from './ui/feedback';
 
 function idOf(value) {
   return String(value?._id || value || '');
@@ -89,31 +96,25 @@ function preferenceText(preference) {
 export default function AdvisingDraftSchedule({
   studentId,
   onError,
-  onBack
+  onBack,
+  draftOwner
 }) {
   const [draft, setDraft] = useState(null);
   const [offerings, setOfferings] = useState([]);
-  const [courses, setCourses] = useState([]);
   const [entries, setEntries] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(studentId));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [revision, setRevision] = useState(0);
 
+  const localDraft = useLocalDraft(`${draftOwner}:advising:${studentId}:${draft?.term?._id || draft?.term?.termCode || 'current'}`);
   const requestKey = `${studentId}:${revision}`;
 
   useEffect(() => {
-    if (!studentId) {
-      setLoading(false);
-      return;
-    }
+    if (!studentId) return;
 
     let active = true;
-
-    setLoading(true);
-    setError('');
-    setNotice('');
 
     Promise.all([
       api(`/schedules/students/${encodeURIComponent(studentId)}/draft`),
@@ -124,25 +125,6 @@ export default function AdvisingDraftSchedule({
 
         setDraft(draftData);
         setOfferings(optionsData.offerings || []);
-
-        const uniqueCourses = new Map();
-
-        for (const offering of optionsData.offerings || []) {
-          if (offering.course?._id) {
-            uniqueCourses.set(
-              idOf(offering.course._id),
-              offering.course
-            );
-          }
-        }
-
-        setCourses(
-          [...uniqueCourses.values()].sort((a, b) =>
-            String(a.courseCode || '').localeCompare(
-              String(b.courseCode || '')
-            )
-          )
-        );
 
         setEntries(
           (draftData.schedule?.courses || []).map(
@@ -183,6 +165,9 @@ export default function AdvisingDraftSchedule({
 
   const sortedPreferences =
     draft?.preferences?.items || [];
+  const clashes = scheduleConflicts(entries, offerings);
+  const savedEntries = (draft?.schedule?.courses || []).map(normalizeCourseEntry);
+  const hasUnsavedChanges = JSON.stringify(entries) !== JSON.stringify(savedEntries);
 
   function updateEntry(index, changes) {
     setEntries(previous =>
@@ -239,6 +224,11 @@ export default function AdvisingDraftSchedule({
   async function saveDraft(event) {
     event.preventDefault();
 
+    if (clashes.length) {
+      showToast('Resolve the overlapping meetings before saving this draft.', 'error');
+      return;
+    }
+
     setSaving(true);
     setError('');
     setNotice('');
@@ -272,6 +262,7 @@ export default function AdvisingDraftSchedule({
         }
       );
 
+      localDraft.clear();
       setNotice('Advising draft saved successfully.');
 
       setRevision(value => value + 1);
@@ -286,10 +277,17 @@ export default function AdvisingDraftSchedule({
     }
   }
 
-  function refresh() {
+  async function refresh() {
+    if (hasUnsavedChanges && !await askToConfirm('Discard unsaved draft changes and reload the latest saved version?', { title: 'Reload draft' })) return;
     setError('');
     setNotice('');
+    setLoading(true);
     setRevision(value => value + 1);
+  }
+
+  async function returnToList() {
+    if (hasUnsavedChanges && !await askToConfirm('Return to the student list and discard unsaved draft changes?', { title: 'Leave draft' })) return;
+    onBack?.();
   }
 
   const workflowStatus =
@@ -306,13 +304,13 @@ export default function AdvisingDraftSchedule({
     return (
       <section aria-label="Advising draft schedule">
         {onBack && (
-          <button
+          <ActionButton
             type="button"
             className="secondary"
             onClick={onBack}
           >
             ← Back
-          </button>
+          </ActionButton>
         )}
 
         <p role="status">
@@ -326,13 +324,13 @@ export default function AdvisingDraftSchedule({
     return (
       <section aria-label="Advising draft schedule">
         {onBack && (
-          <button
+          <ActionButton
             type="button"
             className="secondary"
             onClick={onBack}
           >
             ← Back
-          </button>
+          </ActionButton>
         )}
 
         {error && (
@@ -369,24 +367,24 @@ export default function AdvisingDraftSchedule({
 
         <div>
           {onBack && (
-            <button
+            <ActionButton
               type="button"
               className="secondary"
-              onClick={onBack}
+              onClick={returnToList}
               disabled={saving}
             >
-              ← Back
-            </button>
+              ← Return to student list
+            </ActionButton>
           )}
 
-          <button
+          <ActionButton
             type="button"
             className="secondary"
             onClick={refresh}
             disabled={loading || saving}
           >
             Refresh
-          </button>
+          </ActionButton>
         </div>
       </div>
 
@@ -401,6 +399,12 @@ export default function AdvisingDraftSchedule({
           {notice}
         </p>
       )}
+
+      {clashes.length > 0 && <section className="alert error" role="status" aria-label="Scheduling conflicts">
+        <strong>Scheduling conflicts</strong>
+        <p>Choose different meeting groups before saving.</p>
+        <ul>{clashes.map(clash => <li key={clash}>{clash}</li>)}</ul>
+      </section>}
 
       <section className="profile-card">
         <h3>Student information</h3>
@@ -507,6 +511,7 @@ export default function AdvisingDraftSchedule({
         </p>
       </section>
 
+      {canEdit && <DraftBar controller={localDraft} value={entries} onRestore={setEntries} disabled={saving}/>}
       <form
         className="profile-card"
         onSubmit={saveDraft}
@@ -523,14 +528,14 @@ export default function AdvisingDraftSchedule({
           </div>
 
           {canEdit && (
-            <button
+            <ActionButton
               type="button"
               className="secondary"
               onClick={addCourse}
               disabled={saving}
             >
               + Add course
-            </button>
+            </ActionButton>
           )}
         </div>
 
@@ -557,7 +562,7 @@ export default function AdvisingDraftSchedule({
                 </strong>
 
                 {canEdit && (
-                  <button
+                  <ActionButton
                     type="button"
                     className="secondary"
                     onClick={() =>
@@ -566,7 +571,7 @@ export default function AdvisingDraftSchedule({
                     disabled={saving}
                   >
                     Remove
-                  </button>
+                  </ActionButton>
                 )}
               </div>
 
@@ -668,19 +673,23 @@ export default function AdvisingDraftSchedule({
           );
         })}
 
+        {entries.some(entry => entry.offering) && <details className="schedule-preview"><summary>Preview weekly timetable</summary><p className="muted">Preview of selected groups. Save the advising draft to apply your changes.</p><WeeklyCalendar schedule={schedulePreview(entries, offerings)}/></details>}
         {canEdit && (
           <div className="draft-actions">
-            <button
+            {hasUnsavedChanges && <span className="draft-unsaved" role="status">Unsaved changes</span>}
+            <ActionButton type="button" className="secondary" disabled={saving || !hasUnsavedChanges} title={!hasUnsavedChanges ? 'No unsaved changes to discard' : undefined} onClick={() => { setEntries(savedEntries); setError(''); showToast('Changes reverted to the last saved draft.'); }}>Cancel changes</ActionButton>
+            <ActionButton
               type="submit"
               className="primary"
-              disabled={saving}
+              disabled={saving || Boolean(clashes.length) || (!hasUnsavedChanges && Boolean(draft.schedule))}
+              title={clashes.length ? 'Resolve scheduling conflicts before saving' : !hasUnsavedChanges && draft.schedule ? 'No changes to save' : undefined}
             >
               {saving
                 ? 'Saving…'
                 : draft.schedule
                   ? 'Save draft changes'
                   : 'Create draft'}
-            </button>
+            </ActionButton>
           </div>
         )}
 

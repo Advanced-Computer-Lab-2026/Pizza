@@ -1,3 +1,4 @@
+import ActionButton from './ui/ActionButton';
 import { useEffect, useState } from 'react';
 import { api } from './api';
 import './WalletView.css';
@@ -37,8 +38,8 @@ export default function WalletView({ onError }) {
   const currency = data?.wallet?.currency || 'EGP';
   return <section className="wallet-view" aria-label="My wallet" aria-busy={loading}>
     <div className="list-heading"><h2>Wallet balance</h2>
-      <button type="button" className="secondary" disabled={loading} onClick={() =>
-        setRequest(current => ({ cursor: null, revision: current.revision + 1 }))}>Refresh</button>
+      <ActionButton type="button" className="secondary" disabled={loading} onClick={() =>
+        setRequest(current => ({ cursor: null, revision: current.revision + 1 }))}>Refresh</ActionButton>
     </div>
     {loading && <p role="status">Loading wallet…</p>}
     {!loading && result?.error && <p className="alert error" role="alert">{result.error}</p>}
@@ -67,8 +68,8 @@ export default function WalletView({ onError }) {
             </tr>)}</tbody>
           </table>
         </div>}
-      {data.nextCursor && <button type="button" className="secondary" disabled={loading} onClick={() =>
-        setRequest(current => ({ cursor: data.nextCursor, revision: current.revision + 1 }))}>Load older transactions</button>}
+      {data.nextCursor && <ActionButton type="button" className="secondary" disabled={loading} onClick={() =>
+        setRequest(current => ({ cursor: data.nextCursor, revision: current.revision + 1 }))}>Load older transactions</ActionButton>}
     </>)}
   </section>;
 }

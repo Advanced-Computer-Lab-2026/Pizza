@@ -1,6 +1,11 @@
+import ActionButton from './ui/ActionButton';
 import { useEffect, useState } from 'react';
 import { api } from './api';
 import './CourseOfferingCreate.css';
+import DraftBar from './ui/DraftBar';
+import { useLocalDraft } from './ui/useLocalDraft';
+import { offeringConflicts, offeringResourceConflicts } from './scheduleConflicts';
+import { showToast } from './ui/feedback';
 
 const days = ['Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
 const newMeeting = () => ({ key: crypto.randomUUID(), day: 'Saturday', startTime: '', endTime: '', room: '' });
@@ -8,6 +13,7 @@ const newSlot = () => ({ key: crypto.randomUUID(), type: 'Lecture', groupNumber:
 const newEligibleGroup = () => ({ key: crypto.randomUUID(), major: '', semester: '' });
 const newForm = () => ({ course: '', term: '', instructors: [], eligibleGroups: [newEligibleGroup()], slots: [newSlot()] });
 const idOf = value => value?._id || value;
+const resourceSignature = value => JSON.stringify({ term: value.term, instructors: value.instructors.slice().sort(), slots: value.slots.map(slot => ({ instructor: slot.instructor, meetings: slot.meetings.map(meeting => ({ day: meeting.day, startTime: meeting.startTime, endTime: meeting.endTime, room: meeting.room, instructor: meeting.instructor || '' })) })) });
 function editForm(offering, slotId) {
   return {
     course: idOf(offering.course), term: idOf(offering.term), instructors: offering.instructors.filter(Boolean).map(idOf),
@@ -23,7 +29,7 @@ function editForm(offering, slotId) {
   };
 }
 
-export default function CourseOfferingCreate({ onError, offering, slotId, onSaved, onCancel, onReload }) {
+export default function CourseOfferingCreate({ onError, offering, slotId, onSaved, onCancel, onReload, draftOwner }) {
   const editing = Boolean(offering);
   const [options, setOptions] = useState({ courses: [], terms: [], instructors: [] });
   const [loading, setLoading] = useState(true);
@@ -32,6 +38,25 @@ export default function CourseOfferingCreate({ onError, offering, slotId, onSave
   const [error, setError] = useState('');
   const [form, setForm] = useState(() => editing ? editForm(offering, slotId) : newForm());
   const [created, setCreated] = useState(null);
+  const localDraft = useLocalDraft(`${draftOwner}:offering:${offering?._id || 'new'}:${slotId || 'all'}`);
+  const [resources, setResources] = useState(null);
+  const checkingResources = Boolean(form.term) && resources?.term !== form.term;
+  const relatedOfferings = resources?.term === form.term ? resources.offerings : [];
+  const otherSlots = slotId ? offering.slots.filter(slot => slot.slotId !== slotId) : [];
+  const timetableChanged = !editing || resourceSignature(form) !== resourceSignature(editForm(offering, slotId));
+  const clashes = timetableChanged ? [...offeringConflicts([...form.slots, ...otherSlots], form.instructors), ...offeringResourceConflicts(form.slots, form.instructors, relatedOfferings.filter(item => item._id !== offering?._id))] : [];
+
+  useEffect(() => {
+    if (!form.term) return;
+    let active = true;
+    api('/course-offerings?term=' + encodeURIComponent(form.term)).then(data => {
+      if (active) setResources({ term: form.term, offerings: data.offerings || [] });
+    }).catch(err => {
+      if (active) setResources({ term: form.term, offerings: [], error: err.message });
+      if (active && err.status === 401) onError(err);
+    });
+    return () => { active = false; };
+  }, [form.term, refresh, onError]);
 
   useEffect(() => {
     let active = true;
@@ -47,6 +72,14 @@ export default function CourseOfferingCreate({ onError, offering, slotId, onSave
   const selectedTerm = options.terms.find(term => term._id === form.term);
   const unavailable = !editing && (!options.courses.length || !options.terms.length || !options.instructors.length);
   const hasAssignments = editing && offering.slots.some(slot => slot.assignedCount > 0);
+  const invalidReason = checkingResources ? 'Checking existing room and instructor schedules…' : resources?.term === form.term && resources.error ? 'The conflict check could not load. Refresh choices before saving.' : clashes.length ? 'Resolve the meeting conflicts listed below.' : unavailable ? 'Create a catalogue course and academic term, then add an active instructor.'
+    : !form.course || !form.term ? 'Choose a course and academic term.'
+      : !editing && !selectedCourse?.recommendedSemester ? 'The selected course needs a recommended semester in the catalogue.'
+        : !form.instructors.length ? 'Select at least one instructor.'
+          : form.eligibleGroups.some(group => !group.major.trim() || (editing && !Number(group.semester))) ? 'Complete every eligible student group.'
+            : !form.slots.length || form.slots.some(slot => !Number.isInteger(Number(slot.groupNumber)) || Number(slot.groupNumber) < 1 || slot.maxCapacity === '' || !Number.isInteger(Number(slot.maxCapacity)) || Number(slot.maxCapacity) < 0 || Number(slot.maxCapacity) < (slot.assignedCount || 0)
+              || slot.meetings.some(meeting => !meeting.day || !meeting.startTime || !meeting.endTime || meeting.startTime >= meeting.endTime || !meeting.room.trim()))
+              ? 'Complete each meeting and set a capacity at least as large as the assigned count.' : '';
   const instructorChoices = [...options.instructors];
   if (editing) for (const instructor of offering.instructors.filter(Boolean)) {
     if (!instructorChoices.some(item => item._id === instructor._id)) instructorChoices.push(instructor);
@@ -75,6 +108,7 @@ export default function CourseOfferingCreate({ onError, offering, slotId, onSave
 
   async function submit(event) {
     event.preventDefault(); setError(''); setCreated(null);
+    if (invalidReason) { showToast(invalidReason, 'error'); return; }
     if (!form.instructors.length) { setError('Select at least one instructor.'); return; }
     setSaving(true);
     try {
@@ -98,6 +132,7 @@ export default function CourseOfferingCreate({ onError, offering, slotId, onSave
       }
       const path = editing ? '/course-offerings/' + offering._id + (slotId ? '/slots/' + encodeURIComponent(slotId) : '') : '/course-offerings';
       const data = await api(path, { method: editing ? 'PATCH' : 'POST', body });
+      localDraft.clear();
       if (editing) onSaved(data.offering);
       else { setCreated({ offering: data.offering, course: selectedCourse, term: selectedTerm }); setForm(newForm()); }
     } catch (err) {
@@ -109,10 +144,10 @@ export default function CourseOfferingCreate({ onError, offering, slotId, onSave
   return <section className="offering-create" aria-busy={loading || saving}>
     <div className="list-heading">
       <span>{editing ? 'Update saved details. Assigned counts and remaining seats are calculated by the system.' : 'Create an offering from an existing course and academic term.'}</span>
-      <button type="button" className="secondary" disabled={loading || saving} onClick={() => { setLoading(true); setRefresh(value => value + 1); }}>Refresh choices</button>
+      <ActionButton type="button" className="secondary" disabled={loading || saving} onClick={() => { setLoading(true); setRefresh(value => value + 1); }}>Refresh choices</ActionButton>
     </div>
     {error && <p className="alert error" role="alert">{error}</p>}
-    {editing && error.includes('offering changed') && <button type="button" className="secondary" onClick={onReload}>Reload latest offering</button>}
+    {editing && error.includes('offering changed') && <ActionButton type="button" className="secondary" onClick={onReload}>Reload latest offering</ActionButton>}
     {loading && <p role="status">Loading courses, terms and instructors…</p>}
     {!loading && unavailable && <p className="alert error">Create at least one catalogue course and academic term, and ensure an active GUC staff account exists before creating an offering.</p>}
     {created && <div className="offering-summary">
@@ -120,7 +155,7 @@ export default function CourseOfferingCreate({ onError, offering, slotId, onSave
       <p className="muted">Eligible groups: {created.offering.eligibleGroups.map(group => `${group.major} / semester ${group.semester}`).join(', ')}</p>
       <p className="muted">Assigned students start at zero. The draft must be published before scheduling can use it.</p>
       <div className="offering-table-scroll"><table className="management-table">
-        <thead><tr><th>Component</th><th>Group</th><th>Meetings</th><th>Maximum</th><th>Assigned</th><th>Remaining</th></tr></thead>
+        <thead><tr><th scope="col">Component</th><th scope="col">Group</th><th scope="col">Meetings</th><th scope="col">Maximum</th><th scope="col">Assigned</th><th scope="col">Remaining</th></tr></thead>
         <tbody>{created.offering.slots.map(slot => <tr key={slot.slotId}>
           <td>{slot.type}</td><td>{slot.groupNumber}</td>
           <td>{slot.meetings.map((meeting, index) => <div key={index}>{meeting.day} {meeting.startTime}–{meeting.endTime}, {meeting.room}</div>)}</td>
@@ -128,6 +163,10 @@ export default function CourseOfferingCreate({ onError, offering, slotId, onSave
         </tr>)}</tbody>
       </table></div>
     </div>}
+    <DraftBar controller={localDraft} value={form} onRestore={setForm} disabled={loading || saving}/>
+    {checkingResources && <p className="field-hint" role="status">Checking room and instructor availability for this term…</p>}
+    {resources?.term === form.term && resources.error && <p className="alert error" role="alert">{resources.error} Use Refresh choices to retry the conflict check.</p>}
+    {clashes.length > 0 && <section className="alert error" role="status"><strong>Scheduling conflicts</strong><p>Resolve these room, instructor or group overlaps before saving. Final availability is checked again when you submit.</p><ul>{clashes.map(clash => <li key={clash}>{clash}</li>)}</ul></section>}
     <form onSubmit={submit}>
       <fieldset disabled={loading || saving || unavailable} className="offering-fieldset">
         <legend>{slotId ? 'Edit slot group' : 'Course and term'}</legend>
@@ -157,9 +196,9 @@ export default function CourseOfferingCreate({ onError, offering, slotId, onSave
           <label>Major<input required placeholder="e.g. CS or DMET" value={group.major} onChange={event => setForm({ ...form, eligibleGroups: form.eligibleGroups.map(item => item.key === group.key ? { ...item, major: event.target.value } : item) })} /></label>
           {editing ? <label>Semester<input required type="number" min="1" step="1" value={group.semester} onChange={event => setForm({ ...form, eligibleGroups: form.eligibleGroups.map(item => item.key === group.key ? { ...item, semester: event.target.value } : item) })} /></label>
             : <label>Semester<input readOnly value={selectedCourse?.recommendedSemester ?? ''} placeholder="From course" /></label>}
-          <button type="button" className="secondary" disabled={form.eligibleGroups.length === 1} aria-label={`Remove eligible group ${index + 1}`} onClick={() => setForm({ ...form, eligibleGroups: form.eligibleGroups.filter(item => item.key !== group.key) })}>Remove</button>
+          <ActionButton type="button" className="secondary" disabled={form.eligibleGroups.length === 1} title={form.eligibleGroups.length === 1 ? 'At least one eligible group is required' : undefined} aria-label={`Remove eligible group ${index + 1}`} onClick={() => setForm({ ...form, eligibleGroups: form.eligibleGroups.filter(item => item.key !== group.key) })}>Remove</ActionButton>
         </div>)}
-        <button type="button" className="secondary" onClick={() => setForm({ ...form, eligibleGroups: [...form.eligibleGroups, newEligibleGroup()] })}>{editing ? 'Add eligible group' : 'Add eligible major'}</button></>}
+        <ActionButton type="button" className="secondary" onClick={() => setForm({ ...form, eligibleGroups: [...form.eligibleGroups, newEligibleGroup()] })}>{editing ? 'Add eligible group' : 'Add eligible major'}</ActionButton></>}
         <h2>Lecture, tutorial and lab groups</h2>
         <p className="muted">Add the groups and weekly meetings required by the curriculum. Two hours represent one lecture, tutorial or lab meeting. A group can have several meetings that share the same seats.</p>
         {selectedCourse?.components && Object.values(selectedCourse.components).some(hours => hours > 0) && <p className="muted">Catalogue hours: {selectedCourse.components.lectureHours} lecture / {selectedCourse.components.tutorialHours} tutorial / {selectedCourse.components.labHours} lab.</p>}
@@ -189,19 +228,20 @@ export default function CourseOfferingCreate({ onError, offering, slotId, onSave
                 {instructorChoices.filter(instructor => form.instructors.includes(instructor._id)).map(instructor => <option key={instructor._id} value={instructor._id}>{instructor.fullName}</option>)}
               </select></label>}
             </div>
-            <button type="button" className="secondary" disabled={slot.meetings.length === 1} aria-label={`Remove meeting ${meetingIndex + 1} from slot group ${index + 1}`} onClick={() => updateSlot(slot.key, { meetings: slot.meetings.filter(item => item.key !== meeting.key) })}>Remove meeting</button>
+            <ActionButton type="button" className="secondary" disabled={slot.meetings.length === 1} title={slot.meetings.length === 1 ? 'Each group needs at least one meeting' : undefined} aria-label={`Remove meeting ${meetingIndex + 1} from slot group ${index + 1}`} onClick={() => updateSlot(slot.key, { meetings: slot.meetings.filter(item => item.key !== meeting.key) })}>Remove meeting</ActionButton>
           </div>)}
           <div className="offering-actions">
-            <button type="button" className="secondary" onClick={() => updateSlot(slot.key, { meetings: [...slot.meetings, newMeeting()] })}>Add weekly meeting</button>
-            {!editing && <button type="button" className="secondary" disabled={form.slots.length === 1} aria-label={`Remove slot group ${index + 1}`} onClick={() => setForm({ ...form, slots: form.slots.filter(item => item.key !== slot.key) })}>Remove group</button>}
+            <ActionButton type="button" className="secondary" onClick={() => updateSlot(slot.key, { meetings: [...slot.meetings, newMeeting()] })}>Add weekly meeting</ActionButton>
+            {!editing && <ActionButton type="button" className="secondary" disabled={form.slots.length === 1} title={form.slots.length === 1 ? 'At least one slot group is required' : undefined} aria-label={`Remove slot group ${index + 1}`} onClick={() => setForm({ ...form, slots: form.slots.filter(item => item.key !== slot.key) })}>Remove group</ActionButton>}
           </div>
         </fieldset>)}
         <div className="offering-actions">
-          {!editing && <button type="button" className="secondary" onClick={() => setForm({ ...form, slots: [...form.slots, newSlot()] })}>Add lecture / tutorial / lab group</button>}
-          <button type="button" className="secondary" onClick={() => { setForm(editing ? editForm(offering, slotId) : newForm()); setError(''); setCreated(null); }}>{editing ? 'Reset changes' : 'Clear form'}</button>
-          {editing && <button type="button" className="secondary" onClick={onCancel}>Cancel editing</button>}
-          <button type="submit" className="primary">{saving ? (editing ? 'Saving…' : 'Creating…') : editing ? 'Save changes' : 'Create unpublished offering'}</button>
+          {!editing && <ActionButton type="button" className="secondary" onClick={() => setForm({ ...form, slots: [...form.slots, newSlot()] })}>Add lecture / tutorial / lab group</ActionButton>}
+          <ActionButton type="button" className="secondary" onClick={() => { setForm(editing ? editForm(offering, slotId) : newForm()); setError(''); setCreated(null); }}>{editing ? 'Reset changes' : 'Clear form'}</ActionButton>
+          {onCancel && <ActionButton type="button" className="secondary" onClick={onCancel}>{editing ? 'Cancel editing' : 'Cancel and return to catalogue'}</ActionButton>}
+          <ActionButton type="submit" className="primary" disabled={Boolean(invalidReason) || saving} title={invalidReason || undefined} aria-describedby={invalidReason ? 'offering-save-reason' : undefined}>{saving ? (editing ? 'Saving…' : 'Creating…') : editing ? 'Save changes' : 'Create unpublished offering'}</ActionButton>
         </div>
+        {invalidReason && <p className="field-hint" id="offering-save-reason">{invalidReason}</p>}
       </fieldset>
     </form>
   </section>;
