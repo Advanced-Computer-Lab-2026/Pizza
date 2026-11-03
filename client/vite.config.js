@@ -1,5 +1,6 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
+import { devApiProxy } from './devApiProxy.js'
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -7,6 +8,6 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
-    proxy: { '/api': 'http://localhost:5000' },
+    proxy: { '/api': devApiProxy },
   },
 })

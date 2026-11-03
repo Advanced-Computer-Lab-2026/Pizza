@@ -23,14 +23,13 @@ const slotFields = [
   ['labSlotId', 'Lab']
 ];
 
+const { loadRules, applySelectionRules } = require('./advisingRules');
+const draftSeats = require('./draftSeats');
+
 const editableStatuses = new Set(['Draft', 'Reopened']);
 
 function validId(value) {
   return typeof value === 'string' && mongoose.isObjectIdOrHexString(value);
-}
-
-function categoryFor(course) {
-  return course.courseType === 'Core' ? 'Mandatory' : 'Regular';
 }
 
 function validateBody(body) {
@@ -38,7 +37,7 @@ function validateBody(body) {
     throw new OfferingError('Enter advising draft schedule details.');
   }
 
-  const allowed = ['courses', 'expectedVersion'];
+  const allowed = ['courses', 'expectedVersion', 'bachelorSeason'];
 
   if (Object.keys(body).some(key => !allowed.includes(key))) {
     throw new OfferingError('The advising draft contains unsupported fields.');
@@ -55,8 +54,10 @@ function validateBody(body) {
     throw new OfferingError('The expected schedule version is invalid.');
   }
 
+  if (body.bachelorSeason && !['Winter', 'Spring'].includes(body.bachelorSeason)) throw new OfferingError('Choose Winter or Spring for the bachelor project.');
   return {
     courses: body.courses,
+    bachelorSeason: body.bachelorSeason || null,
     expectedVersion: body.expectedVersion
   };
 }
@@ -121,7 +122,7 @@ function validateSlotMeetings(course, type, slot) {
 async function validateCourses({
   student,
   term,
-  draftCourses
+  draftCourses, session
 }) {
   const courseIds = [];
   const offeringIds = [];
@@ -154,19 +155,9 @@ async function validateCourses({
     return [];
   }
 
-  const [courses, offerings, history] = await Promise.all([
-    Course.find({
-      _id: { $in: courseIds }
-    }).lean(),
-
-    CourseOffering.find({
-      _id: { $in: offeringIds }
-    }).lean(),
-
-    AcademicHistory.findOne({
-      student: student._id
-    }).select('records.course records.resultStatus').lean()
-  ]);
+  const courses = await Course.find({ _id: { $in: courseIds } }).session(session).lean();
+  const offerings = await CourseOffering.find({ _id: { $in: offeringIds } }).session(session).lean();
+  const history = await AcademicHistory.findOne({ student: student._id }).select('records.course records.resultStatus').session(session).lean();
 
   const courseMap = new Map(
     courses.map(course => [idOf(course._id), course])
@@ -239,6 +230,8 @@ async function validateCourses({
       );
     }
 
+    if ((course.recommendedSemester && course.recommendedSemester > student.currentSemester) || (course.offeringSeason && course.offeringSeason !== term.season)) throw new OfferingError(`${course.courseCode}: not eligible in this semester or season.`, 409);
+
     if (passedCourses.has(idOf(course._id))) {
       throw new OfferingError(
         `${course.courseCode}: the student has already passed this course.`,
@@ -256,7 +249,7 @@ async function validateCourses({
       const prerequisiteCourses = await Course.find({
         _id: { $in: missingPrerequisites }
       })
-        .select('courseCode')
+        .select('courseCode').session(session)
         .lean();
 
       const prerequisiteCodes = prerequisiteCourses
@@ -292,27 +285,11 @@ async function validateCourses({
     const scheduleCourse = {
       course: course._id,
       offering: offering._id,
-      category: categoryFor(course)
+      category: 'Regular'
     };
 
     for (const [field, type] of slotFields) {
-      const hasType = (offering.slots || []).some(
-        slot => slot.type === type
-      );
-
       const selectedSlotId = entry[field];
-
-      /*
-       * Match scheduleView's existing rule:
-       * if a component type exists for the offering, its group must be
-       * selected; otherwise the component may remain unassigned.
-       */
-      if (hasType && !selectedSlotId) {
-        throw new OfferingError(
-          `${course.courseCode}: select a ${type.toLowerCase()} group.`,
-          409
-        );
-      }
 
       if (!selectedSlotId) {
         continue;
@@ -396,6 +373,7 @@ async function saveAdvisingDraft({
       );
     }
 
+    if (term.advisingDeadline && new Date() > new Date(term.advisingDeadline)) throw new OfferingError('The advising deadline has passed.', 409);
     await lockTerms([term._id], session);
 
     let schedule = await Schedule.findOne({
@@ -435,11 +413,17 @@ async function saveAdvisingDraft({
       }
     }
 
-    const scheduleCourses = await validateCourses({
+    let scheduleCourses = await validateCourses({
       student,
       term,
-      draftCourses: input.courses
+      draftCourses: input.courses, session
     });
+
+    const rules = await loadRules(student, term, schedule, session);
+    scheduleCourses = applySelectionRules({
+      rules, entries: scheduleCourses, previous: schedule?.courses || [], bachelorSeason: input.bachelorSeason
+    });
+    await draftSeats(schedule?.courses || [], scheduleCourses, session);
 
     if (!schedule) {
       schedule = new Schedule({
@@ -467,6 +451,7 @@ async function saveAdvisingDraft({
       schedule.reviewValidation = undefined;
     }
 
+    schedule.bachelorSeason = input.bachelorSeason || undefined;
     await schedule.save({ session });
 
     return schedule;

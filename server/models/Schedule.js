@@ -68,6 +68,7 @@ const ScheduleSchema = new mongoose.Schema({
     ref: 'ScheduleTemplate'
   },
   groupNumber: Number,
+  bachelorSeason: { type: String, enum: ['Winter', 'Spring'] },
   reopenReason: String,
   lastUpdatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
 }, { timestamps: true });

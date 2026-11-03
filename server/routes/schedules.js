@@ -9,6 +9,8 @@ const ScheduleTemplate = require('../models/ScheduleTemplate');
 const { eligibleDestinations } = require('../services/scheduleSwapDestinations');
 const { getCurrentTerm } = require('../utils/currentTerm');
 const router = express.Router();
+router.use(require('./advisingWorkflow'));
+router.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 const Course = require('../models/Course');
 const CourseOffering = require('../models/CourseOffering');
 const AcademicHistory = require('../models/AcademicHistory');
@@ -75,7 +77,7 @@ router.get('/me/swap-destinations', async (req, res) => {
 // REQ 58: Load an advising student's current draft and scheduling preferences.
 router.get('/students/:id/draft', async (req, res) => {
   try {
-    if (!['Advisor', 'Coordinator'].includes(req.user.role)) {
+    if (!['Advisor', 'Coordinator', 'Administrator'].includes(req.user.role)) {
       return res.status(403).json({
         message: 'Only advisors and coordinators may view advising drafts.'
       });
@@ -171,6 +173,7 @@ router.get('/students/:id/draft', async (req, res) => {
             status: schedule.status,
             version: schedule.version,
             groupNumber: schedule.groupNumber || null,
+            bachelorSeason: schedule.bachelorSeason || '',
             courses: schedule.courses || [],
             updatedAt: schedule.updatedAt
           }
@@ -297,7 +300,7 @@ router.get('/students/:id/draft-options', async (req, res) => {
     })
       .populate({
         path: 'course',
-        select: 'courseCode title credits courseType major recommendedSemester prerequisites'
+        select: 'courseCode title credits courseType major recommendedSemester offeringSeason prerequisites'
       })
       .lean();
 
@@ -325,6 +328,8 @@ router.get('/students/:id/draft-options', async (req, res) => {
         return eligible;
       })
       .filter(offering => !passedCourseIds.has(String(offering.course._id)))
+      .filter(o => (o.course.prerequisites || []).every(p => passedCourseIds.has(String(p))))
+      .filter(o => (!o.course.recommendedSemester || o.course.recommendedSemester <= student.currentSemester) && (!o.course.offeringSeason || o.course.offeringSeason === term.season))
       .map(offering => ({
         _id: offering._id,
         course: {

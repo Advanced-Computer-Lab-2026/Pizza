@@ -11,12 +11,13 @@ const pages = [
   { tab: 'courses', label: 'Course catalogue', icon: 'book', roles: ['Administrator'] },
   { tab: 'academicTerms', label: 'Academic terms', icon: 'calendar', roles: ['Administrator'] },
   { tab: 'advisors', label: 'Advisors', icon: 'people', roles: staff },
+  { tab: 'advisingRequests', label: 'Advising requests', icon: 'book', roles: ['Advisor', 'Coordinator'], requestPage: true },
   { tab: 'notifications', label: 'Notifications', icon: 'bell', roles: ['Student', 'Advisor', ...staff] }
 ];
 
 export function navigationFor(profile) {
   if (!profile) return [];
-  return pages.filter(page => page.advisingOnly
+  return pages.filter(page => page.requestPage ? ['Advisor', 'Coordinator'].includes(profile.role) || (profile.role === 'Student' && profile.student?.studentType === 'Advising') : page.advisingOnly
     ? profile.role === 'Student' && profile.student?.studentType === 'Advising'
     : page.roles.includes(profile.role)
   ).map(page => ({ ...page, label: profile.role === 'Student' && page.studentLabel ? page.studentLabel : page.label }));

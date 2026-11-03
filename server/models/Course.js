@@ -21,6 +21,7 @@ const CourseSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Course'
   }],
+  restrictedWith: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Course' }],
   components: {
     lectureHours: { type: Number, default: 0 },
     tutorialHours: { type: Number, default: 0 },

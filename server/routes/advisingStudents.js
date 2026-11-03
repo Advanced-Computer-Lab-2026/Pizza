@@ -47,9 +47,10 @@ function listPipeline({ termId, cursor, search, filters = {}, id }) {
       { $match: { $expr: { $and: [{ $eq: ['$student', '$$student'] }, { $eq: ['$term', termId] }] } } },
       { $project: { status: 1, updatedAt: 1 } }
     ] } },
+    ...require('../services/advisingWorkflowStatus')(termId, true),
     // Same derived status the list displays: no current-term schedule means Not Started.
     ...(filters.scheduleStatus ? [{ $match: { $expr: { $eq: [
-      { $ifNull: [{ $arrayElemAt: ['$schedule.status', 0] }, 'Not Started'] }, filters.scheduleStatus] } } }] : []),
+      '$advisingWorkflowStatus', filters.scheduleStatus] } } }] : []),
     ...(filters.pendingRequestType ? [
       { $lookup: { from: Request.collection.collectionName, let: { student: '$_id' }, as: 'pendingRequest', pipeline: [
         { $match: { $expr: { $and: [{ $eq: ['$student', '$$student'] }, { $eq: ['$term', termId] },
@@ -59,7 +60,7 @@ function listPipeline({ termId, cursor, search, filters = {}, id }) {
       { $match: { pendingRequest: { $ne: [] } } }
     ] : []),
     { $limit: pageSize + 1 },
-    { $project: { studentId: 1, blockingStep: 1, lastUpdate: 1, user: 1,
+    { $project: { advisingWorkflowStatus: 1, studentId: 1, blockingStep: 1, lastUpdate: 1, user: 1,
       ...(id ? { major: 1, currentSemester: 1, academicStanding: 1, advisingReasons: 1 } : {}),
       advisor: { $arrayElemAt: ['$advisor', 0] }, schedule: { $arrayElemAt: ['$schedule', 0] } } }
   ];
@@ -70,7 +71,7 @@ function listItem(row) {
   return {
     id: String(row._id), studentId: row.studentId, fullName: row.user.fullName, email: row.user.email,
     assignedAdvisor: row.advisor ? { id: String(row.advisor._id), fullName: row.advisor.fullName, email: row.advisor.email } : null,
-    workflowStatus: row.schedule?.status || 'Not Started',
+    workflowStatus: row.advisingWorkflowStatus || row.schedule?.status || 'Not Started',
     blockingStep: row.blockingStep || null,
     lastUpdatedAt: updates.length ? new Date(Math.max(...updates)) : null
   };

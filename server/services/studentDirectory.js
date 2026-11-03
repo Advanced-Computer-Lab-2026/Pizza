@@ -25,9 +25,10 @@ function studentWorkflowStages(termId) {
     ] } },
     { $set: { advisor: { $arrayElemAt: ['$advisor', 0] }, schedule: { $arrayElemAt: ['$schedule', 0] },
       swap: { $arrayElemAt: ['$swap', 0] } } },
+    ...require('./advisingWorkflowStatus')(termId),
     { $set: { workflowStatus: { $switch: { branches: [
+      { case: { $eq: ['$studentType', 'Advising'] }, then: '$advisingWorkflowStatus' },
       { case: { $not: ['$schedule'] }, then: 'Not Started' },
-      { case: { $eq: ['$studentType', 'Advising'] }, then: '$schedule.status' },
       ...Object.entries(swapStatuses).map(([status, then]) => ({ case: { $eq: ['$swap.status', status] }, then })),
       { case: { $in: ['$schedule.status', normalStudentStatuses] }, then: '$schedule.status' }
     ], default: 'ScheduleAssigned' } } } }

@@ -1,3 +1,5 @@
+import AdvisingRequests from './AdvisingRequests';
+import AdvisingSummary from './AdvisingSummary';
 import ActionButton from './ui/ActionButton';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api';
@@ -26,7 +28,7 @@ const pageTitles = {
   home: 'Home',
   profile: 'My profile', weeklySchedule: 'Weekly schedule', wallet: 'My wallet',
   academicHistory: 'My academic history', schedulingPreferences: 'Scheduling preferences',
-  advisingStudents: 'Advising students', advisingDraft: 'Advising draft schedule',
+  advisingRequests: 'Advising requests', advisingStudents: 'Advising students', advisingDraft: 'Advising draft schedule',
   notifications: 'Notifications', academicTerms: 'Academic terms', courses: 'Course catalogue',
   createOffering: 'Create course offering', offerings: 'Course offerings',
   standardSchedules: 'Standard schedules', advisors: 'Advisor management', students: 'Students'
@@ -39,6 +41,7 @@ const pageDescriptions = {
   wallet: 'Your wallet balance, refund credits and payment debits.',
   academicHistory: 'Completed courses, current courses and remaining courses.',
   schedulingPreferences: 'Set preferred days, times, groups and days off before the advising deadline.',
+  advisingRequests: 'Track academic approvals, review removal requests and settle approved extra hours.',
   advisingStudents: 'Review assigned students, workflow status and next steps.',
   advisingDraft: 'Prepare an advising schedule with clear academic and timing checks.',
   notifications: 'Updates for your university account, all in one place.',
@@ -157,7 +160,7 @@ function App() {
     major: '',
     recommendedSemester: '',
     offeringSeason: 'Winter',
-    prerequisites: ''
+    restrictedWith: [], prerequisites: ''
   });
 
   const termDraft = useLocalDraft(`${profile?.id}:term:${selectedAcademicTerm?._id || 'new'}`);
@@ -391,7 +394,7 @@ function App() {
         major: '',
         recommendedSemester: '',
         offeringSeason: 'Winter',
-        prerequisites: ''
+        restrictedWith: [], prerequisites: ''
       });
 
       await loadCourses();
@@ -465,7 +468,7 @@ function App() {
         major: '',
         recommendedSemester: '',
         offeringSeason: 'Winter',
-        prerequisites: ''
+        restrictedWith: [], prerequisites: ''
       });
 
       await loadCourses();
@@ -505,7 +508,7 @@ function App() {
         major: '',
         recommendedSemester: '',
         offeringSeason: 'Winter',
-        prerequisites: ''
+        restrictedWith: [], prerequisites: ''
       });
 
       await loadCourses();
@@ -1010,7 +1013,7 @@ function App() {
         {notice && <p className="alert success" role="status">{notice}</p>}
         {error && <p className="alert error" role="alert">{error}</p>}
 
-        {tab === 'wallet' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <WalletView key={profile.id} onError={handleError} /> : tab === 'academicHistory' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <AcademicHistory key={profile.id} path="/academic-history/me" onError={handleError} /> : tab === 'schedulingPreferences' && profile.role === 'Student' && profile.student?.studentType === 'Advising'? <SchedulingPreferences draftOwner={profile.id} key={profile.id} onError={handleError} /> : tab === 'advisingStudents' && profile.role === 'Advisor' ? <AdvisingStudentsView
+        {tab === 'advisingRequests' ? <AdvisingRequests role={profile.role} onError={handleError} onBack={() => setTab('home')}/> : tab === 'wallet' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <WalletView key={profile.id} onError={handleError} /> : tab === 'academicHistory' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <AcademicHistory key={profile.id} path="/academic-history/me" onError={handleError} /> : tab === 'schedulingPreferences' && profile.role === 'Student' && profile.student?.studentType === 'Advising'? <SchedulingPreferences draftOwner={profile.id} key={profile.id} onError={handleError} /> : tab === 'advisingStudents' && profile.role === 'Advisor' ? <AdvisingStudentsView
   key={profile.id}
   advisorId={profile.id}
   onError={handleError}
@@ -1026,7 +1029,7 @@ function App() {
     setError('');
     setNotice('');
   }}
-/>  : tab === 'advisingDraft' && ['Advisor', 'Coordinator'].includes(profile.role) ? ( <AdvisingDraftSchedule draftOwner={profile.id} key={`${profile.id}-${advisingDraftStudentId}`} studentId={advisingDraftStudentId} onError={handleError} onBack={() => { setTab(profile.role === 'Advisor' ? 'advisingStudents' : 'students'); setError(''); setNotice(''); }}  />
+/>  : tab === 'advisingDraft' && ['Advisor', 'Coordinator'].includes(profile.role) ? ( <AdvisingDraftSchedule role={profile.role} draftOwner={profile.id} key={`${profile.id}-${advisingDraftStudentId}`} studentId={advisingDraftStudentId} onError={handleError} onBack={() => { setTab(profile.role === 'Advisor' ? 'advisingStudents' : 'students'); setError(''); setNotice(''); }}  />
 ) : tab === 'weeklySchedule' ? <WeeklySchedule key={`${profile.id}-${scheduleStudentId}`}
 role={profile.role} studentId={scheduleStudentId} onError={handleError} onBack={scheduleStudentId ? () => setTab(profile.role === 'Advisor' ? 'advisingStudents' : 'students') : undefined} /> : ['createOffering', 'offerings'].includes(tab) ? <>
           <ActionButton type="button" className="secondary back-action" onClick={() => { setTab('courses'); setError(''); setNotice(''); loadCourses(); }}><Icon name="arrow"/>Return to course catalogue</ActionButton>
@@ -1500,7 +1503,7 @@ role={profile.role} studentId={scheduleStudentId} onError={handleError} onBack={
                       </div>
 
                       <div className="offering-actions">
-                        <ActionButton type="button" className="primary" disabled={busy} onClick={() => { setSelectedCourse(null); setCourseForm({ courseCode: '', title: '', credits: '', courseType: 'Core', faculty: '', major: '', recommendedSemester: '', offeringSeason: 'Winter', prerequisites: '' }); setCourseEditorOpen(true); }}>Create course</ActionButton>
+                        <ActionButton type="button" className="primary" disabled={busy} onClick={() => { setSelectedCourse(null); setCourseForm({ courseCode: '', title: '', credits: '', courseType: 'Core', faculty: '', major: '', recommendedSemester: '', offeringSeason: 'Winter', restrictedWith: [], prerequisites: '' }); setCourseEditorOpen(true); }}>Create course</ActionButton>
                         <ActionButton type="button" className="secondary" disabled={busy} onClick={() => setCsvImportOpen(true)}>Import CSV</ActionButton>
                         {profile.role === 'Administrator' && <ActionButton
                           type="button"
@@ -1701,6 +1704,11 @@ role={profile.role} studentId={scheduleStudentId} onError={handleError} onBack={
                         </div>
                       </div>
 
+                      <label>Restricted course pairs (CS, Math or Physics)
+                        <select multiple value={courseForm.restrictedWith || []} disabled={busy} onChange={e => setCourseForm({ ...courseForm, restrictedWith: Array.from(e.target.selectedOptions, option => option.value) })}>
+                          {courses.filter(c => c._id !== selectedCourse?._id).map(c => <option key={c._id} value={c._id}>{c.courseCode} · {c.title}</option>)}
+                        </select><span className="field-hint">Select the catalogue courses that may not be taken together with this course. Hold Ctrl or Command to select or clear multiple options.</span>
+                      </label>
                       <p id="course-save-reason" className="field-hint" role="status">{courseInvalidReason}</p>
                       <div className="form-actions"><ActionButton className="primary" type="submit" disabled={busy || Boolean(courseInvalidReason)} title={courseInvalidReason || undefined} aria-describedby="course-save-reason">
                         {busy
@@ -1713,7 +1721,7 @@ role={profile.role} studentId={scheduleStudentId} onError={handleError} onBack={
                       </ActionButton>
                       <ActionButton type="button" className="secondary" disabled={busy} onClick={() => {
                         setCourseEditorOpen(false); setSelectedCourse(null);
-                        setCourseForm({ courseCode:'', title:'', credits:'', courseType:'Core', faculty:'', major:'', recommendedSemester:'', offeringSeason:'Winter', prerequisites:'' });
+                        setCourseForm({ courseCode:'', title:'', credits:'', courseType:'Core', faculty:'', major:'', recommendedSemester:'', offeringSeason:'Winter', restrictedWith: [], prerequisites:'' });
                         setError(''); setNotice('');
                       }}>Cancel and return to list</ActionButton></div>
                     </form>}
@@ -1846,6 +1854,7 @@ role={profile.role} studentId={scheduleStudentId} onError={handleError} onBack={
                                         major: course.major || '',
                                         recommendedSemester: course.recommendedSemester || '',
                                         offeringSeason: course.offeringSeason || 'Winter',
+                                        restrictedWith: course.restrictedWith || [],
                                         prerequisites: (course.prerequisites || [])
                                           .map(prerequisite =>
                                             typeof prerequisite === 'string'
@@ -2158,12 +2167,13 @@ role={profile.role} studentId={scheduleStudentId} onError={handleError} onBack={
                               </span>
                             </div>
                           </div>
+                          {selectedStudent.student.studentType === 'Advising' && <AdvisingSummary studentId={selectedStudent.student._id}/>}
                           <dl className="details">
                             <div><dt>Student ID</dt><dd>{selectedStudent.student.studentId}</dd></div>
                             <div><dt>Current schedule</dt><dd><ActionButton type="button" className="secondary" onClick={() => {
                               setScheduleStudentId(selectedStudent.student.studentId); setTab('weeklySchedule'); setError(''); setNotice('');
                             }}>View weekly schedule</ActionButton></dd></div>
-                            {selectedStudent.student.studentType === 'Advising' && (
+                            {selectedStudent.student.studentType === 'Advising' && profile.role === 'Coordinator' && (
   <div>
     <dt>Draft schedule</dt>
     <dd>

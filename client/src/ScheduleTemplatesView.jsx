@@ -49,6 +49,7 @@ export default function ScheduleTemplatesView({ onError, draftOwner }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [loadedTerm, setLoadedTerm] = useState('');
+  const [reload, setReload] = useState(0);
   const termLoading = Boolean(termId) && loadedTerm !== termId;
   const localDraft = useLocalDraft(`${draftOwner}:template:${termId}:${selectedTemplate?._id || 'new'}`);
   const invalidReason = !major.trim() || !Number.isInteger(Number(semester)) || Number(semester) < 1 || !Number.isInteger(Number(groupNumber)) || Number(groupNumber) < 1 ? 'Enter a major, positive semester and study group.'
@@ -64,13 +65,16 @@ export default function ScheduleTemplatesView({ onError, draftOwner }) {
   const assignmentReason = !selectedStudent ? 'Choose a student before assigning a schedule.' : !Number.isInteger(Number(assignGroup)) || Number(assignGroup) < 1 ? 'Enter a positive study group number.' : !assignmentTemplate ? 'No published template matches this student’s major, semester and group.' : assignmentClashes.length ? 'Resolve the template’s timetable conflicts before assigning it.' : '';
 
   useEffect(() => {
+    let active = true;
     api('/schedule-templates/terms')
-      .then(data => setTerms(data.terms || []))
+      .then(data => { if (active) setTerms(data.terms || []); })
       .catch(err => {
+        if (!active) return;
         setError(err.message);
         if (err.status === 401) onError(err);
       });
-  }, [onError]);
+    return () => { active = false; };
+  }, [onError, reload]);
 
   useEffect(() => {
     if (!termId) return;
@@ -87,6 +91,7 @@ export default function ScheduleTemplatesView({ onError, draftOwner }) {
         setTemplates(templateData.templates || []);
         setStudents(studentData.students || []);
         setLoadedTerm(termId);
+        setError('');
       })
       .catch(err => {
         if (!active) return;
@@ -95,7 +100,7 @@ export default function ScheduleTemplatesView({ onError, draftOwner }) {
         if (err.status === 401) onError(err);
       });
     return () => { active = false; };
-  }, [termId, onError]);
+  }, [termId, onError, reload]);
 
   function updateCourse(index, field, value) {
     setCourses(current => current.map((course, i) =>
@@ -264,7 +269,11 @@ export default function ScheduleTemplatesView({ onError, draftOwner }) {
           Create and update published standard schedules, then assign normal students to their study group.
         </p>
 
-        {error && <p className="alert error" role="alert">{error}</p>}
+        {error && <div className="alert error" role="alert"><p>{error}</p>
+          <ActionButton type="button" className="secondary" disabled={busy || termLoading} onClick={() => {
+            setError(''); setLoadedTerm(''); setReload(value => value + 1);
+          }}>Retry loading schedules</ActionButton>
+        </div>}
         {notice && <p className="alert success" role="status">{notice}</p>}
 
         <label>

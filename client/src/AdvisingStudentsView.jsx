@@ -1,3 +1,4 @@
+import AdvisingSummary from './AdvisingSummary';
 import ActionButton from './ui/ActionButton';
 import { useEffect, useState } from 'react';
 import { api } from './api';
@@ -50,6 +51,7 @@ function AdvisingStudentDetails({ id, advisorId, onBack, onViewSchedule, onViewD
         <div className="avatar">{student.fullName.split(' ').map(part => part[0]).slice(0, 2).join('')}</div>
         <div><h2>{student.fullName}</h2><p className="muted">Advising student</p></div>
       </div>
+      <AdvisingSummary studentId={id}/>
       <dl className="details">
         <div><dt>Student ID</dt><dd>{student.studentId}</dd></div>
         <div><dt>GUC email</dt><dd><a href={'mailto:' + student.email}>{student.email}</a></dd></div>

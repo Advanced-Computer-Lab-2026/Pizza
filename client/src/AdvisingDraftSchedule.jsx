@@ -1,3 +1,6 @@
+import './AdvisingWorkflow.css';
+import AdvisingApprovalForms from './AdvisingApprovalForms';
+import AdvisingSummary from './AdvisingSummary';
 import ActionButton from './ui/ActionButton';
 import { useEffect, useMemo, useState } from 'react';
 import { api } from './api';
@@ -97,8 +100,11 @@ export default function AdvisingDraftSchedule({
   studentId,
   onError,
   onBack,
-  draftOwner
+  draftOwner, role
 }) {
+  const [rules, setRules] = useState(null);
+  const [bachelorSeason, setBachelorSeason] = useState('');
+  const [rulesRevision, setRulesRevision] = useState(0);
   const [draft, setDraft] = useState(null);
   const [offerings, setOfferings] = useState([]);
   const [entries, setEntries] = useState([]);
@@ -118,12 +124,15 @@ export default function AdvisingDraftSchedule({
 
     Promise.all([
       api(`/schedules/students/${encodeURIComponent(studentId)}/draft`),
-      api(`/schedules/students/${encodeURIComponent(studentId)}/draft-options`)
+      api(`/schedules/students/${encodeURIComponent(studentId)}/draft-options`),
+      api(`/schedules/students/${encodeURIComponent(studentId)}/advising-summary`)
     ])
-      .then(([draftData, optionsData]) => {
+      .then(([draftData, optionsData, summary]) => {
         if (!active) return;
 
         setDraft(draftData);
+        setRules(summary);
+        setBachelorSeason(draftData.schedule?.bachelorSeason || '');
         setOfferings(optionsData.offerings || []);
 
         setEntries(
@@ -167,7 +176,7 @@ export default function AdvisingDraftSchedule({
     draft?.preferences?.items || [];
   const clashes = scheduleConflicts(entries, offerings);
   const savedEntries = (draft?.schedule?.courses || []).map(normalizeCourseEntry);
-  const hasUnsavedChanges = JSON.stringify(entries) !== JSON.stringify(savedEntries);
+  const hasUnsavedChanges = JSON.stringify(entries) !== JSON.stringify(savedEntries) || bachelorSeason !== (draft?.schedule?.bachelorSeason || '');
 
   function updateEntry(index, changes) {
     setEntries(previous =>
@@ -212,6 +221,7 @@ export default function AdvisingDraftSchedule({
   }
 
   function removeCourse(index) {
+    if (/bachelor.*project/i.test(offeringMap.get(entries[index].offering)?.course?.title || '')) setBachelorSeason('');
     setEntries(previous =>
       previous.filter((_, currentIndex) =>
         currentIndex !== index
@@ -235,6 +245,7 @@ export default function AdvisingDraftSchedule({
 
     try {
       const body = {
+        bachelorSeason: bachelorSeason || null,
         courses: entries.map(entry => ({
           course: entry.course,
           offering: entry.offering,
@@ -290,12 +301,15 @@ export default function AdvisingDraftSchedule({
     onBack?.();
   }
 
+  const selectedHours = entries.reduce((sum, entry) => sum + (offeringMap.get(entry.offering)?.course?.credits || 0), 0);
+  const hasProject = entries.some(e => /bachelor.*project/i.test(offeringMap.get(e.offering)?.course?.title || ''));
+  const missingMandatory = rules?.mandatory.filter(id => !entries.some(e => e.course === id)) || [];
   const workflowStatus =
-    draft?.schedule?.status || 'Not Started';
+    rules?.workflowStatus || draft?.schedule?.status || 'Not Started';
 
   const canEdit =
-    !draft?.schedule ||
-    ['Draft', 'Reopened'].includes(workflowStatus);
+    ['Advisor', 'Coordinator'].includes(role) &&
+    (!draft?.schedule || ['Draft', 'Reopened'].includes(draft?.schedule?.status));
 
   const student = draft?.student;
   const term = draft?.term;
@@ -406,8 +420,9 @@ export default function AdvisingDraftSchedule({
         <ul>{clashes.map(clash => <li key={clash}>{clash}</li>)}</ul>
       </section>}
 
-      <section className="profile-card">
-        <h3>Student information</h3>
+      <AdvisingSummary key={`${revision}:${rulesRevision}`} studentId={studentId}/>
+      <details className="profile-card advising-student-information">
+        <summary>Student information and saved version</summary>
 
         <dl className="details">
           <div>
@@ -459,9 +474,9 @@ export default function AdvisingDraftSchedule({
             </dd>
           </div>
         </dl>
-      </section>
+      </details>
 
-      <section className="profile-card">
+      <section className="profile-card advising-preferences">
         <div className="schedule-heading">
           <div>
             <h3>Submitted scheduling preferences</h3>
@@ -511,7 +526,22 @@ export default function AdvisingDraftSchedule({
         </p>
       </section>
 
-      {canEdit && <DraftBar controller={localDraft} value={entries} onRestore={setEntries} disabled={saving}/>}
+      {rules && <section className="profile-card"><h3>Mandatory courses first</h3>
+        <p className="muted">Failed and unattended courses consume the allowance. An approved removal is required to omit them. Missing timetable groups may be completed later.</p>
+        {!rules.mandatoryCourses.length && <p>No mandatory courses remain.</p>}
+        {rules.mandatoryCourses.map(c => { const offering = offerings.find(o => o.course._id === c._id); const selected = entries.some(e => e.course === c._id); return <div className="preference-row" key={c._id}><span>{c.courseCode} · {c.title} · {c.credits} hours</span><ActionButton type="button" className="secondary" disabled={!canEdit || saving || selected || !offering} onClick={() => setEntries(previous => [...previous, { ...emptyEntry(), course: c._id, offering: offering._id }])}>{selected ? 'Selected' : offering ? 'Select mandatory course' : 'No eligible published offering'}</ActionButton></div>; })}
+      </section>}
+      {rules && <details className="profile-card advising-student-information">
+        <summary>Eligible non-mandatory courses</summary>
+        <p className="muted">Published courses available to this student in the current term. Select mandatory courses before adding these courses.</p>
+        <ul>{offerings.filter(o => !rules.mandatory.includes(o.course._id) &&
+          (!/bachelor.*project/i.test(o.course.title) || rules.bachelorEligible)).map(o =>
+          <li key={o._id}>{o.course.courseCode} · {o.course.title} · {o.course.credits} credit hours</li>)}</ul>
+        {!offerings.some(o => !rules.mandatory.includes(o.course._id) && (!/bachelor.*project/i.test(o.course.title) || rules.bachelorEligible)) &&
+          <p>No eligible non-mandatory courses are published for this student.</p>}
+      </details>}
+      {canEdit && rules && role === 'Advisor' && <AdvisingApprovalForms studentId={studentId} rules={rules} offerings={offerings} onChanged={() => { setRulesRevision(r => r + 1); api(`/schedules/students/${studentId}/advising-summary`).then(setRules).catch(err => setError(err.message)); }}/>}
+      {canEdit && <DraftBar controller={localDraft} value={{ entries, bachelorSeason }} onRestore={value => { setEntries(Array.isArray(value) ? value : value.entries); setBachelorSeason(value.bachelorSeason || ''); }} disabled={saving}/>}
       <form
         className="profile-card"
         onSubmit={saveDraft}
@@ -519,6 +549,8 @@ export default function AdvisingDraftSchedule({
         <div className="schedule-heading">
           <div>
             <h3>Draft courses</h3>
+            {rules && <p role="status">Selected: <strong>{selectedHours}</strong> · Allowed: <strong>{rules.allowed}</strong> · Extra: <strong>{hasProject ? entries.reduce((n, e) => n + (/bachelor.*project/i.test(offeringMap.get(e.offering)?.course?.title || '') ? 0 : offeringMap.get(e.offering)?.course?.credits || 0), 0) : Math.max(0, selectedHours - rules.allowed)}</strong> · Approved extra: <strong>{rules.approvedHours}</strong> · Remaining: <strong>{Math.max(0, rules.allowed + rules.approvedHours - selectedHours)}</strong> hours</p>}
+            {hasProject && <label>Bachelor project season<select required disabled={!canEdit || saving} value={bachelorSeason} onChange={e => setBachelorSeason(e.target.value)}><option value="">Select season</option><option>Winter</option><option>Spring</option></select><span className="muted">At most two core courses and two humanities; all companion courses require extra-hours approval.</span></label>}
 
             <p className="muted">
               Choose published offerings and their
@@ -568,7 +600,8 @@ export default function AdvisingDraftSchedule({
                     onClick={() =>
                       removeCourse(index)
                     }
-                    disabled={saving}
+                    disabled={saving || rules?.mandatory.includes(entry.course)}
+                    title={rules?.mandatory.includes(entry.course) ? 'Mandatory courses require approved removal' : undefined}
                   >
                     Remove
                   </ActionButton>
@@ -585,14 +618,14 @@ export default function AdvisingDraftSchedule({
                       event.target.value
                     )
                   }
-                  disabled={!canEdit || saving}
+                  disabled={!canEdit || saving || rules?.mandatory.includes(entry.course)}
                   required
                 >
                   <option value="">
                     Select a published offering
                   </option>
 
-                  {offerings.map(offering => (
+                  {offerings.filter(o => o._id === entry.offering || (!entries.some(e => e.offering === o._id) && (!missingMandatory.length || rules.mandatory.includes(o.course._id)) && (!/bachelor.*project/i.test(o.course.title) || rules?.bachelorEligible))).map(offering => (
                     <option
                       key={idOf(offering._id)}
                       value={idOf(offering._id)}
@@ -636,10 +669,9 @@ export default function AdvisingDraftSchedule({
                           disabled={
                             !canEdit || saving
                           }
-                          required
                         >
                           <option value="">
-                            Select {type.toLowerCase()} group
+                            Assign {type.toLowerCase()} group later
                           </option>
 
                           {slots.map(slot => (
@@ -677,7 +709,7 @@ export default function AdvisingDraftSchedule({
         {canEdit && (
           <div className="draft-actions">
             {hasUnsavedChanges && <span className="draft-unsaved" role="status">Unsaved changes</span>}
-            <ActionButton type="button" className="secondary" disabled={saving || !hasUnsavedChanges} title={!hasUnsavedChanges ? 'No unsaved changes to discard' : undefined} onClick={() => { setEntries(savedEntries); setError(''); showToast('Changes reverted to the last saved draft.'); }}>Cancel changes</ActionButton>
+            <ActionButton type="button" className="secondary" disabled={saving || !hasUnsavedChanges} title={!hasUnsavedChanges ? 'No unsaved changes to discard' : undefined} onClick={() => { setEntries(savedEntries); setBachelorSeason(draft.schedule?.bachelorSeason || ''); setError(''); showToast('Changes reverted to the last saved draft.'); }}>Cancel changes</ActionButton>
             <ActionButton
               type="submit"
               className="primary"

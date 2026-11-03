@@ -41,12 +41,25 @@ async function readJson(response) {
 export async function api(path, { method = 'GET', body } = {}) {
   const changingData = !['GET', 'HEAD'].includes(method.toUpperCase());
   try {
-    const response = await request(path, {
+    const options = {
       method, credentials: 'include',
       headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'GUC-Portal' },
       ...(body ? { body: JSON.stringify(body) } : {}),
-    });
-    const data = response.status === 204 ? null : await readJson(response);
+    };
+    let data;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const response = await request(path, options);
+        data = response.status === 204 ? null : await readJson(response);
+        break;
+      } catch (error) {
+        // Never replay a write: the server may have committed it before disconnecting.
+        const transient = error.status === undefined || [502, 503, 504].includes(error.status) ||
+          (error.status === 500 && /empty response/.test(error.message));
+        if (changingData || !transient || attempt >= 2) throw error;
+        await new Promise(resolve => setTimeout(resolve, attempt === 0 ? 250 : 750));
+      }
+    }
     if (changingData && !path.includes('/validate')) {
       const fallback = path === '/auth/login' ? 'You are signed in. Welcome to your academic workspace.'
         : path === '/auth/logout' ? 'You have been signed out.'

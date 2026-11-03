@@ -1102,7 +1102,7 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
         major,
         recommendedSemester,
         offeringSeason,
-        prerequisites
+        prerequisites, restrictedWith
       } = req.body;
 
       if (
@@ -1138,6 +1138,7 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
             ? undefined
             : Number(recommendedSemester),
         offeringSeason: offeringSeason || undefined,
+        restrictedWith: Array.isArray(restrictedWith) ? restrictedWith : [],
         prerequisites: Array.isArray(prerequisites) ? prerequisites : []
       });
 
@@ -1218,7 +1219,7 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
         'major',
         'recommendedSemester',
         'offeringSeason',
-        'prerequisites'
+        'prerequisites', 'restrictedWith'
       ];
 
       const updates = {};

@@ -1,0 +1,21 @@
+.advising-draft-schedule > .profile-card { margin-bottom: 16px; }
+.advising-draft-schedule .advising-preferences .empty { padding: 16px; min-height: 0; }
+.advising-student-information summary,
+.advising-approval-forms summary { cursor: pointer; font-size: 14px; font-weight: 650; padding: 8px 0; }
+.advising-student-information[open] summary { margin-bottom: 16px; }
+.advising-approval-forms details + details { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 8px; }
+.advising-approval-forms form { display: grid; gap: 16px; padding-top: 16px; }
+.advising-approval-forms form > label { display: grid; gap: 8px; }
+.advising-approval-forms fieldset { min-width: 0; border: 1px solid var(--line); border-radius: 8px; max-height: 280px; overflow: auto; }
+.advising-approval-forms input[type=checkbox] { width: 18px; height: 18px; flex-shrink: 0; }
+.advising-requests .advising-filters { padding: 0; border: 0; margin: 0; }
+.advising-requests > h2 { margin: 20px 0; }
+.advising-requests > label { display: block; margin: 16px 0; }
+.advising-requests .draft-actions { margin-top: 16px; padding-top: 16px; }
+@media (max-width: 600px) {
+  .advising-draft-schedule .profile-card,
+  .advising-requests .profile-card { padding: 16px; }
+  .advising-draft-schedule .preference-row { flex-wrap: wrap; gap: 8px; }
+  .advising-draft-schedule .schedule-heading { flex-wrap: wrap; }
+  .advising-draft-schedule .draft-course-row { padding: 12px; }
+}

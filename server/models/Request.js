@@ -38,6 +38,8 @@ const RequestSchema = new mongoose.Schema({
 });
 
 RequestSchema.index({ student: 1, term: 1, status: 1 });
+RequestSchema.index({ requestType: 1, submittedAt: -1, _id: -1 });
+RequestSchema.index({ submittedBy: 1, requestType: 1, submittedAt: -1 });
 
 const Request = mongoose.model('Request', RequestSchema);
 
@@ -65,6 +67,7 @@ const ExtraHourRequest = Request.discriminator('ExtraHour', new mongoose.Schema(
     pricePerHour: Number,
     subtotal: Number
   }],
+  bachelorCompanions: { type: Boolean, default: false },
   totalHours: Number,
   totalCost: Number,
   settlementOption: { type: String, enum: ['Wallet', 'Gateway', 'Deferred'] },
@@ -79,6 +82,7 @@ const MandatoryRemovalRequest = Request.discriminator('MandatoryRemoval', new mo
   term: { type: mongoose.Schema.Types.ObjectId, ref: 'AcademicTerm' },
   slotId: String,
   reason: String,
+  reasonCode: { type: String, enum: ['FirstMakeup', 'SecondMakeup', 'Completed157Hours', 'RestrictedPair'] },
   requestedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
 }));
 
