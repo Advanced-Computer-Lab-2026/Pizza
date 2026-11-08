@@ -15,6 +15,7 @@ const Course = require('../models/Course');
 const CourseOffering = require('../models/CourseOffering');
 const AcademicHistory = require('../models/AcademicHistory');
 const { saveAdvisingDraft } = require('../services/advisingDraftSchedule');
+const { retakeCourseIds, matchesAdvisingGroup } = require('../services/advisingOfferingEligibility');
 
 async function view(req, res) {
   res.set('Cache-Control', 'no-store');
@@ -304,29 +305,11 @@ router.get('/students/:id/draft-options', async (req, res) => {
       })
       .lean();
 
-    const normalizedStudentMajor =
-      String(student.major || '').trim().toLowerCase();
-
-    const majorAliases = new Set([
-      normalizedStudentMajor,
-      normalizedStudentMajor === 'computer science' ? 'cs' : normalizedStudentMajor,
-      normalizedStudentMajor === 'cs' ? 'computer science' : normalizedStudentMajor
-    ]);
+    const retakes = retakeCourseIds(history);
 
     const options = offerings
       .filter(offering => offering.course)
-      .filter(offering => {
-        const eligible = (offering.eligibleGroups || []).some(group => {
-          const groupMajor = String(group.major || '').trim().toLowerCase();
-
-          return (
-            majorAliases.has(groupMajor) &&
-            group.semester === student.currentSemester
-          );
-        });
-
-        return eligible;
-      })
+      .filter(offering => matchesAdvisingGroup(offering, offering.course, student, retakes))
       .filter(offering => !passedCourseIds.has(String(offering.course._id)))
       .filter(o => (o.course.prerequisites || []).every(p => passedCourseIds.has(String(p))))
       .filter(o => (!o.course.recommendedSemester || o.course.recommendedSemester <= student.currentSemester) && (!o.course.offeringSeason || o.course.offeringSeason === term.season))

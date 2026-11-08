@@ -13,10 +13,6 @@ const { days, time, meetingsFor, overlaps } = require('../models/shared/meetings
 
 const idOf = value => String(value?._id || value || '');
 
-const normalizedMajor = value =>
-  ({ 'computer science': 'cs', csen: 'cs' }[String(value).trim().toLowerCase()] ||
-   String(value).trim().toLowerCase());
-
 const slotFields = [
   ['lectureSlotId', 'Lecture'],
   ['tutorialSlotId', 'Tutorial'],
@@ -24,6 +20,7 @@ const slotFields = [
 ];
 
 const { loadRules, applySelectionRules } = require('./advisingRules');
+const { retakeCourseIds, matchesAdvisingGroup } = require('./advisingOfferingEligibility');
 const draftSeats = require('./draftSeats');
 
 const editableStatuses = new Set(['Draft', 'Reopened']);
@@ -158,6 +155,7 @@ async function validateCourses({
   const courses = await Course.find({ _id: { $in: courseIds } }).session(session).lean();
   const offerings = await CourseOffering.find({ _id: { $in: offeringIds } }).session(session).lean();
   const history = await AcademicHistory.findOne({ student: student._id }).select('records.course records.resultStatus').session(session).lean();
+  const retakes = retakeCourseIds(history);
 
   const courseMap = new Map(
     courses.map(course => [idOf(course._id), course])
@@ -218,10 +216,7 @@ async function validateCourses({
       );
     }
 
-    const eligible = (offering.eligibleGroups || []).some(group =>
-      normalizedMajor(group.major) === normalizedMajor(student.major) &&
-      group.semester === student.currentSemester
-    );
+    const eligible = matchesAdvisingGroup(offering, course, student, retakes);
 
     if (!eligible) {
       throw new OfferingError(

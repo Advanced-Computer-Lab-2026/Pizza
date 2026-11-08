@@ -11,6 +11,7 @@ const Course = require('../models/Course');
 const CourseOffering = require('../models/CourseOffering');
 const AcademicHistory = require('../models/AcademicHistory');
 const Schedule = require('../models/Schedule');
+const { Request } = require('../models/Request');
 
 const currentTerm = require('../utils/currentTerm');
 const createApp = require('../app');
@@ -36,9 +37,11 @@ const session = {
 
 function chain(value) {
   return {
-    session: async () => value,
-    select: async () => value,
-    lean: async () => value
+    session() { return this; },
+    select() { return this; },
+    populate() { return this; },
+    lean: async () => value,
+    then(resolve, reject) { return Promise.resolve(value).then(resolve, reject); }
   };
 }
 
@@ -78,6 +81,8 @@ function offering({
       slotId: `L-${String(id).slice(-4)}`,
       type: 'Lecture',
       groupNumber: 1,
+      maxCapacity: 20,
+      assignedCount: 0,
       meetings: [{
         day: 'Saturday',
         startTime: `${String(start).padStart(2, '0')}:00`,
@@ -153,6 +158,8 @@ async function endpoint(t, {
     'getCurrentTerm',
     async () => term()
   );
+  // The options route imports the resolver directly; mock its database lookup too.
+  t.mock.method(AcademicTerm, 'findOne', () => ({ sort: async () => term() }));
 
   // saveAdvisingDraft() calls lockTerms(), which increments
   // AcademicTerm.schedulingRevision inside the transaction.
@@ -230,12 +237,7 @@ async function endpoint(t, {
   t.mock.method(
     Course,
     'find',
-    () => ({
-      select: () => ({
-        lean: async () => courseRows
-      }),
-      lean: async () => courseRows
-    })
+    filter => chain(filter?._id?.$in ? courseRows.filter(c => filter._id.$in.map(String).includes(String(c._id))) : courseRows)
   );
 
   const offeringRows = offerings || [
@@ -254,19 +256,25 @@ async function endpoint(t, {
   t.mock.method(
     CourseOffering,
     'find',
-    () => ({
-      lean: async () => offeringRows
-    })
+    filter => {
+      const rows = offeringRows.filter(o => (!filter.term || String(o.term) === String(filter.term)) &&
+        (filter.isPublished === undefined || o.isPublished === filter.isPublished));
+      const query = chain(rows);
+      query.populate = () => chain(rows.map(o => ({ ...o, course: courseRows.find(c => String(c._id) === String(o.course)) })));
+      return query;
+    }
   );
+
+  t.mock.method(CourseOffering, 'findById', id => {
+    const row = offeringRows.find(o => String(o._id) === String(id));
+    return chain(row && { ...row, save: async () => {} });
+  });
+  t.mock.method(Request, 'find', () => chain([]));
 
   t.mock.method(
     AcademicHistory,
     'findOne',
-    () => ({
-      select: () => ({
-        lean: async () => history
-      })
-    })
+    () => chain(history)
   );
 
   t.mock.method(
@@ -317,6 +325,12 @@ async function endpoint(t, {
 
   return {
     saved,
+
+    async options() {
+      const response = await fetch(`http://127.0.0.1:${server.address().port}/api/schedules/students/${ids.student}/draft-options`,
+        { headers: { Cookie: 'guc_session=' + 'a'.repeat(64) } });
+      return { status: response.status, body: await response.json() };
+    },
 
     async request(body) {
       const response = await fetch(
@@ -763,5 +777,85 @@ test('unsupported fields are rejected', async t => {
     result.body.message,
     /unsupported fields/i
   );
+  assert.equal(api.saved.length, 0);
+});
+
+function retakeFixture(resultStatus = 'Failed') {
+  const repeatedCourse = { ...course({ id: ids.course1, code: 'MATH103' }), recommendedSemester: 1, offeringSeason: 'Fall' };
+  const repeatedOffering = offering({ id: ids.offering1, courseId: ids.course1 });
+  repeatedOffering.eligibleGroups = [{ major: 'CS', semester: 1 }];
+  return { courses: [repeatedCourse], offerings: [repeatedOffering],
+    history: { records: [{ course: ids.course1, resultStatus }] } };
+}
+
+for (const role of ['Advisor', 'Coordinator']) {
+  for (const resultStatus of ['Failed', 'Unattended']) {
+    test(`${role} can discover and save an earlier-semester ${resultStatus.toLowerCase()} retake`, async t => {
+      const fixture = retakeFixture(resultStatus);
+      const api = await endpoint(t, { ...fixture, role });
+      const options = await api.options();
+      assert.equal(options.status, 200);
+      assert.deepEqual(options.body.offerings.map(o => o.course.courseCode), ['MATH103']);
+      const result = await api.request(payload());
+      assert.equal(result.status, 200);
+      assert.equal(result.body.schedule.courses[0].category, 'Mandatory');
+      assert.equal(fixture.offerings[0].slots[0].assignedCount, 1);
+    });
+  }
+}
+
+const excludedRetakes = [
+  ['unpublished', f => { f.offerings[0].isPublished = false; }, /published/i],
+  ['different major', f => { f.offerings[0].eligibleGroups[0].major = 'DMET'; }, /not eligible/i],
+  ['unrelated semester group', f => { f.offerings[0].eligibleGroups[0].semester = 3; }, /not eligible/i],
+  ['future curriculum semester', f => { f.courses[0].recommendedSemester = 7; f.offerings[0].eligibleGroups[0].semester = 7; }, /not eligible/i],
+  ['wrong season', f => { f.courses[0].offeringSeason = 'Spring'; }, /season/i],
+  ['unmet prerequisite', f => { f.courses[0].prerequisites = [ids.prerequisite]; }, /prerequisite/i],
+  ['never attempted', f => { f.history.records = []; }, /not eligible/i],
+  ['passed on makeup', f => { f.history.records.push({ course: ids.course1, resultStatus: 'Passed', attemptType: 'FirstMakeup' }); }, /not eligible|passed/i]
+];
+for (const [name, change, message] of excludedRetakes) {
+  test(`retake exception still excludes ${name} offerings from discovery and saving`, async t => {
+    const fixture = retakeFixture();
+    change(fixture);
+    const api = await endpoint(t, fixture);
+    const options = await api.options();
+    assert.equal(options.status, 200);
+    assert.equal(options.body.offerings.length, 0);
+    const result = await api.request(payload());
+    assert.equal(result.status, 409);
+    assert.match(result.body.message, message);
+    assert.equal(api.saved.length, 0);
+  });
+}
+
+test('mandatory retakes still consume the credit allowance', async t => {
+  const fixture = retakeFixture();
+  fixture.courses[0].credits = 31; // Semester 5 allowance is 30.
+  const api = await endpoint(t, fixture);
+  const result = await api.request(payload());
+  assert.equal(result.status, 409);
+  assert.match(result.body.message, /credit hours exceed/i);
+  assert.equal(api.saved.length, 0);
+});
+
+test('mandatory retakes still require available seats', async t => {
+  const fixture = retakeFixture();
+  fixture.offerings[0].slots[0].assignedCount = 20;
+  const api = await endpoint(t, fixture);
+  const result = await api.request(payload());
+  assert.equal(result.status, 409);
+  assert.match(result.body.message, /seat availability/i);
+  assert.equal(api.saved.length, 0);
+});
+
+test('non-mandatory courses cannot be saved before mandatory retakes', async t => {
+  const fixture = retakeFixture();
+  fixture.courses.push(course({ id: ids.course2, code: 'CS306' }));
+  fixture.offerings.push(offering({ id: ids.offering2, courseId: ids.course2 }));
+  const api = await endpoint(t, fixture);
+  const result = await api.request(payload({ courseId: ids.course2, offeringId: ids.offering2 }));
+  assert.equal(result.status, 409);
+  assert.match(result.body.message, /mandatory courses first/i);
   assert.equal(api.saved.length, 0);
 });

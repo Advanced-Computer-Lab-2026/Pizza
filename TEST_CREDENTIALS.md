@@ -50,7 +50,7 @@ This document contains credentials and profiles for all seeded and enhanced acco
 | **Salma Nabil** | `64-10006` | MET | DMET | 4th semester | Good Academic Standing | 3.20 | Dr. Sarah Smith | **Active** | `salma.advising@student.guc.edu.eg` | `SalmaAdvising123456!` | Req 52.0: Transfer advising reason, pending requests |
 | **Hana Mostafa** | `64-10007` | MET | CS | 5th semester | Good Academic Standing | 2.70 | Dr. Sarah Smith | **Active** | `hana.advising@student.guc.edu.eg` | `HanaAdvising123456!` | Req 54.0 & 55.0: Academic history & official transcripts |
 | **Yasmine Amr** | `64-10008` | MET | DMET | 2nd semester | Probation | 1.95 | Ali Mahmoud | **Active** | `yasmine.advising@student.guc.edu.eg` | `YasmineAdvising123!` | Req 8.0: Filter by DMET / Sem 2 / Probation |
-| **Mostafa Ibrahim** | `64-10009` | MET | CS | 4th semester | Good Academic Standing | 2.85 | Dr. Mona El-Sayed | **Active** | `mostafa.advising@student.guc.edu.eg` | `MostafaAdvising123!` | Req 8.0: Filter by CS / Sem 4 / Good Standing |
+| **Mostafa Ibrahim** | `64-10009` | MET | CS | 8th semester | Good Academic Standing | 2.85 | Dr. Mona El-Sayed | **Active** | `mostafa.advising@student.guc.edu.eg` | `MostafaAdvising123!` | Req 60: Bachelor-project eligible; empty current-term draft |
 | **Nouran Sherif** | `64-10010` | MET | DMET | 6th semester | Probation | 1.65 | Dr. Tarek Mahmoud | **Active** | `nouran.advising@student.guc.edu.eg` | `NouranAdvising123!` | Req 8.0: Filter by DMET / Sem 6 / Probation |
 | **Ahmed Tamer** | `64-10011` | MET | CS | 1st semester | Good Academic Standing | 3.40 | Dr. Sarah Smith | **Active** | `ahmed.advising@student.guc.edu.eg` | `AhmedAdvising123!` | Req 8.0: Filter by CS / Sem 1 / Freshmen advising |
 | **Dina Magdy** | `64-10012` | MET | DMET | 3rd semester | Probation | 1.80 | Dr. Hassan Ali | **Inactive** | `dina.advising@student.guc.edu.eg` | `DinaAdvising123!` | **Req 8.0 & 10.0**: Test Inactive filter & blocked login |
@@ -110,6 +110,20 @@ Log in as Coordinator or Administrator:
 - When 2 students are assigned to a schedule group/template sharing a slot, the slot reflects `2` assigned students and accurately calculates `Remaining = Capacity - 2`.
 
 ---
+
+### 6. Test Req 60 (Bachelor Project and Companion Courses)
+
+Mostafa Ibrahim (`64-10009`) is an existing **Advising** student assigned to Dr. Mona El-Sayed. His semester is now 8, GPA remains 2.85, and his completed-course history establishes bachelor eligibility, including English and RPW. Completed hours are 191. His W2026 schedule is an empty **Draft**. His previous profile/history are backed up under the ignored `.cache/req60/` directory.
+
+1. Log in as `mona.elsayed@guc.edu.eg` / `MonaPass123456!`.
+2. Open **Advising students**, search `64-10009`, and open Mostafa's draft schedule. Bachelor eligibility should be shown as eligible.
+3. Add **REQ60-BPROJ — Bachelor Project (REQ 60 test)**, choose **Winter** or **Spring**, select its lecture group, and save. The project and season were deliberately left unselected by setup.
+4. To test companions, request extra hours for **CSEN703**, **CSEN704**, **REQ60-GERMAN**, and **REQ60-SEMINAR**. Check **Bachelor-project companion courses** and request **14 hours**. Obtain Coordinator approval in **Advising requests**.
+5. Log in as Mostafa using `mostafa.advising@student.guc.edu.eg` / `MostafaAdvising123!` and settle the approved request through wallet payment or installment deferral. Then return as the Advisor, add the four companion courses and their lecture groups, and save.
+
+The three `REQ60-*` catalogue entries are synthetic test fixtures. The project uses **20 test hours**, so the complete two-core/two-humanities combination totals **34 hours**, within the application's overall cap. These hours are not official curriculum values. All five offerings are published, eligible for CS semester 8, and use separate days and test rooms. No extra-hour approval or payment was pre-created.
+
+Verified against saved MongoDB data: bachelor eligibility, empty Draft, all five options returned by the scheduling endpoints, and both account passwords. Selection-rule checks accept either project season, reject a missing season and unapproved companions, and accept the approved four-companion combination. Setup script: `server/scripts/add-req60-bachelor-project.js`; it refuses to overwrite an existing fixture or schedule.
 
 > [!NOTE]
 > All passwords are cryptographically hashed in MongoDB with `scrypt`. The plaintext credentials listed above are the exact test credentials matching the hashes stored in the database.
