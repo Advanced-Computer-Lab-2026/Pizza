@@ -52,6 +52,17 @@ with a reload/refresh error rather than allowing negative or excess enrollment.
 
 ## UI and nonfunctional criteria
 
+Academic eligibility and permission to add a course are displayed separately.
+Eligible non-mandatory offerings stay visible in the course selector with a
+disabled “select mandatory courses first” explanation while mandatory courses are
+missing. The mandatory section names each blocker and identifies catalogue-season
+mismatches or missing eligible offerings. For example, Karim's published ELCT301
+is academically eligible, but his unselected CSEN202 is a Spring course during
+W2026; selecting MATH103 alone does not satisfy that mandatory requirement.
+An eligible removal must be approved through the existing request workflow before
+the blocked course can be omitted. The interface does not approve removals or
+silently bypass the mandatory-first rule.
+
 The slot controls use the portal's existing type, crimson/gold palette, cards,
 buttons and text status badges. The layout groups choices by course and component;
 expanded detail cards expose all meetings and capacities without a wide page.

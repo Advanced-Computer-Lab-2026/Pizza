@@ -316,6 +316,11 @@ export default function AdvisingDraftSchedule({
   const selectedHours = entries.reduce((sum, entry) => sum + (offeringMap.get(entry.offering)?.course?.credits || 0), 0);
   const hasProject = entries.some(e => /bachelor.*project/i.test(offeringMap.get(e.offering)?.course?.title || ''));
   const missingMandatory = rules?.mandatory.filter(id => !entries.some(e => e.course === id)) || [];
+  const mandatoryBlockers = missingMandatory.map(id => {
+    const course = rules.mandatoryCourses.find(course => course._id === id) || { _id: id, courseCode: id };
+    const offered = offerings.some(offering => offering.course._id === id);
+    return { course, offered };
+  });
   const workflowStatus =
     rules?.workflowStatus || draft?.schedule?.status || 'Not Started';
 
@@ -542,14 +547,20 @@ export default function AdvisingDraftSchedule({
       {rules && <section className="profile-card"><h3>Mandatory courses first</h3>
         <p className="muted">Failed and unattended courses consume the allowance. An approved removal is required to omit them. Missing timetable groups may be completed later.</p>
         {!rules.mandatoryCourses.length && <p>No mandatory courses remain.</p>}
-        {rules.mandatoryCourses.map(c => { const offering = offerings.find(o => o.course._id === c._id); const selected = entries.some(e => e.course === c._id); return <div className="preference-row" key={c._id}><span>{c.courseCode} · {c.title} · {c.credits} hours</span><ActionButton type="button" className="secondary" disabled={!canEdit || saving || selected || !offering} onClick={() => setEntries(previous => [...previous, { ...emptyEntry(), course: c._id, offering: offering._id }])}>{selected ? 'Selected' : offering ? 'Select mandatory course' : 'No eligible published offering'}</ActionButton></div>; })}
+        {rules.mandatoryCourses.map(c => { const offering = offerings.find(o => o.course._id === c._id); const selected = entries.some(e => e.course === c._id); return <div className="preference-row" key={c._id}><span>{c.courseCode} · {c.title} · {c.credits} hours</span><ActionButton type="button" className="secondary" disabled={!canEdit || saving || selected || !offering} title={!offering && c.offeringSeason && c.offeringSeason !== term?.season ? `${c.courseCode} is offered in ${c.offeringSeason}; the current term is ${term?.season}.` : undefined} onClick={() => setEntries(previous => [...previous, { ...emptyEntry(), course: c._id, offering: offering._id }])}>{selected ? 'Selected' : offering ? 'Select mandatory course' : c.offeringSeason && c.offeringSeason !== term?.season ? `Offered in ${c.offeringSeason}` : 'No eligible published offering'}</ActionButton></div>; })}
+        {!!mandatoryBlockers.length && <div className="mandatory-course-blockers" role="status">
+          <strong>Select mandatory courses before adding other courses.</strong>
+          <p>Select every mandatory course below, or obtain an approved mandatory-course removal. Publication alone does not override the mandatory-first rule.</p>
+          <ul>{mandatoryBlockers.map(({ course, offered }) => <li key={course._id}><strong>{course.courseCode}:</strong> {offered ? 'Select this course using “Select mandatory course”.' : course.offeringSeason && course.offeringSeason !== term?.season ? `Offered in ${course.offeringSeason}, while the current term is ${term?.season}. A Coordinator must approve an eligible removal before you can add other courses.` : 'No eligible published offering is available in this term. Resolve the offering eligibility or obtain an approved removal before adding other courses.'}</li>)}</ul>
+          {mandatoryBlockers.some(blocker => !blocker.offered) && <p className="muted">Advisors can submit an eligible request under “Request academic approval → Request mandatory-course removal”. Coordinators review it in Advising requests. Pending requests do not remove the requirement.</p>}
+        </div>}
       </section>}
       {rules && <details className="profile-card advising-student-information">
         <summary>Eligible non-mandatory courses</summary>
-        <p className="muted">Published courses available to this student in the current term. Select mandatory courses before adding these courses.</p>
+        <p className="muted">Published courses the student is academically eligible to take. {missingMandatory.length ? 'They remain visible in the Course / Offering selector, but are disabled until mandatory courses are selected or their removal is approved.' : 'The mandatory-first step is satisfied, so these courses can be selected in the draft.'}</p>
         <ul>{offerings.filter(o => !rules.mandatory.includes(o.course._id) &&
           (!/bachelor.*project/i.test(o.course.title) || rules.bachelorEligible)).map(o =>
-          <li key={o._id}>{o.course.courseCode} · {o.course.title} · {o.course.credits} credit hours</li>)}</ul>
+          <li key={o._id}>{o.course.courseCode} · {o.course.title} · {o.course.credits} credit hours{missingMandatory.length > 0 && <span className="mandatory-wait-label"> · Select mandatory courses first</span>}</li>)}</ul>
         {!offerings.some(o => !rules.mandatory.includes(o.course._id) && (!/bachelor.*project/i.test(o.course.title) || rules.bachelorEligible)) &&
           <p>No eligible non-mandatory courses are published for this student.</p>}
       </details>}
@@ -641,12 +652,13 @@ export default function AdvisingDraftSchedule({
                     Select a published offering
                   </option>
 
-                  {offerings.filter(o => o._id === entry.offering || (!entries.some(e => e.offering === o._id) && (!missingMandatory.length || rules.mandatory.includes(o.course._id)) && (!/bachelor.*project/i.test(o.course.title) || rules?.bachelorEligible))).map(offering => (
+                  {offerings.filter(o => o._id === entry.offering || (!entries.some(e => e.offering === o._id) && (!/bachelor.*project/i.test(o.course.title) || rules?.bachelorEligible))).map(offering => (
                     <option
                       key={idOf(offering._id)}
                       value={idOf(offering._id)}
+                      disabled={offering._id !== entry.offering && missingMandatory.length > 0 && !rules.mandatory.includes(offering.course._id)}
                     >
-                      {courseOptionLabel(offering)}
+                      {courseOptionLabel(offering)}{offering._id !== entry.offering && missingMandatory.length > 0 && !rules.mandatory.includes(offering.course._id) ? ' — select mandatory courses first' : ''}
                     </option>
                   ))}
                 </select>
