@@ -59,6 +59,44 @@ function emptyEntry() {
   };
 }
 
+function DraftValidation({ studentId, body, disabled, onError }) {
+  const [checking, setChecking] = useState(false);
+  const [result, setResult] = useState(null);
+
+  async function check() {
+    setChecking(true);
+    setResult(null);
+    try {
+      setResult(await api(`/schedules/students/${encodeURIComponent(studentId)}/draft/validate`, { method: 'POST', body }));
+    } catch (error) {
+      setResult({ error: error.message });
+      if (error.status === 401) onError?.(error);
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  return <section className="profile-card" aria-labelledby="draft-validation-heading">
+    <div className="schedule-heading">
+      <div>
+        <h3 id="draft-validation-heading">Draft validation</h3>
+        <p className="muted">Check the current selections for issues before processing. The check includes unsaved changes and uses current academic rules and seat counts.</p>
+      </div>
+      <ActionButton type="button" className="secondary" disabled={checking || disabled} onClick={check}>
+        {checking ? 'Checking draft…' : 'Check draft for issues'}
+      </ActionButton>
+    </div>
+    <div role="status" aria-atomic="true">
+      {result?.error && <p className="alert error">{result.error}</p>}
+      {result?.issues?.length > 0 && <div className="alert error">
+        <strong>{result.issues.length} {result.issues.length === 1 ? 'issue' : 'issues'} found</strong>
+        <ul>{result.issues.map(issue => <li key={issue}>{issue}</li>)}</ul>
+      </div>}
+      {result?.issues?.length === 0 && <p className="alert">No validation issues found in the current selections.</p>}
+    </div>
+  </section>;
+}
+
 function preferenceText(preference) {
   switch (preference.type) {
     case 'PreferredDay':
@@ -167,6 +205,15 @@ export default function AdvisingDraftSchedule({
   const clashes = scheduleConflicts(entries, offerings);
   const savedEntries = (draft?.schedule?.courses || []).map(normalizeCourseEntry);
   const hasUnsavedChanges = JSON.stringify(entries) !== JSON.stringify(savedEntries) || bachelorSeason !== (draft?.schedule?.bachelorSeason || '');
+  const draftBody = {
+    bachelorSeason: bachelorSeason || null,
+    expectedVersion: draft?.schedule?.version,
+    courses: entries.map(entry => ({
+      course: entry.course,
+      offering: entry.offering,
+      ...Object.fromEntries(slotFields.filter(([field]) => entry[field]).map(([field]) => [field, entry[field]]))
+    }))
+  };
   const unavailableSelections = entries.flatMap(entry => slotFields.flatMap(([field, type]) => {
     const offering = offeringMap.get(entry.offering);
     const slot = offering?.slots.find(slot => slot.slotId === entry[field]);
@@ -255,32 +302,11 @@ export default function AdvisingDraftSchedule({
     setNotice('');
 
     try {
-      const body = {
-        bachelorSeason: bachelorSeason || null,
-        courses: entries.map(entry => ({
-          course: entry.course,
-          offering: entry.offering,
-          ...(entry.lectureSlotId
-            ? { lectureSlotId: entry.lectureSlotId }
-            : {}),
-          ...(entry.tutorialSlotId
-            ? { tutorialSlotId: entry.tutorialSlotId }
-            : {}),
-          ...(entry.labSlotId
-            ? { labSlotId: entry.labSlotId }
-            : {})
-        }))
-      };
-
-      if (draft?.schedule) {
-        body.expectedVersion = draft.schedule.version;
-      }
-
       await api(
         `/schedules/students/${encodeURIComponent(studentId)}/draft`,
         {
           method: 'PUT',
-          body
+          body: draftBody
         }
       );
 
@@ -325,9 +351,9 @@ export default function AdvisingDraftSchedule({
     rules?.workflowStatus || draft?.schedule?.status || 'Not Started';
 
   const deadlinePassed = Boolean(draft?.term?.advisingDeadline && new Date() > new Date(draft.term.advisingDeadline));
-  const canEdit = !deadlinePassed &&
-    ['Advisor', 'Coordinator'].includes(role) &&
+  const canValidate = ['Advisor', 'Coordinator'].includes(role) &&
     (!draft?.schedule || ['Draft', 'Reopened'].includes(draft?.schedule?.status));
+  const canEdit = canValidate && !deadlinePassed;
 
   const student = draft?.student;
   const term = draft?.term;
@@ -651,6 +677,9 @@ export default function AdvisingDraftSchedule({
                   <option value="">
                     Select a published offering
                   </option>
+                  {entry.offering && !selectedOffering && <option value={entry.offering} disabled>
+                    {draft.schedule?.courses.find(saved => idOf(saved.offering) === entry.offering)?.course?.courseCode || 'Saved offering'} — unavailable
+                  </option>}
 
                   {offerings.filter(o => o._id === entry.offering || (!entries.some(e => e.offering === o._id) && (!/bachelor.*project/i.test(o.course.title) || rules?.bachelorEligible))).map(offering => (
                     <option
@@ -702,6 +731,8 @@ export default function AdvisingDraftSchedule({
           </p>
         )}
       </form>
+      {canValidate && <DraftValidation key={JSON.stringify([revision, rulesRevision, availabilityLoading, draftBody])}
+        studentId={studentId} body={draftBody} disabled={saving || availabilityLoading} onError={onError} />}
     </section>
   );
 }

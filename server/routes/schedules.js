@@ -14,7 +14,7 @@ router.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); }
 const Course = require('../models/Course');
 const CourseOffering = require('../models/CourseOffering');
 const AcademicHistory = require('../models/AcademicHistory');
-const { saveAdvisingDraft } = require('../services/advisingDraftSchedule');
+const { saveAdvisingDraft, validateAdvisingDraft } = require('../services/advisingDraftSchedule');
 const { matchesAdvisingGroup } = require('../services/advisingOfferingEligibility');
 const { meetingsFor } = require('../models/shared/meetings');
 
@@ -194,6 +194,21 @@ router.get('/students/:id/draft', async (req, res) => {
 
     return res.status(500).json({
       message: 'Failed to load the advising draft.'
+    });
+  }
+});
+
+// REQ 79: Check all issues in the current draft selections without saving them.
+router.post('/students/:id/draft/validate', async (req, res) => {
+  if (!['Advisor', 'Coordinator'].includes(req.user.role)) {
+    return res.status(403).json({ message: 'Only advisors and coordinators may validate advising drafts.' });
+  }
+  try {
+    return res.json(await validateAdvisingDraft({ studentId: req.params.id, body: req.body }));
+  } catch (error) {
+    if (!error.status) console.error('Failed to validate advising draft:', error);
+    return res.status(error.status || 500).json({
+      message: error.status ? error.message : 'Failed to validate the advising draft. Try again.'
     });
   }
 });

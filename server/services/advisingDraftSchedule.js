@@ -1,25 +1,24 @@
 const mongoose = require('mongoose');
 
-const Course = require('../models/Course');
 const CourseOffering = require('../models/CourseOffering');
 const StudentProfile = require('../models/StudentProfile');
-const AcademicHistory = require('../models/AcademicHistory');
 const Schedule = require('../models/Schedule');
 
 const { OfferingError } = require('./courseOfferings');
 const transaction = require('./transactions');
 const lockTerms = require('./schedulingLock');
 const { days, time, meetingsFor, overlaps } = require('../models/shared/meetings');
+const currentTerm = require('../utils/currentTerm');
 
 const idOf = value => String(value?._id || value || '');
 
 const slotFields = [
-  ['lectureSlotId', 'Lecture'],
-  ['tutorialSlotId', 'Tutorial'],
-  ['labSlotId', 'Lab']
+  ['lectureSlotId', 'Lecture', 'lectureHours'],
+  ['tutorialSlotId', 'Tutorial', 'tutorialHours'],
+  ['labSlotId', 'Lab', 'labHours']
 ];
 
-const { loadRules, applySelectionRules } = require('./advisingRules');
+const { loadRules, applySelectionRules, checkSelectionRules } = require('./advisingRules');
 const { matchesAdvisingGroup } = require('./advisingOfferingEligibility');
 const draftSeats = require('./draftSeats');
 
@@ -59,7 +58,7 @@ function validateBody(body) {
   };
 }
 
-function validateCourseEntry(entry, index) {
+function validateCourseEntry(entry, index, allowIncomplete) {
   if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
     throw new OfferingError(`Course ${index + 1} is invalid.`);
   }
@@ -78,7 +77,8 @@ function validateCourseEntry(entry, index) {
     );
   }
 
-  if (!validId(entry.course) || !validId(entry.offering)) {
+  const validReference = value => validId(value) || (allowIncomplete && value === '');
+  if (!validReference(entry.course) || !validReference(entry.offering)) {
     throw new OfferingError(
       `Course ${index + 1} requires a valid course and offering ID.`
     );
@@ -97,239 +97,175 @@ function validateCourseEntry(entry, index) {
   }
 }
 
-function validateSlotMeetings(course, type, slot) {
-  for (const meeting of meetingsFor(slot)) {
-    if (
-      !meeting ||
-      !days.includes(meeting.day) ||
-      !time.test(meeting.startTime) ||
-      !time.test(meeting.endTime) ||
-      meeting.startTime >= meeting.endTime ||
-      typeof meeting.room !== 'string' ||
-      !meeting.room.trim()
-    ) {
-      throw new OfferingError(
-        `${course.courseCode}: ${type.toLowerCase()} meeting is incomplete.`,
-        409
-      );
-    }
-  }
+function validMeeting(meeting) {
+  return meeting && days.includes(meeting.day) &&
+    time.test(meeting.startTime) && time.test(meeting.endTime) &&
+    meeting.startTime < meeting.endTime && typeof meeting.room === 'string' && meeting.room.trim();
 }
 
-async function validateCourses({
-  student,
-  term,
-  draftCourses, session
+function rejectIssue(message, status = 409) {
+  throw new OfferingError(message, status);
+}
+
+async function inspectCourses({
+  student, term, draftCourses, rules, session, previous = [],
+  requireComplete = false, report = rejectIssue
 }) {
-  const courseIds = [];
-  const offeringIds = [];
+  const courseIds = new Set();
+  const offeringIds = new Set();
 
   for (const [index, entry] of draftCourses.entries()) {
-    validateCourseEntry(entry, index);
-
-    const courseId = String(entry.course);
-    const offeringId = String(entry.offering);
-
-    if (courseIds.includes(courseId)) {
-      throw new OfferingError(
-        'A course cannot appear more than once in an advising draft.',
-        409
-      );
+    validateCourseEntry(entry, index, requireComplete);
+    const courseId = entry.course.toLowerCase();
+    const offeringId = entry.offering.toLowerCase();
+    if (courseId && courseIds.has(courseId)) {
+      report('A course cannot appear more than once in an advising draft.');
     }
-
-    if (offeringIds.includes(offeringId)) {
-      throw new OfferingError(
-        'A course offering cannot appear more than once in an advising draft.',
-        409
-      );
+    if (offeringId && offeringIds.has(offeringId)) {
+      report('A course offering cannot appear more than once in an advising draft.');
     }
-
-    courseIds.push(courseId);
-    offeringIds.push(offeringId);
+    if (courseId) courseIds.add(courseId);
+    if (offeringId) offeringIds.add(offeringId);
   }
 
-  if (!draftCourses.length) {
-    return [];
-  }
-
-  const courses = await Course.find({ _id: { $in: courseIds } }).session(session).lean();
-  const offerings = await CourseOffering.find({ _id: { $in: offeringIds } }).session(session).lean();
-  const history = await AcademicHistory.findOne({ student: student._id }).select('records.course records.resultStatus').session(session).lean();
-
-  const courseMap = new Map(
-    courses.map(course => [idOf(course._id), course])
-  );
-
-  const offeringMap = new Map(
-    offerings.map(offering => [idOf(offering._id), offering])
-  );
-
-  const passedCourses = new Set(
-    (history?.records || [])
-      .filter(record => record.resultStatus === 'Passed')
-      .map(record => idOf(record.course))
-      .filter(Boolean)
-  );
-
-  const requestedCourseIds = new Set(courseIds);
+  const offerings = offeringIds.size
+    ? await CourseOffering.find({ _id: { $in: [...offeringIds] } }).session(session).lean()
+    : [];
+  const courseMap = new Map(rules.catalogue.map(course => [idOf(course), course]));
+  const offeringMap = new Map(offerings.map(offering => [idOf(offering), offering]));
+  const passed = new Set(rules.passed);
+  const reservations = new Map(previous.map(entry => [idOf(entry.offering), entry]));
   const selectedMeetings = [];
-
   const result = [];
 
-  for (const entry of draftCourses) {
-    const course = courseMap.get(String(entry.course));
-    const offering = offeringMap.get(String(entry.offering));
+  for (const [index, entry] of draftCourses.entries()) {
+    const course = courseMap.get(entry.course.toLowerCase());
+    const offering = offeringMap.get(entry.offering.toLowerCase());
+    const label = course?.courseCode || `Course ${index + 1}`;
 
     if (!course) {
-      throw new OfferingError(
-        `Course ${String(entry.course)} does not exist.`,
-        404
-      );
+      report(entry.course ? `${label}: course ${entry.course} does not exist.` : `${label}: select a course.`, 404);
     }
-
     if (!offering) {
-      throw new OfferingError(
-        `Course offering ${String(entry.offering)} does not exist.`,
-        404
-      );
+      report(entry.offering ? `${label}: course offering ${entry.offering} does not exist.` : `${label}: select a course offering.`, 404);
+    }
+    if (offering) {
+      if (course && idOf(offering.course) !== idOf(course)) {
+        report(`${label}: the selected course does not match its course offering.`);
+      }
+      if (idOf(offering.term) !== idOf(term)) {
+        report(`${label}: all selected course offerings must belong to the current academic term.`);
+      }
+      if (!offering.isPublished) {
+        report(requireComplete ? `${label}: the offering is unpublished.` : 'Only published course offerings can be used in an advising draft.');
+      }
+      if (course && !matchesAdvisingGroup(offering, course, student)) {
+        report(`${label}: course offering is not eligible for this student's major and semester.`);
+      }
+    }
+    if (course) {
+      if ((course.recommendedSemester && course.recommendedSemester > student.currentSemester) ||
+          (course.offeringSeason && course.offeringSeason !== term.season)) {
+        report(`${label}: not eligible in this semester or season.`);
+      }
+      if (passed.has(idOf(course))) {
+        report(`${label}: the student has already passed this course.`);
+      }
+      const missing = (course.prerequisites || []).map(idOf).filter(prerequisite => prerequisite && !passed.has(prerequisite));
+      if (missing.length) {
+        const codes = missing.map(prerequisite => courseMap.get(prerequisite)?.courseCode || prerequisite);
+        report(`${label}: prerequisite course(s) have not been passed: ${codes.join(', ')}`);
+      }
     }
 
-    if (idOf(offering.course) !== idOf(course._id)) {
-      throw new OfferingError(
-        'The selected course does not match its course offering.',
-        409
-      );
-    }
-
-    if (idOf(offering.term) !== idOf(term._id)) {
-      throw new OfferingError(
-        'All selected course offerings must belong to the current academic term.',
-        409
-      );
-    }
-
-    if (!offering.isPublished) {
-      throw new OfferingError(
-        'Only published course offerings can be used in an advising draft.',
-        409
-      );
-    }
-
-    const eligible = matchesAdvisingGroup(offering, course, student);
-
-    if (!eligible) {
-      throw new OfferingError(
-        `${course.courseCode}: course offering is not eligible for this student's major and semester.`,
-        409
-      );
-    }
-
-    if ((course.recommendedSemester && course.recommendedSemester > student.currentSemester) || (course.offeringSeason && course.offeringSeason !== term.season)) throw new OfferingError(`${course.courseCode}: not eligible in this semester or season.`, 409);
-
-    if (passedCourses.has(idOf(course._id))) {
-      throw new OfferingError(
-        `${course.courseCode}: the student has already passed this course.`,
-        409
-      );
-    }
-
-    const prerequisites = (course.prerequisites || []).map(idOf).filter(Boolean);
-
-    const missingPrerequisites = prerequisites.filter(
-      prerequisiteId => !passedCourses.has(prerequisiteId)
-    );
-
-    if (missingPrerequisites.length) {
-      const prerequisiteCourses = await Course.find({
-        _id: { $in: missingPrerequisites }
-      })
-        .select('courseCode').session(session)
-        .lean();
-
-      const prerequisiteCodes = prerequisiteCourses
-        .map(item => item.courseCode)
-        .filter(Boolean);
-
-      throw new OfferingError(
-        `${course.courseCode}: prerequisite course(s) have not been passed${
-          prerequisiteCodes.length
-            ? `: ${prerequisiteCodes.join(', ')}`
-            : '.'
-        }`,
-        409
-      );
-    }
-
-    /*
-     * Selecting a prerequisite in the same draft does not satisfy the
-     * prerequisite. It must already be passed in the academic history.
-     */
-    if (
-      prerequisites.some(prerequisiteId =>
-        requestedCourseIds.has(prerequisiteId) &&
-        !passedCourses.has(prerequisiteId)
-      )
-    ) {
-      throw new OfferingError(
-        `${course.courseCode}: a prerequisite cannot be satisfied only by another course in this draft.`,
-        409
-      );
-    }
-
-    const scheduleCourse = {
-      course: course._id,
-      offering: offering._id,
-      category: 'Regular'
-    };
-
-    for (const [field, type] of slotFields) {
+    const scheduleCourse = { course: course?._id, offering: offering?._id, category: 'Regular' };
+    const slots = offering?.slots || [];
+    if (requireComplete && offering && !slots.length) report(`${label}: no meeting groups exist for this offering.`);
+    for (const [field, type, hoursField] of slotFields) {
+      const component = type.toLowerCase();
       const selectedSlotId = entry[field];
-
+      const required = course?.components?.[hoursField] > 0 || slots.some(slot => slot.type === type);
       if (!selectedSlotId) {
+        if (requireComplete && required) report(`${label}: assign a required ${component} group.`);
+        continue;
+      }
+      if (!offering) continue;
+
+      const slot = slots.find(item => item.slotId === selectedSlotId && item.type === type);
+      if (!slot) {
+        report(`${label}: the selected ${component} group is invalid.`);
         continue;
       }
 
-      const slot = (offering.slots || []).find(
-        item =>
-          item.slotId === selectedSlotId &&
-          item.type === type
-      );
-
-      if (!slot) {
-        throw new OfferingError(
-          `${course.courseCode}: the selected ${type.toLowerCase()} group is invalid.`,
-          409
-        );
+      const group = `${label} ${component} group ${slot.groupNumber}`;
+      if (requireComplete) {
+        const reserved = reservations.get(idOf(offering))?.[field] === selectedSlotId;
+        const { assignedCount, maxCapacity } = slot;
+        if (!Number.isInteger(assignedCount) || !Number.isInteger(maxCapacity) ||
+            assignedCount < (reserved ? 1 : 0) || maxCapacity < 0) {
+          report(`${group}: seat counts are inconsistent. Refresh seat availability.`);
+        } else if (assignedCount + (reserved ? 0 : 1) > maxCapacity) {
+          report(`${group}: ${assignedCount > maxCapacity ? 'capacity has been exceeded' : 'no seats remain'}.`);
+        }
       }
 
-      validateSlotMeetings(course, type, slot);
-
       scheduleCourse[field] = selectedSlotId;
-
       for (const meeting of meetingsFor(slot)) {
-        if (
-          selectedMeetings.some(previous =>
-            overlaps(previous, meeting)
-          )
-        ) {
-          throw new OfferingError(
-            `${course.courseCode}: the selected timetable creates a conflict.`,
-            409
-          );
+        if (!validMeeting(meeting)) {
+          report(`${label}: ${component} meeting is incomplete.`);
+          continue;
         }
 
-        selectedMeetings.push({
-          ...meeting,
-          courseCode: course.courseCode,
-          type
-        });
+        for (const { meeting: other, group: otherGroup } of selectedMeetings) {
+          if (!overlaps(other, meeting)) continue;
+          report(requireComplete
+            ? `Timetable clash: ${otherGroup} (${other.startTime}–${other.endTime}) and ${group} (${meeting.startTime}–${meeting.endTime}) on ${meeting.day}.`
+            : `${label}: the selected timetable creates a conflict.`);
+        }
+        selectedMeetings.push({ meeting, group });
       }
     }
 
-    result.push(scheduleCourse);
+    if (course) result.push(scheduleCourse);
   }
 
   return result;
+}
+
+async function validateAdvisingDraft({ studentId, body }) {
+  if (!validId(studentId)) rejectIssue('Invalid student ID.', 400);
+  const input = validateBody(body);
+
+  // Read the draft, eligibility and seat counters together. This check never locks or reserves seats.
+  return transaction(async session => {
+    const student = await StudentProfile.findById(studentId).session(session).lean();
+    if (student?.studentType !== 'Advising') rejectIssue('Advising student not found.', 404);
+
+    const term = await currentTerm.getCurrentTerm();
+    if (!term) rejectIssue('No current academic term is available.');
+
+    const schedule = await Schedule.findOne({ student: student._id, term: term._id }).session(session).lean();
+    if (schedule && (schedule.scheduleType !== 'Advising' || !editableStatuses.has(schedule.status))) {
+      rejectIssue('Only advising drafts can be checked.');
+    }
+    if (schedule?.version !== input.expectedVersion) {
+      rejectIssue('This draft changed after you loaded it. Reload the draft before checking again.');
+    }
+
+    const rules = await loadRules(student, term, schedule, session);
+    const issues = new Set();
+    const report = message => issues.add(message);
+    const entries = await inspectCourses({
+      student, term, draftCourses: input.courses, rules, session,
+      previous: schedule?.courses || [], requireComplete: true, report
+    });
+    if (!input.courses.length) report('No courses have been selected.');
+    const uniqueCourses = [...new Map(entries.map(entry => [idOf(entry.course), entry])).values()];
+    checkSelectionRules({
+      rules, entries: uniqueCourses, bachelorSeason: input.bachelorSeason, requireComplete: true, report
+    });
+    return { issues: [...issues] };
+  });
 }
 
 async function saveAdvisingDraft({
@@ -358,7 +294,7 @@ async function saveAdvisingDraft({
       );
     }
 
-    const term = await require('../utils/currentTerm').getCurrentTerm();
+    const term = await currentTerm.getCurrentTerm();
 
     if (!term) {
       throw new OfferingError(
@@ -407,13 +343,10 @@ async function saveAdvisingDraft({
       }
     }
 
-    let scheduleCourses = await validateCourses({
-      student,
-      term,
-      draftCourses: input.courses, session
-    });
-
     const rules = await loadRules(student, term, schedule, session);
+    let scheduleCourses = await inspectCourses({
+      student, term, draftCourses: input.courses, rules, session
+    });
     scheduleCourses = applySelectionRules({
       rules, entries: scheduleCourses, previous: schedule?.courses || [], bachelorSeason: input.bachelorSeason
     });
@@ -457,5 +390,6 @@ async function saveAdvisingDraft({
 }
 
 module.exports = {
-  saveAdvisingDraft
+  saveAdvisingDraft,
+  validateAdvisingDraft
 };

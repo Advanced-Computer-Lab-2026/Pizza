@@ -37,7 +37,11 @@ async function main() {
       else if (endpoint.endsWith('/advising-summary')) data = rules;
       else if (endpoint.endsWith('/draft-options')) data = { offerings: [{ ...offering, slots: offering.slots.map(slot => ({ ...slot, remainingCapacity: slot.maxCapacity - slot.assignedCount,
         isAssignedToStudent: (schedule?.courses || []).some(c => fields.some(field => c[field] === slot.slotId)) })) }] };
-      else if (endpoint.endsWith('/draft')) {
+      else if (endpoint.endsWith('/draft/validate')) {
+        assert.equal(request.method(), 'POST');
+        const selected = request.postDataJSON().courses[0];
+        data = { issues: selected?.tutorialSlotId ? [] : ['CSEN301: assign a required tutorial group.', 'CSEN301: assign a required lab group.'] };
+      } else if (endpoint.endsWith('/draft')) {
         if (request.method() === 'PUT') {
           const body = request.postDataJSON(); writes.push(body);
           if (race) { race = false; offering.slots.find(s => s.slotId === 'L1').assignedCount = 1;
@@ -65,9 +69,19 @@ async function main() {
     const lecture = () => page.getByLabel('Lecture group for CSEN301', { exact: true });
     const tutorial = () => page.getByLabel('Tutorial group for CSEN301', { exact: true });
     const lab = () => page.getByLabel('Lab group for CSEN301', { exact: true });
+    const validation = page.getByRole('region', { name: 'Draft validation' });
+    const checkDraft = () => validation.getByRole('button', { name: 'Check draft for issues' }).click();
+    await checkDraft();
+    await validation.getByText('2 issues found', { exact: true }).waitFor();
+    await validation.getByText('CSEN301: assign a required tutorial group.').waitFor();
+    await validation.getByText('CSEN301: assign a required lab group.').waitFor();
     assert(await lecture().locator('option[value="L3"]').isDisabled());
     assert.match(await lecture().locator('option[value="L1"]').textContent(), /1 of 1 seats remaining/);
     await lecture().selectOption('L1'); await tutorial().selectOption('T1'); await lab().selectOption('B1');
+    assert.equal(await validation.getByText('2 issues found', { exact: true }).count(), 0);
+    await checkDraft();
+    await validation.getByText('No validation issues found in the current selections.').waitFor();
+    assert.equal(writes.length, 0);
     assert(await lecture().locator('option[value="LCLASH"]').isDisabled());
     await page.getByRole('button', { name: 'Create draft', exact: true }).click();
     await page.getByRole('button', { name: 'Save draft changes', exact: true }).waitFor();
@@ -112,7 +126,7 @@ async function main() {
     expired = true; await page.reload(); await openDraft();
     assert(await lecture().isDisabled()); await page.getByText('The advising deadline has passed.', { exact: false }).waitFor();
     assert.deepEqual(errors, []);
-    console.log('PASS: capacities, full/overlapping groups, own full group, assign/change/remove, mandatory-course retention, cancellation, refresh, seat-race recovery, mobile layout, Coordinator access and deadline feedback.');
+    console.log('PASS: draft validation, capacities, full/overlapping groups, own full group, assign/change/remove, mandatory-course retention, cancellation, refresh, seat-race recovery, mobile layout, Coordinator access and deadline feedback.');
     console.log('Screenshots: ' + output);
   } finally { await browser.close(); }
 }

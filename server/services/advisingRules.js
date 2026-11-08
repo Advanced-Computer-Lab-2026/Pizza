@@ -49,44 +49,54 @@ async function loadRules(student, term, schedule, session = null) {
   const requests = await Request.find({ student: student._id, term: term._id }).session(session).lean();
   return { ...calculate(student, history, catalogue, requests, schedule), catalogue, history, requests };
 }
-function applySelectionRules({ rules, entries, previous = [], bachelorSeason }) {
-  const { OfferingError } = require('./courseOfferings');
-  const reject = message => { throw new OfferingError(message, 409); };
+function checkSelectionRules({ rules, entries, previous = [], bachelorSeason, requireComplete = false, report }) {
   const selected = new Set(entries.map(e => id(e.course)));
   const catalogue = new Map(rules.catalogue.map(c => [id(c), c]));
   const courseFor = entry => catalogue.get(id(entry.course));
   const projects = entries.filter(e => isProject(courseFor(e)));
   const companions = entries.filter(e => !isProject(courseFor(e)));
   if (projects.length > 1 || (projects.length && (!rules.bachelorEligible || !bachelorSeason))) {
-    reject('An eligible bachelor project requires a Winter or Spring selection.');
+    report('An eligible bachelor project requires a Winter or Spring selection.');
   }
-  if (!projects.length && bachelorSeason) reject('Select a bachelor project before choosing its season.');
+  if (!projects.length && bachelorSeason) report('Select a bachelor project before choosing its season.');
   const humanities = companions.filter(e => isHumanity(courseFor(e)));
   const core = companions.filter(e => !isHumanity(courseFor(e)));
   if (projects.length && (humanities.length > 2 || core.length > 2 || core.some(e => courseFor(e).courseType !== 'Core'))) {
-    reject('With a bachelor project select at most two core courses and two humanities.');
+    report('With a bachelor project select at most two core courses and two humanities.');
   }
-  if (entries.some(e => !rules.mandatory.includes(id(e.course))) && rules.mandatory.some(c => !selected.has(c))) {
-    reject('Select all mandatory courses first, or obtain an approved removal.');
-  }
-  if (previous.some(e => rules.mandatory.includes(id(e.course)) && !selected.has(id(e.course)))) {
-    reject('A selected mandatory course requires approved removal.');
+  const missing = rules.mandatory.filter(course => !selected.has(course));
+  if (requireComplete) {
+    for (const course of missing) report(`${catalogue.get(course)?.courseCode || course}: mandatory course is missing.`);
+  } else {
+    if (missing.length && entries.some(e => !rules.mandatory.includes(id(e.course)))) {
+      report('Select all mandatory courses first, or obtain an approved removal.');
+    }
+    if (previous.some(e => missing.includes(id(e.course)))) {
+      report('A selected mandatory course requires approved removal.');
+    }
   }
   if (entries.some(e => (courseFor(e).restrictedWith || []).some(c => selected.has(id(c))))) {
-    reject('Restricted course pairs cannot be selected together. Request an eligible mandatory-course deferral.');
+    report('Restricted course pairs cannot be selected together. Request an eligible mandatory-course deferral.');
   }
   const approvedRequests = rules.requests.filter(r => r.requestType === 'ExtraHour' &&
     ['Approved', 'AwaitingPayment', 'Paid', 'Deferred'].includes(r.status));
   const applicableHours = rules.probation ? 0 : approvedRequests.reduce((sum, request) => sum +
     (request.items || []).filter(item => selected.has(id(item.course))).reduce((n, item) => n + item.hours, 0), 0);
   const hours = entries.reduce((sum, e) => sum + courseFor(e).credits, 0);
-  if (hours > rules.allowed + applicableHours || (!rules.probation && hours > 34)) {
-    reject('Selected credit hours exceed the allowed and approved hours.');
+  const limit = rules.probation ? rules.allowed : Math.min(34, rules.allowed + applicableHours);
+  if (hours > limit) {
+    report(`Selected credit hours exceed the allowed and approved hours (${hours} selected, ${limit} permitted).`);
   }
   if (projects.length && companions.some(e => !rules.approvedCompanionCourses.includes(id(e.course)))) {
-    reject('Bachelor companion courses require extra-hours approval before adding them.');
+    report('Bachelor companion courses require extra-hours approval before adding them.');
   }
   return entries.map(entry => ({ ...entry, category: isProject(courseFor(entry)) ? 'BachelorProject' :
     projects.length ? 'Extra' : rules.mandatory.includes(id(entry.course)) ? 'Mandatory' : 'Regular' }));
 }
-module.exports = { calculate, loadRules, applySelectionRules, id, isProject, isHumanity };
+
+function applySelectionRules(input) {
+  const { OfferingError } = require('./courseOfferings');
+  return checkSelectionRules({ ...input, report: message => { throw new OfferingError(message, 409); } });
+}
+
+module.exports = { calculate, loadRules, applySelectionRules, checkSelectionRules, id, isProject, isHumanity };
