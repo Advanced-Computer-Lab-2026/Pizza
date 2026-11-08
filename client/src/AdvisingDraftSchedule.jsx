@@ -59,16 +59,20 @@ function emptyEntry() {
   };
 }
 
-function DraftValidation({ studentId, body, disabled, readyBlockedReason, onMarkReady, onError }) {
+function DraftValidation({ studentId, body, disabled, canValidate, canProcess, blockedReason, onScheduleAction, onError }) {
   const [action, setAction] = useState(null);
   const [result, setResult] = useState(null);
 
   async function run(nextAction) {
+    if (nextAction === 'process' && !await askToConfirm(
+      'Finalize this saved schedule? The student will be able to download it, and new slot-change submissions will close.',
+      { title: 'Process advising schedule' }
+    )) return;
     setAction(nextAction);
     setResult(null);
     try {
-      if (nextAction === 'ready') await onMarkReady();
-      else setResult(await api(`/schedules/students/${encodeURIComponent(studentId)}/draft/validate`, { method: 'POST', body }));
+      if (nextAction === 'check') setResult(await api(`/schedules/students/${encodeURIComponent(studentId)}/draft/validate`, { method: 'POST', body }));
+      else await onScheduleAction(nextAction);
     } catch (error) {
       setResult({ error: error.message, issues: error.errors });
       if (error.status === 401) onError?.(error);
@@ -80,12 +84,12 @@ function DraftValidation({ studentId, body, disabled, readyBlockedReason, onMark
   return <section className="profile-card" aria-labelledby="draft-validation-heading">
     <div className="schedule-heading">
       <div>
-        <h3 id="draft-validation-heading">Draft validation</h3>
-        <p className="muted">Check the current selections for issues before processing. The check includes unsaved changes and uses current academic rules and seat counts.</p>
+        <h3 id="draft-validation-heading">{canValidate ? 'Draft validation' : 'Schedule processing'}</h3>
+        {canValidate && <p className="muted">Check the current selections for issues before processing. The check includes unsaved changes and uses current academic rules and seat counts.</p>}
       </div>
-      <ActionButton type="button" className="secondary" disabled={Boolean(action) || disabled} onClick={() => run('check')}>
+      {canValidate && <ActionButton type="button" className="secondary" disabled={Boolean(action) || disabled} onClick={() => run('check')}>
         {action === 'check' ? 'Checking draft…' : 'Check draft for issues'}
-      </ActionButton>
+      </ActionButton>}
     </div>
     <div role="status" aria-atomic="true">
       {result?.error && <p className="alert error">{result.error}</p>}
@@ -95,13 +99,20 @@ function DraftValidation({ studentId, body, disabled, readyBlockedReason, onMark
       </div>}
       {!result?.error && result?.issues?.length === 0 && <p className="alert">No validation issues found in the current selections.</p>}
     </div>
-    <div className="draft-actions">
-      <ActionButton type="button" className="primary" onClick={() => run('ready')}
-        disabled={Boolean(action || readyBlockedReason) || disabled} aria-describedby="draft-ready-help">
+    {canValidate && <div className="draft-actions">
+      <ActionButton type="button" className="secondary" onClick={() => run('ready')}
+        disabled={Boolean(action || blockedReason) || disabled} aria-describedby="draft-ready-help">
         {action === 'ready' ? 'Marking ready…' : 'Mark ready for student review'}
       </ActionButton>
-      <p className="muted" id="draft-ready-help">{readyBlockedReason || 'Checks the saved draft and gives the student read-only access to it in Weekly Schedule.'}</p>
-    </div>
+      <p className="muted" id="draft-ready-help">{blockedReason || 'Checks the saved draft and gives the student read-only access to it in Weekly Schedule.'}</p>
+    </div>}
+    {canProcess && <div className="draft-actions">
+      <ActionButton type="button" className="primary" onClick={() => run('process')}
+        disabled={Boolean(action || blockedReason) || disabled} aria-describedby="draft-process-help">
+        {action === 'process' ? 'Processing…' : 'Process schedule'}
+      </ActionButton>
+      <p className="muted" id="draft-process-help">{blockedReason || 'Checks the saved schedule and finalizes it once pending requests, approvals and payments are resolved.'}</p>
+    </div>}
   </section>;
 }
 
@@ -342,12 +353,12 @@ export default function AdvisingDraftSchedule({
     setRevision(value => value + 1);
   }
 
-  async function markReady() {
+  async function updateSavedSchedule(action) {
     setSaving(true);
     setError('');
     setNotice('');
     try {
-      const { message } = await api(`/schedules/students/${encodeURIComponent(studentId)}/draft/ready`, {
+      const { message } = await api(`/schedules/students/${encodeURIComponent(studentId)}/draft/${action}`, {
         method: 'POST', body: { scheduleId: draft.schedule._id, expectedVersion: draft.schedule.version }
       });
       setNotice(message);
@@ -378,6 +389,7 @@ export default function AdvisingDraftSchedule({
   const deadlinePassed = Boolean(draft?.term?.advisingDeadline && new Date() > new Date(draft.term.advisingDeadline));
   const canValidate = ['Advisor', 'Coordinator'].includes(role) &&
     (!draft?.schedule || ['Draft', 'Reopened'].includes(draft?.schedule?.status));
+  const canProcess = Boolean(draft?.schedule?.canProcess);
   const canEdit = canValidate && !deadlinePassed;
 
   const student = draft?.student;
@@ -752,16 +764,18 @@ export default function AdvisingDraftSchedule({
             className="alert"
             role="status"
           >
-            {readyForReview ? <>This schedule is <strong>Ready for Student Review</strong>. The student can view it in Weekly Schedule.</>
+            {draft.schedule?.status === 'Processed' ? <>This schedule is <strong>Processed</strong>. The student can view and download it in Weekly Schedule.</>
+              : readyForReview ? <>This schedule is <strong>Ready for Student Review</strong>. The student can view it in Weekly Schedule.</>
               : deadlinePassed ? 'The advising deadline has passed. Slot assignments are closed for this term.'
               : <>This draft is currently <strong>{workflowStatus}</strong> and cannot be edited here.</>}
           </p>
         )}
       </form>
-      {canValidate && <DraftValidation key={JSON.stringify([revision, rulesRevision, availabilityLoading, draftBody])}
+      {(canValidate || canProcess) && <DraftValidation key={JSON.stringify([revision, rulesRevision, availabilityLoading, draftBody])}
         studentId={studentId} body={draftBody} disabled={saving || availabilityLoading} onError={onError}
-        readyBlockedReason={!draft.schedule || hasUnsavedChanges ? 'Save your draft changes before marking it ready.' : ''}
-        onMarkReady={markReady} />}
+        canValidate={canValidate} canProcess={canProcess}
+        blockedReason={!draft.schedule || hasUnsavedChanges ? 'Save your draft changes before continuing.' : ''}
+        onScheduleAction={updateSavedSchedule} />}
     </section>
   );
 }

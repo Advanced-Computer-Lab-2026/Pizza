@@ -3,12 +3,14 @@ const mongoose = require('mongoose');
 const CourseOffering = require('../models/CourseOffering');
 const StudentProfile = require('../models/StudentProfile');
 const Schedule = require('../models/Schedule');
+const ScheduleActivity = require('../models/ScheduleActivity');
 
 const { OfferingError } = require('./courseOfferings');
 const transaction = require('./transactions');
 const lockTerms = require('./schedulingLock');
 const { days, time, meetingsFor, overlaps } = require('../models/shared/meetings');
 const currentTerm = require('../utils/currentTerm');
+const { reviewStatuses } = require('./scheduleView');
 
 const idOf = value => String(value?._id || value || '');
 
@@ -23,6 +25,11 @@ const { matchesAdvisingGroup } = require('./advisingOfferingEligibility');
 const draftSeats = require('./draftSeats');
 
 const editableStatuses = new Set(['Draft', 'Reopened']);
+
+function canProcessSchedule(schedule) {
+  return schedule?.scheduleType === 'Advising' &&
+    (editableStatuses.has(schedule.status) || reviewStatuses.has(schedule.status));
+}
 
 function validId(value) {
   return typeof value === 'string' && mongoose.isObjectIdOrHexString(value);
@@ -243,7 +250,7 @@ async function collectValidation({ student, term, schedule, courses, bachelorSea
   if (!courses.length) report('No courses have been selected.');
   const uniqueCourses = [...new Map(entries.map(entry => [idOf(entry.course), entry])).values()];
   checkSelectionRules({ rules, entries: uniqueCourses, bachelorSeason, requireComplete: true, report });
-  return { issues: [...issues], requiredCourses: rules.mandatory };
+  return { issues: [...issues], requiredCourses: rules.mandatory, requests: rules.requests };
 }
 
 async function validateAdvisingDraft({ studentId, body }) {
@@ -273,11 +280,11 @@ async function validateAdvisingDraft({ studentId, body }) {
   });
 }
 
-async function markDraftReady({ studentId, userId, body }) {
+async function changeSavedSchedule({ studentId, body }, action, change) {
   if (!validId(studentId)) rejectIssue('Invalid student ID.', 400);
   if (!validId(body?.scheduleId) || !Number.isSafeInteger(body.expectedVersion) || body.expectedVersion < 1 ||
       Object.keys(body).some(key => !['scheduleId', 'expectedVersion'].includes(key))) {
-    rejectIssue('Reload the saved draft before marking it ready for review.', 400);
+    rejectIssue(`Reload the saved schedule before ${action}.`, 400);
   }
 
   return transaction(async session => {
@@ -289,19 +296,29 @@ async function markDraftReady({ studentId, userId, body }) {
     await lockTerms([term._id], session);
     const schedule = await Schedule.findOne({ student: student._id, term: term._id }).session(session);
     if (!schedule || idOf(schedule) !== body.scheduleId.toLowerCase() || schedule.version !== body.expectedVersion) {
-      rejectIssue('This draft changed after you loaded it. Reload the draft before marking it ready.');
+      rejectIssue(`This schedule changed after you loaded it. Reload it before ${action}.`);
     }
+    return change({ student, term, schedule, session });
+  });
+}
+
+function validateSavedSchedule(context) {
+  const { schedule } = context;
+  const courses = (schedule.courses || []).map(entry => ({
+    course: idOf(entry.course), offering: idOf(entry.offering),
+    lectureSlotId: entry.lectureSlotId, tutorialSlotId: entry.tutorialSlotId, labSlotId: entry.labSlotId
+  }));
+  return collectValidation({ ...context, courses, bachelorSeason: schedule.bachelorSeason });
+}
+
+async function markDraftReady({ studentId, userId, body }) {
+  return changeSavedSchedule({ studentId, body }, 'marking it ready for review', async context => {
+    const { schedule, session } = context;
     if (schedule.scheduleType !== 'Advising' || !editableStatuses.has(schedule.status)) {
       rejectIssue('Only an open advising draft can be marked ready for review.');
     }
 
-    const courses = (schedule.courses || []).map(entry => ({
-      course: idOf(entry.course), offering: idOf(entry.offering),
-      lectureSlotId: entry.lectureSlotId, tutorialSlotId: entry.tutorialSlotId, labSlotId: entry.labSlotId
-    }));
-    const { issues, requiredCourses } = await collectValidation({
-      student, term, schedule, courses, bachelorSeason: schedule.bachelorSeason, session
-    });
+    const { issues, requiredCourses } = await validateSavedSchedule(context);
     if (issues.length) {
       throw Object.assign(new OfferingError('Resolve the validation issues before marking this draft ready.', 409), { issues });
     }
@@ -313,6 +330,44 @@ async function markDraftReady({ studentId, userId, body }) {
       version: schedule.version, validatedAt: new Date(), validatedBy: userId, requiredCourses, blockingIssues: []
     };
     await schedule.save({ session });
+    return { status: schedule.status, version: schedule.version };
+  });
+}
+
+async function processAdvisingSchedule({ studentId, actor, body }) {
+  return changeSavedSchedule({ studentId, body }, 'processing it', async context => {
+    const { student, schedule, session } = context;
+    if (!canProcessSchedule(schedule)) rejectIssue('Only an open advising schedule can be processed.');
+
+    const { issues, requests } = await validateSavedSchedule(context);
+    if (requests.some(request => request.requestType === 'SlotChange' && request.status === 'Pending')) {
+      issues.push('Resolve all pending slot-change requests before processing.');
+    }
+    if (requests.some(request => request.requestType === 'MandatoryRemoval' && request.status === 'Pending')) {
+      issues.push('Resolve pending mandatory-course removal approvals before processing.');
+    }
+    if (requests.some(request => request.requestType === 'ExtraHour' && request.status === 'Pending')) {
+      issues.push('Resolve pending extra-hours approvals before processing.');
+    }
+    if (requests.some(request => request.requestType === 'ExtraHour' &&
+      (['Approved', 'AwaitingPayment'].includes(request.status) ||
+        (['Paid', 'Deferred'].includes(request.status) && request.settlementStatus != null && request.settlementStatus !== 'Settled')))) {
+      issues.push('Complete payment or confirm next-installment deferral for approved extra hours before processing.');
+    }
+    if (issues.length) {
+      throw Object.assign(new OfferingError('Resolve the blocking issues before processing this schedule.', 409), { issues });
+    }
+
+    schedule.status = 'Processed';
+    schedule.version += 1;
+    schedule.reviewValidation = undefined;
+    schedule.lastUpdatedBy = actor._id;
+    await schedule.save({ session });
+    await ScheduleActivity.create([{
+      student: student._id, studentIdSnapshot: student.studentId, schedule: schedule._id, version: schedule.version,
+      action: 'Processed', actor: actor._id, actorNameSnapshot: actor.fullName,
+      actorEmailSnapshot: actor.email, actorRoleSnapshot: actor.role
+    }], { session });
     return { status: schedule.status, version: schedule.version };
   });
 }
@@ -441,5 +496,7 @@ async function saveAdvisingDraft({
 module.exports = {
   saveAdvisingDraft,
   validateAdvisingDraft,
-  markDraftReady
+  markDraftReady,
+  canProcessSchedule,
+  processAdvisingSchedule
 };

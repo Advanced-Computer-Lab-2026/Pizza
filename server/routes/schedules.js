@@ -14,7 +14,7 @@ router.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); }
 const Course = require('../models/Course');
 const CourseOffering = require('../models/CourseOffering');
 const AcademicHistory = require('../models/AcademicHistory');
-const { saveAdvisingDraft, validateAdvisingDraft, markDraftReady } = require('../services/advisingDraftSchedule');
+const { saveAdvisingDraft, validateAdvisingDraft, markDraftReady, canProcessSchedule, processAdvisingSchedule } = require('../services/advisingDraftSchedule');
 const { matchesAdvisingGroup } = require('../services/advisingOfferingEligibility');
 const { meetingsFor } = require('../models/shared/meetings');
 
@@ -174,6 +174,7 @@ router.get('/students/:id/draft', async (req, res) => {
             _id: schedule._id,
             status: schedule.status,
             version: schedule.version,
+            canProcess: ['Advisor', 'Coordinator'].includes(req.user.role) && canProcessSchedule(schedule),
             groupNumber: schedule.groupNumber || null,
             bachelorSeason: schedule.bachelorSeason || '',
             courses: schedule.courses || [],
@@ -225,6 +226,23 @@ router.post('/students/:id/draft/ready', async (req, res) => {
     if (!error.status) console.error('Failed to mark advising draft ready:', error);
     return res.status(error.status || 500).json({
       message: error.status ? error.message : 'Failed to mark the draft ready. Try again.',
+      errors: error.issues
+    });
+  }
+});
+
+// REQ 81: Finalize the validated saved schedule once all blockers are resolved.
+router.post('/students/:id/draft/process', async (req, res) => {
+  if (!['Advisor', 'Coordinator'].includes(req.user.role)) {
+    return res.status(403).json({ message: 'Only advisors and coordinators may process advising schedules.' });
+  }
+  try {
+    const schedule = await processAdvisingSchedule({ studentId: req.params.id, actor: req.user, body: req.body });
+    return res.json({ schedule, message: 'Schedule processed. The student can view and download the final schedule.' });
+  } catch (error) {
+    if (!error.status) console.error('Failed to process advising schedule:', error);
+    return res.status(error.status || 500).json({
+      message: error.status ? error.message : 'Failed to process the schedule. Try again.',
       errors: error.issues
     });
   }

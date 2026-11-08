@@ -93,4 +93,4 @@ function assignedSlots(schedule) {
   }));
 }
 
-module.exports = { populateForView, resolveCalendar, studentCanView, canRequestSlotChange, assignedSlots };
+module.exports = { populateForView, resolveCalendar, studentCanView, canRequestSlotChange, assignedSlots, reviewStatuses };

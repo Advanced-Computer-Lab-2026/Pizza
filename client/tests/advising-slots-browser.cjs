@@ -23,7 +23,7 @@ async function main() {
   try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 1050 } });
     const errors = []; const writes = []; const slotRequests = [];
-    let schedule = null; let race = false; let expired = false; let role = 'Advisor';
+    let schedule = null; let race = false; let expired = false; let pendingSlotChange = false; let role = 'Advisor';
     page.on('pageerror', error => errors.push(error.message));
     await page.route('**/api/**', async route => {
       const request = route.request(); const endpoint = new URL(request.url()).pathname.replace('/api', '');
@@ -46,18 +46,30 @@ async function main() {
         }
         schedule = { ...schedule, status: 'ReadyForReview', version: schedule.version + 1 };
         data = { schedule, message: 'Schedule is ready for student review.' };
+      } else if (endpoint.endsWith('/draft/process')) {
+        assert.deepEqual(request.postDataJSON(), { scheduleId: schedule._id, expectedVersion: schedule.version });
+        if (pendingSlotChange) return route.fulfill({ status: 409, json: {
+          message: 'Resolve the blocking issues before processing this schedule.',
+          errors: ['Resolve all pending slot-change requests before processing.']
+        } });
+        schedule = { ...schedule, status: 'Processed', version: schedule.version + 1 };
+        data = { schedule, message: 'Schedule processed. The student can view and download the final schedule.' };
       } else if (endpoint === '/schedules/me') {
+        const isFinal = schedule?.status === 'Processed';
         const slots = offering.slots.filter(slot => fields.some(field => schedule?.courses[0][field] === slot.slotId));
         const options = slots.map(slot => ({ offering: offering._id, courseCode: course.courseCode, type: slot.type,
           groupNumber: slot.groupNumber, slotId: slot.slotId }));
-        data = { student, term, schedule: schedule?.status === 'ReadyForReview' ? {
-          status: schedule.status, version: schedule.version, isFinal: false, registeredCourses: null, issues: [], daysOff: [],
+        data = { student, term, schedule: isFinal || schedule?.status === 'ReadyForReview' ? {
+          status: schedule.status, version: schedule.version, isFinal, issues: [], daysOff: [],
+          registeredCourses: isFinal ? { courses: [{ id: course._id, courseCode: course.courseCode,
+            courseName: course.title, creditHours: course.credits }], totalCreditHours: course.credits } : null,
           events: slots.flatMap(slot => slot.meetings.map(meeting => ({ ...meeting, ...options.find(option => option.slotId === slot.slotId), courseName: course.title }))),
-          ...(!expired && { slotChange: { scheduleId: schedule._id, options } })
+          ...(!isFinal && !expired && { slotChange: { scheduleId: schedule._id, options } })
         } : null, message: 'Your schedule is not available yet.' };
       } else if (endpoint === '/schedules/me/slot-changes') {
         assert.equal(role, 'Student');
         slotRequests.push(request.postDataJSON());
+        pendingSlotChange = true;
         return route.fulfill({ status: 201, json: { message: 'Slot-change request submitted.' } });
       }
       else if (endpoint.endsWith('/draft/validate')) {
@@ -77,7 +89,7 @@ async function main() {
           await new Promise(resolve => setTimeout(resolve, 120));
           schedule = { _id: 'draft', status: 'Draft', version: (schedule?.version || 0) + 1, courses: [{ ...desired, category: 'Mandatory' }] };
         }
-        data = { student, term, schedule, preferences: { items: [] } };
+        data = { student, term, schedule: schedule && { ...schedule, canProcess: schedule.status !== 'Processed' }, preferences: { items: [] } };
       } else if (endpoint === '/notifications') data = { notifications: [], unreadCount: 0 };
       await route.fulfill({ json: data });
     });
@@ -156,6 +168,7 @@ async function main() {
     assert.equal(schedule.status, 'Draft');
     await lecture().selectOption('L4'); await tutorial().selectOption('T1'); await lab().selectOption('B1');
     assert(await markReady().isDisabled());
+    assert(await page.getByRole('button', { name: 'Process schedule', exact: true }).isDisabled());
     await save(); await markReady().click();
     await page.getByText('The student can view it in Weekly Schedule.', { exact: false }).waitFor();
     assert.equal(schedule.status, 'ReadyForReview');
@@ -176,8 +189,36 @@ async function main() {
     await page.getByRole('button', { name: 'Refresh', exact: true }).click();
     await page.getByText('Ready for student review', { exact: true }).waitFor();
     assert.equal(await form.count(), 0);
+
+    expired = false; role = 'Coordinator'; await page.reload(); await openDraft();
+    const processing = page.getByRole('region', { name: 'Schedule processing' });
+    const processButton = processing.getByRole('button', { name: 'Process schedule', exact: true });
+    const confirm = page.getByRole('dialog', { name: 'Process advising schedule' });
+    await processButton.click();
+    await confirm.getByRole('button', { name: 'Cancel', exact: true }).click();
+    assert.equal(schedule.status, 'ReadyForReview');
+    await processButton.click();
+    await confirm.getByRole('button', { name: 'Confirm action' }).click();
+    await processing.getByText('Resolve all pending slot-change requests before processing.').waitFor();
+    assert.equal(schedule.status, 'ReadyForReview');
+    pendingSlotChange = false;
+    await processButton.click();
+    await confirm.getByRole('button', { name: 'Confirm action' }).click();
+    await page.getByText('The student can view and download it in Weekly Schedule.', { exact: false }).waitFor();
+    assert.equal(schedule.status, 'Processed');
+    assert(await lecture().isDisabled());
+
+    role = 'Student'; await page.reload();
+    await page.getByRole('button', { name: 'My weekly schedule', exact: true }).first().click();
+    const downloadButton = page.getByRole('button', { name: 'Download schedule (HTML)', exact: true });
+    const downloadEvent = page.waitForEvent('download');
+    await downloadButton.click();
+    const download = await downloadEvent;
+    assert.equal(download.suggestedFilename(), 'schedule-64-12345-W2026.html');
+    assert.match(fs.readFileSync(await download.path(), 'utf8'), /Processed weekly schedule[\s\S]*CSEN301/);
+    assert.equal(await form.count(), 0);
     assert.deepEqual(errors, []);
-    console.log('PASS: draft validation, slot assignments, read-only student review, slot-change submission and deadline gating.');
+    console.log('PASS: slot assignments, student review, processing blockers, final schedule download and slot-change closure.');
     console.log('Screenshots: ' + output);
   } finally { await browser.close(); }
 }
