@@ -54,6 +54,13 @@ async function main() {
         } });
         schedule = { ...schedule, status: 'Processed', version: schedule.version + 1 };
         data = { schedule, message: 'Schedule processed. The student can view and download the final schedule.' };
+      } else if (endpoint.endsWith('/draft/reopen')) {
+        const { reason, ...reference } = request.postDataJSON();
+        assert.deepEqual(reference, { scheduleId: schedule._id, expectedVersion: schedule.version });
+        assert.equal(reason, 'Correct the tutorial assignment.');
+        assert.equal(schedule.status, 'Processed');
+        schedule = { ...schedule, status: 'Draft', version: schedule.version + 1, reopenReason: reason };
+        data = { schedule, message: 'Schedule reopened as a draft. Mark it ready for student review when it is complete.' };
       } else if (endpoint === '/schedules/me') {
         const isFinal = schedule?.status === 'Processed';
         const slots = offering.slots.filter(slot => fields.some(field => schedule?.courses[0][field] === slot.slotId));
@@ -87,9 +94,11 @@ async function main() {
             if (desired[field]) offering.slots.find(s => s.slotId === desired[field]).assignedCount++;
           }
           await new Promise(resolve => setTimeout(resolve, 120));
-          schedule = { _id: 'draft', status: 'Draft', version: (schedule?.version || 0) + 1, courses: [{ ...desired, category: 'Mandatory' }] };
+          schedule = { ...schedule, _id: 'draft', status: 'Draft', version: (schedule?.version || 0) + 1, courses: [{ ...desired, category: 'Mandatory' }] };
         }
-        data = { student, term, schedule: schedule && { ...schedule, canProcess: schedule.status !== 'Processed' }, preferences: { items: [] } };
+        const requiresReviewAfterReopen = Boolean(schedule?.status === 'Draft' && schedule.reopenReason);
+        data = { student, term, schedule: schedule && { ...schedule, canReopen: schedule.status === 'Processed',
+          canProcess: schedule.status !== 'Processed' && !requiresReviewAfterReopen, requiresReviewAfterReopen }, preferences: { items: [] } };
       } else if (endpoint === '/notifications') data = { notifications: [], unreadCount: 0 };
       await route.fulfill({ json: data });
     });
@@ -217,8 +226,42 @@ async function main() {
     assert.equal(download.suggestedFilename(), 'schedule-64-12345-W2026.html');
     assert.match(fs.readFileSync(await download.path(), 'utf8'), /Processed weekly schedule[\s\S]*CSEN301/);
     assert.equal(await form.count(), 0);
+
+    role = 'Coordinator'; await page.reload(); await openDraft();
+    const reopen = page.getByRole('region', { name: 'Reopen processed schedule' });
+    const reopenButton = reopen.getByRole('button', { name: 'Reopen schedule', exact: true });
+    assert(await reopenButton.isDisabled());
+    await reopen.getByLabel('Reopening reason').fill('   ');
+    assert(await reopenButton.isDisabled());
+    await reopen.getByLabel('Reopening reason').fill('  Correct the tutorial assignment.  ');
+    await reopenButton.click();
+    await page.getByText('This reopened draft is hidden from the student.', { exact: false }).waitFor();
+    assert.equal(schedule.status, 'Draft');
+    assert(await tutorial().isEnabled());
+    assert.equal(await page.getByRole('button', { name: 'Process schedule', exact: true }).count(), 0);
+    await page.getByText('Student information and saved version', { exact: true }).click();
+    await page.getByText('Correct the tutorial assignment.', { exact: true }).waitFor();
+
+    role = 'Student'; await page.reload();
+    await page.getByRole('button', { name: 'My weekly schedule', exact: true }).first().click();
+    await page.getByText('Your schedule is not available yet.', { exact: true }).waitFor();
+    assert.equal(await downloadButton.count(), 0);
+    assert.equal(await form.count(), 0);
+
+    role = 'Coordinator'; await page.reload(); await openDraft();
+    await page.getByRole('button', { name: 'Remove tutorial assignment', exact: true }).click(); await save();
+    await markReady().click();
+    await validation.getByText('CSEN301: assign a required tutorial group.', { exact: true }).waitFor();
+    await tutorial().selectOption('T1'); await save();
+    await markReady().click();
+    await page.getByText('The student can view it in Weekly Schedule.', { exact: false }).waitFor();
+    role = 'Student'; await page.reload();
+    await page.getByRole('button', { name: 'My weekly schedule', exact: true }).first().click();
+    await page.getByText('Ready for student review', { exact: true }).waitFor();
+    assert.equal(await downloadButton.count(), 0);
+    assert.equal(await form.count(), 1);
     assert.deepEqual(errors, []);
-    console.log('PASS: slot assignments, student review, processing blockers, final schedule download and slot-change closure.');
+    console.log('PASS: slot assignments, review, processing, download, reopening and validated student-review release.');
     console.log('Screenshots: ' + output);
   } finally { await browser.close(); }
 }

@@ -26,9 +26,17 @@ const draftSeats = require('./draftSeats');
 
 const editableStatuses = new Set(['Draft', 'Reopened']);
 
+function requiresReviewAfterReopen(schedule) {
+  return schedule?.status === 'Reopened' || (schedule?.status === 'Draft' && Boolean(schedule.reopenReason));
+}
+
 function canProcessSchedule(schedule) {
-  return schedule?.scheduleType === 'Advising' &&
+  return schedule?.scheduleType === 'Advising' && !requiresReviewAfterReopen(schedule) &&
     (editableStatuses.has(schedule.status) || reviewStatuses.has(schedule.status));
+}
+
+function canReopenSchedule(schedule) {
+  return schedule?.scheduleType === 'Advising' && schedule.status === 'Processed';
 }
 
 function validId(value) {
@@ -336,7 +344,8 @@ async function markDraftReady({ studentId, userId, body }) {
 
 async function processAdvisingSchedule({ studentId, actor, body }) {
   return changeSavedSchedule({ studentId, body }, 'processing it', async context => {
-    const { student, schedule, session } = context;
+    const { schedule } = context;
+    if (requiresReviewAfterReopen(schedule)) rejectIssue('Mark this reopened draft ready for student review before processing it again.');
     if (!canProcessSchedule(schedule)) rejectIssue('Only an open advising schedule can be processed.');
 
     const { issues, requests } = await validateSavedSchedule(context);
@@ -359,17 +368,36 @@ async function processAdvisingSchedule({ studentId, actor, body }) {
     }
 
     schedule.status = 'Processed';
-    schedule.version += 1;
-    schedule.reviewValidation = undefined;
-    schedule.lastUpdatedBy = actor._id;
-    await schedule.save({ session });
-    await ScheduleActivity.create([{
-      student: student._id, studentIdSnapshot: student.studentId, schedule: schedule._id, version: schedule.version,
-      action: 'Processed', actor: actor._id, actorNameSnapshot: actor.fullName,
-      actorEmailSnapshot: actor.email, actorRoleSnapshot: actor.role
-    }], { session });
-    return { status: schedule.status, version: schedule.version };
+    return saveScheduleTransition(context, actor, 'Processed');
   });
+}
+
+async function reopenAdvisingSchedule({ studentId, actor, body }) {
+  const { reason, ...scheduleRef } = body || {};
+  const reopenReason = typeof reason === 'string' ? reason.trim() : '';
+  if (!reopenReason || reopenReason.length > 2000) rejectIssue('Enter a reopening reason of up to 2,000 characters.', 400);
+
+  return changeSavedSchedule({ studentId, body: scheduleRef }, 'reopening it', async context => {
+    const { schedule } = context;
+    if (!canReopenSchedule(schedule)) rejectIssue('Only a processed advising schedule can be reopened.');
+
+    schedule.status = 'Draft';
+    schedule.reopenReason = reopenReason;
+    return saveScheduleTransition(context, actor, 'Reopened');
+  });
+}
+
+async function saveScheduleTransition({ student, schedule, session }, actor, action) {
+  schedule.version += 1;
+  schedule.reviewValidation = undefined;
+  schedule.lastUpdatedBy = actor._id;
+  await schedule.save({ session });
+  await ScheduleActivity.create([{
+    student: student._id, studentIdSnapshot: student.studentId, schedule: schedule._id, version: schedule.version,
+    action, actor: actor._id, actorNameSnapshot: actor.fullName, actorEmailSnapshot: actor.email, actorRoleSnapshot: actor.role,
+    ...(action === 'Reopened' && { reopenReason: schedule.reopenReason })
+  }], { session });
+  return { status: schedule.status, version: schedule.version };
 }
 
 async function saveAdvisingDraft({
@@ -498,5 +526,8 @@ module.exports = {
   validateAdvisingDraft,
   markDraftReady,
   canProcessSchedule,
-  processAdvisingSchedule
+  processAdvisingSchedule,
+  canReopenSchedule,
+  reopenAdvisingSchedule,
+  requiresReviewAfterReopen
 };

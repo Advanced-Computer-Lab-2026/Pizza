@@ -100,7 +100,7 @@ function DraftValidation({ studentId, body, disabled, canValidate, canProcess, b
       {!result?.error && result?.issues?.length === 0 && <p className="alert">No validation issues found in the current selections.</p>}
     </div>
     {canValidate && <div className="draft-actions">
-      <ActionButton type="button" className="secondary" onClick={() => run('ready')}
+      <ActionButton type="button" className={canProcess ? 'secondary' : 'primary'} onClick={() => run('ready')}
         disabled={Boolean(action || blockedReason) || disabled} aria-describedby="draft-ready-help">
         {action === 'ready' ? 'Marking ready…' : 'Mark ready for student review'}
       </ActionButton>
@@ -113,6 +113,40 @@ function DraftValidation({ studentId, body, disabled, canValidate, canProcess, b
       </ActionButton>
       <p className="muted" id="draft-process-help">{blockedReason || 'Checks the saved schedule and finalizes it once pending requests, approvals and payments are resolved.'}</p>
     </div>}
+  </section>;
+}
+
+function ReopenScheduleForm({ disabled, onScheduleAction, onError }) {
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState('');
+
+  async function submit(event) {
+    event.preventDefault();
+    if (disabled || !reason.trim()) return;
+    setError('');
+    try {
+      await onScheduleAction('reopen', { reason: reason.trim() });
+    } catch (err) {
+      setError(err.message);
+      if (err.status === 401) onError?.(err);
+    }
+  }
+
+  return <section className="profile-card" aria-labelledby="reopen-schedule-heading">
+    <h3 id="reopen-schedule-heading">Reopen processed schedule</h3>
+    <p className="muted">Reopening returns this schedule to Draft and hides it from the student until you mark it ready for student review again.</p>
+    <form className="advisor-form" onSubmit={submit}>
+      <label>Reopening reason
+        <textarea required rows={3} maxLength={2000} value={reason} disabled={disabled}
+          onChange={event => setReason(event.target.value)} />
+      </label>
+      {error && <p className="alert error" role="alert">{error}</p>}
+      <div className="draft-actions">
+        <ActionButton type="submit" className="primary" disabled={disabled || !reason.trim()}>
+          {disabled ? 'Reopening…' : 'Reopen schedule'}
+        </ActionButton>
+      </div>
+    </form>
   </section>;
 }
 
@@ -353,13 +387,13 @@ export default function AdvisingDraftSchedule({
     setRevision(value => value + 1);
   }
 
-  async function updateSavedSchedule(action) {
+  async function updateSavedSchedule(action, fields) {
     setSaving(true);
     setError('');
     setNotice('');
     try {
       const { message } = await api(`/schedules/students/${encodeURIComponent(studentId)}/draft/${action}`, {
-        method: 'POST', body: { scheduleId: draft.schedule._id, expectedVersion: draft.schedule.version }
+        method: 'POST', body: { scheduleId: draft.schedule._id, expectedVersion: draft.schedule.version, ...fields }
       });
       setNotice(message);
       setLoading(true);
@@ -554,8 +588,16 @@ export default function AdvisingDraftSchedule({
               )}
             </dd>
           </div>
+          {draft.schedule?.reopenReason && <div>
+            <dt>Latest reopening reason</dt>
+            <dd>{draft.schedule.reopenReason}</dd>
+          </div>}
         </dl>
       </details>
+
+      {draft.schedule?.requiresReviewAfterReopen && <p className="alert info" role="status">
+        This reopened draft is hidden from the student. Mark it ready for student review before processing it again.
+      </p>}
 
       <section className="profile-card advising-preferences">
         <div className="schedule-heading">
@@ -776,6 +818,8 @@ export default function AdvisingDraftSchedule({
         canValidate={canValidate} canProcess={canProcess}
         blockedReason={!draft.schedule || hasUnsavedChanges ? 'Save your draft changes before continuing.' : ''}
         onScheduleAction={updateSavedSchedule} />}
+      {draft.schedule?.canReopen && <ReopenScheduleForm key={draft.schedule.version}
+        disabled={saving} onScheduleAction={updateSavedSchedule} onError={onError} />}
     </section>
   );
 }

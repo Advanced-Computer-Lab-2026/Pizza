@@ -14,7 +14,10 @@ router.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); }
 const Course = require('../models/Course');
 const CourseOffering = require('../models/CourseOffering');
 const AcademicHistory = require('../models/AcademicHistory');
-const { saveAdvisingDraft, validateAdvisingDraft, markDraftReady, canProcessSchedule, processAdvisingSchedule } = require('../services/advisingDraftSchedule');
+const {
+  saveAdvisingDraft, validateAdvisingDraft, markDraftReady, canProcessSchedule, processAdvisingSchedule,
+  canReopenSchedule, reopenAdvisingSchedule, requiresReviewAfterReopen
+} = require('../services/advisingDraftSchedule');
 const { matchesAdvisingGroup } = require('../services/advisingOfferingEligibility');
 const { meetingsFor } = require('../models/shared/meetings');
 
@@ -175,6 +178,9 @@ router.get('/students/:id/draft', async (req, res) => {
             status: schedule.status,
             version: schedule.version,
             canProcess: ['Advisor', 'Coordinator'].includes(req.user.role) && canProcessSchedule(schedule),
+            canReopen: ['Advisor', 'Coordinator'].includes(req.user.role) && canReopenSchedule(schedule),
+            requiresReviewAfterReopen: requiresReviewAfterReopen(schedule),
+            reopenReason: schedule.reopenReason,
             groupNumber: schedule.groupNumber || null,
             bachelorSeason: schedule.bachelorSeason || '',
             courses: schedule.courses || [],
@@ -244,6 +250,22 @@ router.post('/students/:id/draft/process', async (req, res) => {
     return res.status(error.status || 500).json({
       message: error.status ? error.message : 'Failed to process the schedule. Try again.',
       errors: error.issues
+    });
+  }
+});
+
+// REQ 82: Return the processed schedule to a private draft and record why.
+router.post('/students/:id/draft/reopen', async (req, res) => {
+  if (!['Advisor', 'Coordinator'].includes(req.user.role)) {
+    return res.status(403).json({ message: 'Only advisors and coordinators may reopen advising schedules.' });
+  }
+  try {
+    const schedule = await reopenAdvisingSchedule({ studentId: req.params.id, actor: req.user, body: req.body });
+    return res.json({ schedule, message: 'Schedule reopened as a draft. Mark it ready for student review when it is complete.' });
+  } catch (error) {
+    if (!error.status) console.error('Failed to reopen advising schedule:', error);
+    return res.status(error.status || 500).json({
+      message: error.status ? error.message : 'Failed to reopen the schedule. Try again.'
     });
   }
 });
