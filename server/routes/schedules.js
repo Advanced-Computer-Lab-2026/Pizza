@@ -3,7 +3,7 @@ const mongoose = require('mongoose');
 const StudentProfile = require('../models/StudentProfile');
 const Schedule = require('../models/Schedule');
 const SchedulingPreference = require('../models/SchedulingPreference');
-const { resolveCalendar, studentCanView } = require('../services/scheduleView');
+const { populateForView, resolveCalendar, studentCanView, canRequestSlotChange, assignedSlots } = require('../services/scheduleView');
 const registeredCourses = require('../services/registeredCourses');
 const ScheduleTemplate = require('../models/ScheduleTemplate');
 const { eligibleDestinations } = require('../services/scheduleSwapDestinations');
@@ -14,7 +14,7 @@ router.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); }
 const Course = require('../models/Course');
 const CourseOffering = require('../models/CourseOffering');
 const AcademicHistory = require('../models/AcademicHistory');
-const { saveAdvisingDraft, validateAdvisingDraft } = require('../services/advisingDraftSchedule');
+const { saveAdvisingDraft, validateAdvisingDraft, markDraftReady } = require('../services/advisingDraftSchedule');
 const { matchesAdvisingGroup } = require('../services/advisingOfferingEligibility');
 const { meetingsFor } = require('../models/shared/meetings');
 
@@ -38,21 +38,21 @@ async function view(req, res) {
   const summary = { student: { studentId: student.studentId, fullName: student.user?.fullName,
     studentType: student.studentType }, term: term ? { termCode: term.termCode, year: term.year, season: term.season } : null };
   if (!term) return res.json({ ...summary, schedule: null, message: 'No current academic term has been configured.' });
-  const schedule = await Schedule.findOne({ student: student._id, term: term._id })
-    .populate('courses.course', 'courseCode title credits')
-    .populate('courses.offering', 'course term isPublished slots')
-    .populate('reviewValidation.validatedBy', 'role');
+  const schedule = await populateForView(Schedule.findOne({ student: student._id, term: term._id }));
   const unavailable = () => res.json({ ...summary, schedule: null,
     message: self ? 'Your schedule is not available yet. It will appear once it is ready for you to view.' : 'No schedule has been created for this student in the current term.' });
   if (!schedule) return unavailable();
   const calendar = resolveCalendar(schedule);
   if (self && !studentCanView(student, schedule, calendar)) return unavailable();
+  const slotChange = self && canRequestSlotChange(student, schedule, term, calendar)
+    ? { scheduleId: schedule._id, options: assignedSlots(schedule) }
+    : undefined;
   res.json({ ...summary, schedule: { status: schedule.status, version: schedule.version,
     groupNumber: schedule.groupNumber,
     isFinal: schedule.scheduleType === 'Normal'
       ? ['ScheduleAssigned', 'SwapRequestOpen', 'SwapCompleted', 'SwapWithdrawn', 'SwapExpired', 'Processed'].includes(schedule.status)
       : schedule.status === 'Processed',
-    updatedAt: schedule.updatedAt, registeredCourses: registeredCourses(schedule), ...calendar } });
+    updatedAt: schedule.updatedAt, registeredCourses: registeredCourses(schedule), slotChange, ...calendar } });
 }
 
 router.get('/me/swap-destinations', async (req, res) => {
@@ -209,6 +209,23 @@ router.post('/students/:id/draft/validate', async (req, res) => {
     if (!error.status) console.error('Failed to validate advising draft:', error);
     return res.status(error.status || 500).json({
       message: error.status ? error.message : 'Failed to validate the advising draft. Try again.'
+    });
+  }
+});
+
+// REQ 80: Release the saved draft for read-only student review.
+router.post('/students/:id/draft/ready', async (req, res) => {
+  if (!['Advisor', 'Coordinator'].includes(req.user.role)) {
+    return res.status(403).json({ message: 'Only advisors and coordinators may mark advising drafts ready for review.' });
+  }
+  try {
+    const schedule = await markDraftReady({ studentId: req.params.id, userId: req.user._id, body: req.body });
+    return res.json({ schedule, message: 'Schedule is ready for student review.' });
+  } catch (error) {
+    if (!error.status) console.error('Failed to mark advising draft ready:', error);
+    return res.status(error.status || 500).json({
+      message: error.status ? error.message : 'Failed to mark the draft ready. Try again.',
+      errors: error.issues
     });
   }
 });

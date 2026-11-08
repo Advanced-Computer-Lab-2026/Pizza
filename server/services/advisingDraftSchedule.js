@@ -232,6 +232,20 @@ async function inspectCourses({
   return result;
 }
 
+async function collectValidation({ student, term, schedule, courses, bachelorSeason, session }) {
+  const rules = await loadRules(student, term, schedule, session);
+  const issues = new Set();
+  const report = message => issues.add(message);
+  const entries = await inspectCourses({
+    student, term, draftCourses: courses, rules, session,
+    previous: schedule?.courses || [], requireComplete: true, report
+  });
+  if (!courses.length) report('No courses have been selected.');
+  const uniqueCourses = [...new Map(entries.map(entry => [idOf(entry.course), entry])).values()];
+  checkSelectionRules({ rules, entries: uniqueCourses, bachelorSeason, requireComplete: true, report });
+  return { issues: [...issues], requiredCourses: rules.mandatory };
+}
+
 async function validateAdvisingDraft({ studentId, body }) {
   if (!validId(studentId)) rejectIssue('Invalid student ID.', 400);
   const input = validateBody(body);
@@ -252,19 +266,54 @@ async function validateAdvisingDraft({ studentId, body }) {
       rejectIssue('This draft changed after you loaded it. Reload the draft before checking again.');
     }
 
-    const rules = await loadRules(student, term, schedule, session);
-    const issues = new Set();
-    const report = message => issues.add(message);
-    const entries = await inspectCourses({
-      student, term, draftCourses: input.courses, rules, session,
-      previous: schedule?.courses || [], requireComplete: true, report
+    const { issues } = await collectValidation({
+      student, term, schedule, courses: input.courses, bachelorSeason: input.bachelorSeason, session
     });
-    if (!input.courses.length) report('No courses have been selected.');
-    const uniqueCourses = [...new Map(entries.map(entry => [idOf(entry.course), entry])).values()];
-    checkSelectionRules({
-      rules, entries: uniqueCourses, bachelorSeason: input.bachelorSeason, requireComplete: true, report
+    return { issues };
+  });
+}
+
+async function markDraftReady({ studentId, userId, body }) {
+  if (!validId(studentId)) rejectIssue('Invalid student ID.', 400);
+  if (!validId(body?.scheduleId) || !Number.isSafeInteger(body.expectedVersion) || body.expectedVersion < 1 ||
+      Object.keys(body).some(key => !['scheduleId', 'expectedVersion'].includes(key))) {
+    rejectIssue('Reload the saved draft before marking it ready for review.', 400);
+  }
+
+  return transaction(async session => {
+    const student = await StudentProfile.findById(studentId).session(session).lean();
+    if (student?.studentType !== 'Advising') rejectIssue('Advising student not found.', 404);
+    const term = await currentTerm.getCurrentTerm();
+    if (!term) rejectIssue('No current academic term is available.');
+
+    await lockTerms([term._id], session);
+    const schedule = await Schedule.findOne({ student: student._id, term: term._id }).session(session);
+    if (!schedule || idOf(schedule) !== body.scheduleId.toLowerCase() || schedule.version !== body.expectedVersion) {
+      rejectIssue('This draft changed after you loaded it. Reload the draft before marking it ready.');
+    }
+    if (schedule.scheduleType !== 'Advising' || !editableStatuses.has(schedule.status)) {
+      rejectIssue('Only an open advising draft can be marked ready for review.');
+    }
+
+    const courses = (schedule.courses || []).map(entry => ({
+      course: idOf(entry.course), offering: idOf(entry.offering),
+      lectureSlotId: entry.lectureSlotId, tutorialSlotId: entry.tutorialSlotId, labSlotId: entry.labSlotId
+    }));
+    const { issues, requiredCourses } = await collectValidation({
+      student, term, schedule, courses, bachelorSeason: schedule.bachelorSeason, session
     });
-    return { issues: [...issues] };
+    if (issues.length) {
+      throw Object.assign(new OfferingError('Resolve the validation issues before marking this draft ready.', 409), { issues });
+    }
+
+    schedule.status = 'ReadyForReview';
+    schedule.version += 1;
+    schedule.lastUpdatedBy = userId;
+    schedule.reviewValidation = {
+      version: schedule.version, validatedAt: new Date(), validatedBy: userId, requiredCourses, blockingIssues: []
+    };
+    await schedule.save({ session });
+    return { status: schedule.status, version: schedule.version };
   });
 }
 
@@ -391,5 +440,6 @@ async function saveAdvisingDraft({
 
 module.exports = {
   saveAdvisingDraft,
-  validateAdvisingDraft
+  validateAdvisingDraft,
+  markDraftReady
 };

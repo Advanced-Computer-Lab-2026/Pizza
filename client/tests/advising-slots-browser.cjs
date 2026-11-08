@@ -22,13 +22,14 @@ async function main() {
   const output = path.resolve('../.cache/req75-78'); fs.mkdirSync(output, { recursive: true });
   try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 1050 } });
-    const errors = []; const writes = []; let schedule = null; let race = false; let expired = false; let role = 'Advisor';
+    const errors = []; const writes = []; const slotRequests = [];
+    let schedule = null; let race = false; let expired = false; let role = 'Advisor';
     page.on('pageerror', error => errors.push(error.message));
     await page.route('**/api/**', async route => {
       const request = route.request(); const endpoint = new URL(request.url()).pathname.replace('/api', '');
       const term = { _id: 'term', termCode: 'W2026', year: 2026, season: 'Winter', advisingDeadline: expired ? '2000-01-01' : '2099-12-31' };
       let data = {};
-      if (endpoint === '/me') data = { profile: { id: 'advisor', fullName: 'Dr Test Advisor', email: 'advisor@guc.edu.eg', role, accountStatus: 'Active' } };
+      if (endpoint === '/me') data = { profile: { id: 'test-user', fullName: 'Test User', email: 'test@guc.edu.eg', role, student, accountStatus: 'Active' } };
       else if (endpoint === '/advising-students/filters') data = { advisors: [], majors: ['CS'], advisingReasons: [], scheduleStatuses: [], pendingRequestTypes: [] };
       else if (endpoint === '/advising-students') data = { students: [student], term };
       else if (endpoint === `/advising-students/${studentId}`) data = { student, term };
@@ -37,6 +38,28 @@ async function main() {
       else if (endpoint.endsWith('/advising-summary')) data = rules;
       else if (endpoint.endsWith('/draft-options')) data = { offerings: [{ ...offering, slots: offering.slots.map(slot => ({ ...slot, remainingCapacity: slot.maxCapacity - slot.assignedCount,
         isAssignedToStudent: (schedule?.courses || []).some(c => fields.some(field => c[field] === slot.slotId)) })) }] };
+      else if (endpoint.endsWith('/draft/ready')) {
+        assert.deepEqual(request.postDataJSON(), { scheduleId: schedule._id, expectedVersion: schedule.version });
+        if (fields.some(field => !schedule.courses[0][field])) {
+          return route.fulfill({ status: 409, json: { message: 'Resolve the validation issues before marking this draft ready.',
+            errors: ['CSEN301: assign a required tutorial group.'] } });
+        }
+        schedule = { ...schedule, status: 'ReadyForReview', version: schedule.version + 1 };
+        data = { schedule, message: 'Schedule is ready for student review.' };
+      } else if (endpoint === '/schedules/me') {
+        const slots = offering.slots.filter(slot => fields.some(field => schedule?.courses[0][field] === slot.slotId));
+        const options = slots.map(slot => ({ offering: offering._id, courseCode: course.courseCode, type: slot.type,
+          groupNumber: slot.groupNumber, slotId: slot.slotId }));
+        data = { student, term, schedule: schedule?.status === 'ReadyForReview' ? {
+          status: schedule.status, version: schedule.version, isFinal: false, registeredCourses: null, issues: [], daysOff: [],
+          events: slots.flatMap(slot => slot.meetings.map(meeting => ({ ...meeting, ...options.find(option => option.slotId === slot.slotId), courseName: course.title }))),
+          ...(!expired && { slotChange: { scheduleId: schedule._id, options } })
+        } : null, message: 'Your schedule is not available yet.' };
+      } else if (endpoint === '/schedules/me/slot-changes') {
+        assert.equal(role, 'Student');
+        slotRequests.push(request.postDataJSON());
+        return route.fulfill({ status: 201, json: { message: 'Slot-change request submitted.' } });
+      }
       else if (endpoint.endsWith('/draft/validate')) {
         assert.equal(request.method(), 'POST');
         const selected = request.postDataJSON().courses[0];
@@ -52,7 +75,7 @@ async function main() {
             if (desired[field]) offering.slots.find(s => s.slotId === desired[field]).assignedCount++;
           }
           await new Promise(resolve => setTimeout(resolve, 120));
-          schedule = { status: 'Draft', version: (schedule?.version || 0) + 1, courses: [{ ...desired, category: 'Mandatory' }] };
+          schedule = { _id: 'draft', status: 'Draft', version: (schedule?.version || 0) + 1, courses: [{ ...desired, category: 'Mandatory' }] };
         }
         data = { student, term, schedule, preferences: { items: [] } };
       } else if (endpoint === '/notifications') data = { notifications: [], unreadCount: 0 };
@@ -125,8 +148,36 @@ async function main() {
     assert(await lecture().isEnabled());
     expired = true; await page.reload(); await openDraft();
     assert(await lecture().isDisabled()); await page.getByText('The advising deadline has passed.', { exact: false }).waitFor();
+
+    expired = false; await page.reload(); await openDraft();
+    const markReady = () => page.getByRole('button', { name: 'Mark ready for student review', exact: true });
+    await markReady().click();
+    await validation.getByText('CSEN301: assign a required tutorial group.', { exact: true }).waitFor();
+    assert.equal(schedule.status, 'Draft');
+    await lecture().selectOption('L4'); await tutorial().selectOption('T1'); await lab().selectOption('B1');
+    assert(await markReady().isDisabled());
+    await save(); await markReady().click();
+    await page.getByText('The student can view it in Weekly Schedule.', { exact: false }).waitFor();
+    assert.equal(schedule.status, 'ReadyForReview');
+    assert(await lecture().isDisabled());
+
+    role = 'Student'; await page.reload();
+    await page.getByRole('button', { name: 'My weekly schedule', exact: true }).first().click();
+    await page.getByText('Ready for student review', { exact: true }).waitFor();
+    const form = page.getByRole('region', { name: 'Request a slot change' });
+    await form.getByLabel('Assigned group').selectOption({ label: 'CSEN301 · Lecture · Group 4' });
+    await form.getByLabel('Preference note (optional)').fill('Prefer Monday');
+    await form.getByRole('button', { name: 'Submit slot-change request' }).click();
+    await form.getByText('Slot-change request submitted.', { exact: true }).waitFor();
+    assert.deepEqual(slotRequests, [{ scheduleId: schedule._id, expectedVersion: schedule.version,
+      offering: offering._id, fromSlotId: 'L4', preferenceNote: 'Prefer Monday' }]);
+    assert.equal(schedule.courses[0].lectureSlotId, 'L4');
+    expired = true;
+    await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+    await page.getByText('Ready for student review', { exact: true }).waitFor();
+    assert.equal(await form.count(), 0);
     assert.deepEqual(errors, []);
-    console.log('PASS: draft validation, capacities, full/overlapping groups, own full group, assign/change/remove, mandatory-course retention, cancellation, refresh, seat-race recovery, mobile layout, Coordinator access and deadline feedback.');
+    console.log('PASS: draft validation, slot assignments, read-only student review, slot-change submission and deadline gating.');
     console.log('Screenshots: ' + output);
   } finally { await browser.close(); }
 }

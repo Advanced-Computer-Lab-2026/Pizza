@@ -7,7 +7,7 @@ export default function RegisteredCourses({ registration }) {
   const selected = registration?.courses.find(course => course.id === selectedId);
   return <section className="registered-courses" aria-labelledby="registered-courses-heading">
     <h2 id="registered-courses-heading">Registered courses</h2>
-    {!registration ? <p className="muted">This schedule is still a draft. Registered courses and credit hours will appear once it is processed.</p>
+    {!registration ? <p className="muted">Registered courses and credit hours will appear once the schedule is processed.</p>
       : <>
         {registration.courses.length === 0 ? <p>No registered courses for the current term.</p>
           : <div className="registered-courses-scroll">

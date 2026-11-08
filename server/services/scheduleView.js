@@ -7,6 +7,15 @@ const reviewStatuses = new Set(['ReadyForReview', 'ChangeRequestPending', 'Pendi
 const normalFinalStatuses = new Set(['ScheduleAssigned', 'SwapRequestOpen', 'SwapCompleted', 'SwapWithdrawn', 'SwapExpired', 'Processed']);
 const fields = [['lectureSlotId', 'Lecture'], ['tutorialSlotId', 'Tutorial'], ['labSlotId', 'Lab']];
 
+function populateForView(query) {
+  // This query also runs inside the slot-change transaction.
+  return query.populate([
+    { path: 'courses.course', select: 'courseCode title credits', ordered: true },
+    { path: 'courses.offering', select: 'course term isPublished slots', ordered: true },
+    { path: 'reviewValidation.validatedBy', select: 'role', ordered: true }
+  ]);
+}
+
 // Resolve only the assigned groups, never all groups in a course offering.
 function resolveCalendar(schedule) {
   const events = [];
@@ -62,9 +71,26 @@ function studentCanView(student, schedule, calendar) {
   const review = schedule.reviewValidation;
   if (!review || review.version !== schedule.version || !review.validatedAt ||
       !['Advisor', 'Coordinator'].includes(review.validatedBy?.role) ||
-      !review.requiredCourses?.length || !Array.isArray(review.blockingIssues) || review.blockingIssues.length) return false;
+      !Array.isArray(review.requiredCourses) || !Array.isArray(review.blockingIssues) || review.blockingIssues.length) return false;
   const assigned = new Set(schedule.courses.map(entry => idOf(entry.course)));
   return review.requiredCourses.every(course => assigned.has(idOf(course)));
 }
 
-module.exports = { resolveCalendar, studentCanView };
+function canRequestSlotChange(student, schedule, term, calendar) {
+  return student.studentType === 'Advising' && schedule.status === 'ReadyForReview' &&
+    Boolean(term.advisingDeadline && new Date() <= new Date(term.advisingDeadline)) &&
+    studentCanView(student, schedule, calendar);
+}
+
+// One option per assigned component, even when its group meets multiple times.
+function assignedSlots(schedule) {
+  return schedule.courses.flatMap(entry => fields.filter(([field]) => entry[field]).map(([field, type]) => {
+    const slot = entry.offering.slots.find(slot => slot.slotId === entry[field] && slot.type === type);
+    return {
+      offering: idOf(entry.offering), course: idOf(entry.course), courseCode: entry.course.courseCode,
+      type, slotId: slot.slotId, groupNumber: slot.groupNumber
+    };
+  }));
+}
+
+module.exports = { populateForView, resolveCalendar, studentCanView, canRequestSlotChange, assignedSlots };
