@@ -1,5 +1,22 @@
 # Pizza
 
+## Advising slot assignments (requirements 75–78)
+
+Advisors and Coordinators open an advising student's **Edit draft schedule** page
+to view lecture, tutorial and lab groups with calculated remaining seats, meeting
+times and rooms. Full or overlapping groups cannot be newly selected; the student's
+own saved group remains selectable when full. **Remove lecture/tutorial/lab
+assignment** clears just that component and keeps the course in the draft.
+Use **Save draft changes** to apply assignments, changes or removals together.
+**Refresh seat availability** preserves unsaved choices, and **Cancel changes**
+restores the loaded draft. Incomplete drafts remain supported.
+
+Seat changes use MongoDB transactions and the shared term lock. Offering views
+are read-only and cannot overwrite assignment counters. See the
+[requirements 75–78 walkthrough](docs/requirements-75-78.md) for the requirement
+notes, dependency handling and verification, including an opt-in real concurrency
+test in a uniquely named temporary database.
+
 ## Local development ports
 
 Run `npm.cmd run dev` from `server` and from `client` in separate terminals, then

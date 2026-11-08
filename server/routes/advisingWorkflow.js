@@ -7,7 +7,7 @@ const { Request, MandatoryRemovalRequest, ExtraHourRequest } = require('../model
 const History = require('../models/RequestHistory');
 const currentTerm = require('../utils/currentTerm');
 const { loadRules, id, isHumanity, isProject } = require('../services/advisingRules');
-const { retakeCourseIds, matchesAdvisingGroup } = require('../services/advisingOfferingEligibility');
+const { matchesAdvisingGroup } = require('../services/advisingOfferingEligibility');
 const transaction = require('../services/transactions');
 const lock = require('../services/schedulingLock');
 const seats = require('../services/draftSeats');
@@ -133,8 +133,7 @@ async function validateExtra(ctx, courseIds, totalHours, bachelor) {
   if (courses.some(c => !c || rules.passed.includes(id(c)))) fail('Select uncompleted courses.');
   if (courses.some(c => (c.prerequisites || []).some(p => !rules.passed.includes(id(p))) || (c.recommendedSemester && c.recommendedSemester > ctx.student.currentSemester) || (c.offeringSeason && c.offeringSeason !== ctx.term.season))) fail('An extra-hours course is not eligible in this semester or season.', 409);
   const offerings = await require('../models/CourseOffering').find({ term: ctx.term._id, isPublished: true, course: { $in: courseIds } }).session(ctx.session).lean();
-  const retakes = retakeCourseIds(rules.history);
-  if (courses.some(c => !offerings.some(o => id(o.course) === id(c) && matchesAdvisingGroup(o, c, ctx.student, retakes)))) fail('Every requested course needs an eligible published offering.', 409);
+  if (courses.some(c => !offerings.some(o => id(o.course) === id(c) && matchesAdvisingGroup(o, c, ctx.student)))) fail('Every requested course needs an eligible published offering.', 409);
   if (!Number.isFinite(totalHours) || totalHours <= 0 || totalHours > courses.reduce((n, c) => n + c.credits, 0)) fail('Enter valid requested hours.');
   if (courseIds.some(c => rules.approvedCourses.includes(c))) fail('Extra hours for one of these courses are already approved.', 409);
   if (bachelor) {

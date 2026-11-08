@@ -15,7 +15,8 @@ const Course = require('../models/Course');
 const CourseOffering = require('../models/CourseOffering');
 const AcademicHistory = require('../models/AcademicHistory');
 const { saveAdvisingDraft } = require('../services/advisingDraftSchedule');
-const { retakeCourseIds, matchesAdvisingGroup } = require('../services/advisingOfferingEligibility');
+const { matchesAdvisingGroup } = require('../services/advisingOfferingEligibility');
+const { meetingsFor } = require('../models/shared/meetings');
 
 async function view(req, res) {
   res.set('Cache-Control', 'no-store');
@@ -305,11 +306,13 @@ router.get('/students/:id/draft-options', async (req, res) => {
       })
       .lean();
 
-    const retakes = retakeCourseIds(history);
+    const savedSchedule = await Schedule.findOne({ student: student._id, term: term._id }).select('courses').lean();
+    const ownSlots = new Set((savedSchedule?.courses || []).flatMap(entry =>
+      ['lectureSlotId', 'tutorialSlotId', 'labSlotId'].filter(field => entry[field]).map(field => `${entry.offering}:${field}:${entry[field]}`)));
 
     const options = offerings
       .filter(offering => offering.course)
-      .filter(offering => matchesAdvisingGroup(offering, offering.course, student, retakes))
+      .filter(offering => matchesAdvisingGroup(offering, offering.course, student))
       .filter(offering => !passedCourseIds.has(String(offering.course._id)))
       .filter(o => (o.course.prerequisites || []).every(p => passedCourseIds.has(String(p))))
       .filter(o => (!o.course.recommendedSemester || o.course.recommendedSemester <= student.currentSemester) && (!o.course.offeringSeason || o.course.offeringSeason === term.season))
@@ -329,7 +332,15 @@ router.get('/students/:id/draft-options', async (req, res) => {
         term: offering.term,
         section: offering.section,
         eligibleGroups: offering.eligibleGroups || [],
-        slots: offering.slots || []
+        // Lean queries omit Mongoose virtuals. Send calculated seats explicitly.
+        slots: (offering.slots || []).map(slot => ({
+          slotId: slot.slotId, type: slot.type, groupNumber: slot.groupNumber,
+          maxCapacity: slot.maxCapacity, assignedCount: slot.assignedCount,
+          remainingCapacity: slot.maxCapacity - slot.assignedCount,
+          isAssignedToStudent: ownSlots.has(`${offering._id}:${({ Lecture: 'lectureSlotId', Tutorial: 'tutorialSlotId', Lab: 'labSlotId' })[slot.type]}:${slot.slotId}`),
+          meetings: meetingsFor(slot).map(meeting => ({ day: meeting.day, startTime: meeting.startTime,
+            endTime: meeting.endTime, room: meeting.room }))
+        }))
       }))
       .sort((a, b) =>
         String(a.course.courseCode || '').localeCompare(

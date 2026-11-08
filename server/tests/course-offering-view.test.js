@@ -6,6 +6,8 @@ const AuthSession = require('../models/AuthSession');
 const AcademicTerm = require('../models/AcademicTerm');
 const Course = require('../models/Course');
 const CourseOffering = require('../models/CourseOffering');
+const mongoose = require('mongoose');
+const Schedule = require('../models/Schedule');
 const createApp = require('../app');
 
 const ids = {
@@ -92,6 +94,20 @@ test('lists only offerings in the selected term with publication status and calc
   assert.equal(offering.isPublished, false);
   assert.equal(offering.slots[0].assignedCount, 5);
   assert.equal(offering.slots[0].remainingCapacity, 25);
+});
+
+test('list and details never rewrite seat counts, even with a connected database', async t => {
+  const api = await endpoint(t);
+  const original = Object.getOwnPropertyDescriptor(mongoose.connection, 'readyState');
+  Object.defineProperty(mongoose.connection, 'readyState', { configurable: true, get: () => 1 });
+  t.after(() => { if (original) Object.defineProperty(mongoose.connection, 'readyState', original); else delete mongoose.connection.readyState; });
+  const queries = t.mock.method(Schedule, 'find', () => ({ lean: async () => [] }));
+  const writes = t.mock.method(CourseOffering, 'updateOne', async () => ({ modifiedCount: 1 }));
+  const list = await api.get('?term=' + ids.term); const details = await api.get('/' + ids.offering);
+  assert.equal(list.status, 200); assert.equal(details.status, 200);
+  assert.equal(list.body.offerings[0].slots[0].assignedCount, 5);
+  assert.equal(details.body.offering.slots[0].assignedCount, 5);
+  assert.equal(queries.mock.callCount(), 0); assert.equal(writes.mock.callCount(), 0);
 });
 
 test('both drafts and published offerings are visible to the Administrator', async t => {

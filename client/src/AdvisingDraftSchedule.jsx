@@ -1,6 +1,8 @@
 import './AdvisingWorkflow.css';
 import AdvisingApprovalForms from './AdvisingApprovalForms';
 import AdvisingSummary from './AdvisingSummary';
+import AdvisingSlotPicker from './AdvisingSlotPicker';
+import { slotFields, slotAvailability } from './slotAvailability';
 import ActionButton from './ui/ActionButton';
 import { useEffect, useMemo, useState } from 'react';
 import { api } from './api';
@@ -25,20 +27,6 @@ function formatDate(value) {
   }
 
   return date.toLocaleString();
-}
-
-function componentLabel(type) {
-  return type === 'Lecture'
-    ? 'Lecture'
-    : type === 'Tutorial'
-      ? 'Tutorial'
-      : 'Lab';
-}
-
-function slotsFor(offering, type) {
-  return (offering?.slots || []).filter(
-    slot => slot.type === type
-  );
 }
 
 function courseOptionLabel(offering) {
@@ -110,6 +98,8 @@ export default function AdvisingDraftSchedule({
   const [entries, setEntries] = useState([]);
   const [loading, setLoading] = useState(Boolean(studentId));
   const [saving, setSaving] = useState(false);
+  const [availabilityLoading, setAvailabilityLoading] = useState(false);
+  const [availabilityMessage, setAvailabilityMessage] = useState(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [revision, setRevision] = useState(0);
@@ -177,6 +167,26 @@ export default function AdvisingDraftSchedule({
   const clashes = scheduleConflicts(entries, offerings);
   const savedEntries = (draft?.schedule?.courses || []).map(normalizeCourseEntry);
   const hasUnsavedChanges = JSON.stringify(entries) !== JSON.stringify(savedEntries) || bachelorSeason !== (draft?.schedule?.bachelorSeason || '');
+  const unavailableSelections = entries.flatMap(entry => slotFields.flatMap(([field, type]) => {
+    const offering = offeringMap.get(entry.offering);
+    const slot = offering?.slots.find(slot => slot.slotId === entry[field]);
+    if (!slot) return [];
+    const saved = savedEntries.find(saved => saved.offering === entry.offering);
+    const state = slotAvailability(slot, saved?.[field]);
+    return (!state.known || state.full) && !state.reserved ? [`${offering.course.courseCode}: ${type.toLowerCase()} group ${slot.groupNumber} is unavailable.`] : [];
+  }));
+
+  async function refreshAvailability() {
+    setAvailabilityLoading(true); setAvailabilityMessage(null);
+    try {
+      const data = await api(`/schedules/students/${encodeURIComponent(studentId)}/draft-options`);
+      setOfferings(data.offerings || []);
+      setAvailabilityMessage({ text: 'Latest seat availability loaded. Your unsaved choices were kept.' });
+    } catch (err) {
+      setAvailabilityMessage({ text: err.message, error: true });
+      if (err.status === 401) onError?.(err);
+    } finally { setAvailabilityLoading(false); }
+  }
 
   function updateEntry(index, changes) {
     setEntries(previous =>
@@ -238,6 +248,7 @@ export default function AdvisingDraftSchedule({
       showToast('Resolve the overlapping meetings before saving this draft.', 'error');
       return;
     }
+    if (unavailableSelections.length) { setError(unavailableSelections.join(' ')); return; }
 
     setSaving(true);
     setError('');
@@ -279,6 +290,7 @@ export default function AdvisingDraftSchedule({
       setRevision(value => value + 1);
     } catch (err) {
       setError(err.message);
+      if (err.status === 409) await refreshAvailability();
 
       if (err.status === 401 && onError) {
         onError(err);
@@ -307,7 +319,8 @@ export default function AdvisingDraftSchedule({
   const workflowStatus =
     rules?.workflowStatus || draft?.schedule?.status || 'Not Started';
 
-  const canEdit =
+  const deadlinePassed = Boolean(draft?.term?.advisingDeadline && new Date() > new Date(draft.term.advisingDeadline));
+  const canEdit = !deadlinePassed &&
     ['Advisor', 'Coordinator'].includes(role) &&
     (!draft?.schedule || ['Draft', 'Reopened'].includes(draft?.schedule?.status));
 
@@ -571,6 +584,9 @@ export default function AdvisingDraftSchedule({
           )}
         </div>
 
+        <div className="slot-availability-actions"><p className="muted">Seat counts are live availability, not a reservation until you save. Full and overlapping groups cannot be newly selected.</p><ActionButton type="button" className="secondary" disabled={saving || availabilityLoading} onClick={refreshAvailability}>{availabilityLoading ? 'Refreshing availability…' : 'Refresh seat availability'}</ActionButton></div>
+        {availabilityMessage && <p className={`alert ${availabilityMessage.error ? 'error' : 'info'}`} role={availabilityMessage.error ? 'alert' : 'status'}>{availabilityMessage.text}</p>}
+        {!!unavailableSelections.length && <p className="alert error" role="alert">{unavailableSelections.join(' ')} Choose another group or remove that component before saving.</p>}
         {!entries.length && (
           <p className="empty">
             No courses have been added to this draft yet.
@@ -636,71 +652,11 @@ export default function AdvisingDraftSchedule({
                 </select>
               </label>
 
-              {selectedOffering && (
-                <>
-                  {[
-                    ['lectureSlotId', 'Lecture'],
-                    ['tutorialSlotId', 'Tutorial'],
-                    ['labSlotId', 'Lab']
-                  ].map(([field, type]) => {
-                    const slots = slotsFor(
-                      selectedOffering,
-                      type
-                    );
-
-                    if (!slots.length) {
-                      return null;
-                    }
-
-                    return (
-                      <label key={field}>
-                        {componentLabel(type)} group
-
-                        <select
-                          value={
-                            entry[field] || ''
-                          }
-                          onChange={event =>
-                            updateEntry(index, {
-                              [field]:
-                                event.target.value
-                            })
-                          }
-                          disabled={
-                            !canEdit || saving
-                          }
-                        >
-                          <option value="">
-                            Assign {type.toLowerCase()} group later
-                          </option>
-
-                          {slots.map(slot => (
-                            <option
-                              key={slot.slotId}
-                              value={slot.slotId}
-                            >
-                              Group{' '}
-                              {slot.groupNumber ??
-                                slot.slotId}
-                              {Array.isArray(
-                                slot.meetings
-                              ) &&
-                                slot.meetings.length
-                                ? ` — ${slot.meetings
-                                    .map(
-                                      meeting =>
-                                        `${meeting.day} ${meeting.startTime}-${meeting.endTime}`
-                                    )
-                                    .join(', ')}`
-                                : ''}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    );
-                  })}
-                </>
-              )}
+              {selectedOffering && slotFields.map(([field, type]) => <AdvisingSlotPicker key={field}
+                offering={selectedOffering} type={type} field={field} value={entry[field]}
+                savedSlotId={savedEntries.find(saved => saved.offering === entry.offering)?.[field] || ''}
+                entries={entries} offerings={offerings} entryIndex={index} disabled={!canEdit || saving || availabilityLoading}
+                onChange={value => updateEntry(index, { [field]: value })} />)}
             </div>
           );
         })}
@@ -713,8 +669,8 @@ export default function AdvisingDraftSchedule({
             <ActionButton
               type="submit"
               className="primary"
-              disabled={saving || Boolean(clashes.length) || (!hasUnsavedChanges && Boolean(draft.schedule))}
-              title={clashes.length ? 'Resolve scheduling conflicts before saving' : !hasUnsavedChanges && draft.schedule ? 'No changes to save' : undefined}
+              disabled={saving || availabilityLoading || Boolean(clashes.length || unavailableSelections.length) || (!hasUnsavedChanges && Boolean(draft.schedule))}
+              title={unavailableSelections.length ? 'Resolve unavailable group selections before saving' : clashes.length ? 'Resolve scheduling conflicts before saving' : !hasUnsavedChanges && draft.schedule ? 'No changes to save' : undefined}
             >
               {saving
                 ? 'Saving…'
@@ -730,9 +686,7 @@ export default function AdvisingDraftSchedule({
             className="alert"
             role="status"
           >
-            This draft is currently{' '}
-            <strong>{workflowStatus}</strong> and
-            cannot be edited here.
+            {deadlinePassed ? 'The advising deadline has passed. Slot assignments are closed for this term.' : <>This draft is currently <strong>{workflowStatus}</strong> and cannot be edited here.</>}
           </p>
         )}
       </form>

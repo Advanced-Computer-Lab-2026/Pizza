@@ -146,6 +146,7 @@ async function endpoint(t, {
   history = { records: [] }
 } = {}) {
   const saved = [];
+  const seatSaves = [];
 
   t.mock.method(
     mongoose,
@@ -267,7 +268,9 @@ async function endpoint(t, {
 
   t.mock.method(CourseOffering, 'findById', id => {
     const row = offeringRows.find(o => String(o._id) === String(id));
-    return chain(row && { ...row, save: async () => {} });
+    if (!row) return chain(null);
+    const doc = { ...row, slots: structuredClone(row.slots), save: async () => { row.slots = structuredClone(doc.slots); seatSaves.push(String(id)); } };
+    return chain(doc);
   });
   t.mock.method(Request, 'find', () => chain([]));
 
@@ -280,9 +283,7 @@ async function endpoint(t, {
   t.mock.method(
     Schedule,
     'findOne',
-    () => ({
-      session: async () => existingSchedule
-    })
+    () => chain(existingSchedule)
   );
 
   t.mock.method(
@@ -324,7 +325,7 @@ async function endpoint(t, {
   }));
 
   return {
-    saved,
+    saved, seatSaves,
 
     async options() {
       const response = await fetch(`http://127.0.0.1:${server.address().port}/api/schedules/students/${ids.student}/draft-options`,
@@ -811,7 +812,6 @@ const excludedRetakes = [
   ['future curriculum semester', f => { f.courses[0].recommendedSemester = 7; f.offerings[0].eligibleGroups[0].semester = 7; }, /not eligible/i],
   ['wrong season', f => { f.courses[0].offeringSeason = 'Spring'; }, /season/i],
   ['unmet prerequisite', f => { f.courses[0].prerequisites = [ids.prerequisite]; }, /prerequisite/i],
-  ['never attempted', f => { f.history.records = []; }, /not eligible/i],
   ['passed on makeup', f => { f.history.records.push({ course: ids.course1, resultStatus: 'Passed', attemptType: 'FirstMakeup' }); }, /not eligible|passed/i]
 ];
 for (const [name, change, message] of excludedRetakes) {
@@ -858,4 +858,87 @@ test('non-mandatory courses cannot be saved before mandatory retakes', async t =
   assert.equal(result.status, 409);
   assert.match(result.body.message, /mandatory courses first/i);
   assert.equal(api.saved.length, 0);
+});
+
+test('uncompleted earlier-semester courses remain available as a student progresses (REQ 70)', async t => {
+  const fixture = retakeFixture(); fixture.history.records = [];
+  const api = await endpoint(t, fixture);
+  const options = await api.options(); assert.equal(options.status, 200);
+  assert.equal(options.body.offerings[0].course.courseCode, 'MATH103');
+  const result = await api.request(payload()); assert.equal(result.status, 200);
+  assert.equal(result.body.schedule.courses[0].category, 'Regular');
+});
+
+function componentFixture() {
+  const fixture = retakeFixture();
+  fixture.offerings[0].slots = [
+    { slotId: 'L1', type: 'Lecture', groupNumber: 1, maxCapacity: 1, assignedCount: 0, meetings: [{ day: 'Monday', startTime: '08:00', endTime: '09:00', room: 'H1' }] },
+    { slotId: 'L2', type: 'Lecture', groupNumber: 2, maxCapacity: 1, assignedCount: 0, meetings: [{ day: 'Tuesday', startTime: '08:00', endTime: '09:00', room: 'H2' }] },
+    { slotId: 'T1', type: 'Tutorial', groupNumber: 1, maxCapacity: 2, assignedCount: 0, meetings: [{ day: 'Wednesday', startTime: '10:00', endTime: '11:00', room: 'T1' }] },
+    { slotId: 'B1', type: 'Lab', groupNumber: 1, maxCapacity: 2, assignedCount: 0, meetings: [{ day: 'Thursday', startTime: '12:00', endTime: '13:00', room: 'Lab' }] }
+  ];
+  return fixture;
+}
+function savedComponentSchedule(courses) {
+  return new Schedule({ _id: ids.schedule, student: ids.student, term: ids.term, scheduleType: 'Advising', status: 'Draft', version: 2, courses });
+}
+const componentEntry = slots => ({ course: ids.course1, offering: ids.offering1, ...slots });
+
+test('REQ 75 returns calculated capacities, all component meetings and the student’s saved full group', async t => {
+  const fixture = componentFixture(); fixture.offerings[0].slots[0].assignedCount = 1;
+  const existingSchedule = savedComponentSchedule([{ ...componentEntry({ lectureSlotId: 'L1' }), category: 'Mandatory' }]);
+  const api = await endpoint(t, { ...fixture, existingSchedule }); const result = await api.options();
+  assert.equal(result.status, 200);
+  const slots = result.body.offerings[0].slots;
+  assert.deepEqual(slots.map(s => [s.type, s.remainingCapacity]), [['Lecture', 0], ['Lecture', 1], ['Tutorial', 2], ['Lab', 2]]);
+  assert.equal(slots[0].isAssignedToStudent, true); assert.equal(slots[1].isAssignedToStudent, false);
+  assert.equal(slots[0].meetings[0].room, 'H1'); assert.equal(api.seatSaves.length, 0);
+});
+
+for (const role of ['Advisor', 'Coordinator']) test(`REQ 76 ${role} assigns all components with one offering save`, async t => {
+  const fixture = componentFixture(); const api = await endpoint(t, { ...fixture, role });
+  const result = await api.request({ courses: [componentEntry({ lectureSlotId: 'L1', tutorialSlotId: 'T1', labSlotId: 'B1' })] });
+  assert.equal(result.status, 200, result.body.message);
+  assert.deepEqual(fixture.offerings[0].slots.map(s => s.assignedCount), [1, 0, 1, 1]);
+  assert.equal(api.seatSaves.length, 1); assert.equal(result.body.schedule.courses[0].category, 'Mandatory');
+});
+
+test('REQ 77 changes a group, releases the old seat and preserves other components', async t => {
+  const fixture = componentFixture(); fixture.offerings[0].slots.forEach((s, i) => { s.assignedCount = i === 1 ? 0 : 1; });
+  const existingSchedule = savedComponentSchedule([{ ...componentEntry({ lectureSlotId: 'L1', tutorialSlotId: 'T1', labSlotId: 'B1' }), category: 'Mandatory' }]);
+  const api = await endpoint(t, { ...fixture, existingSchedule });
+  const result = await api.request({ expectedVersion: 2, courses: [componentEntry({ lectureSlotId: 'L2', tutorialSlotId: 'T1', labSlotId: 'B1' })] });
+  assert.equal(result.status, 200); assert.equal(result.body.schedule.version, 3);
+  assert.deepEqual(fixture.offerings[0].slots.map(s => s.assignedCount), [0, 1, 1, 1]); assert.equal(api.seatSaves.length, 1);
+});
+
+for (const [field, slotId] of [['lectureSlotId', 'L1'], ['tutorialSlotId', 'T1'], ['labSlotId', 'B1']]) {
+  test(`REQ 78 removes ${field}, releases its seat and retains the mandatory course`, async t => {
+    const fixture = componentFixture(); fixture.offerings[0].slots.forEach((s, i) => { s.assignedCount = i === 1 ? 0 : 1; });
+    const assigned = { lectureSlotId: 'L1', tutorialSlotId: 'T1', labSlotId: 'B1' };
+    const existingSchedule = savedComponentSchedule([{ ...componentEntry(assigned), category: 'Mandatory' }]);
+    delete assigned[field]; const api = await endpoint(t, { ...fixture, existingSchedule });
+    const result = await api.request({ expectedVersion: 2, courses: [componentEntry(assigned)] });
+    assert.equal(result.status, 200); assert.equal(result.body.schedule.courses.length, 1);
+    assert.equal(result.body.schedule.courses[0].category, 'Mandatory'); assert.equal(result.body.schedule.courses[0][field], undefined);
+    assert.equal(fixture.offerings[0].slots.find(s => s.slotId === slotId).assignedCount, 0);
+    for (const [remainingField, remainingId] of Object.entries(assigned)) { assert.equal(result.body.schedule.courses[0][remainingField], remainingId); assert.equal(fixture.offerings[0].slots.find(s => s.slotId === remainingId).assignedCount, 1); }
+  });
+}
+
+test('REQ 77 rejects a move into an overlapping group without saving', async t => {
+  const fixture = componentFixture(); fixture.offerings[0].slots[1].meetings = structuredClone(fixture.offerings[0].slots[2].meetings);
+  fixture.offerings[0].slots[0].assignedCount = 1; fixture.offerings[0].slots[2].assignedCount = 1;
+  const existingSchedule = savedComponentSchedule([{ ...componentEntry({ lectureSlotId: 'L1', tutorialSlotId: 'T1' }), category: 'Mandatory' }]);
+  const api = await endpoint(t, { ...fixture, existingSchedule });
+  const result = await api.request({ expectedVersion: 2, courses: [componentEntry({ lectureSlotId: 'L2', tutorialSlotId: 'T1' })] });
+  assert.equal(result.status, 409); assert.match(result.body.message, /conflict/i); assert.equal(api.saved.length, 0); assert.equal(api.seatSaves.length, 0);
+});
+
+test('a saved full group can be retained without incrementing its count again', async t => {
+  const fixture = componentFixture(); fixture.offerings[0].slots[0].assignedCount = 1;
+  const existingSchedule = savedComponentSchedule([{ ...componentEntry({ lectureSlotId: 'L1' }), category: 'Mandatory' }]);
+  const api = await endpoint(t, { ...fixture, existingSchedule });
+  const result = await api.request({ expectedVersion: 2, courses: [componentEntry({ lectureSlotId: 'L1' })] });
+  assert.equal(result.status, 200); assert.equal(fixture.offerings[0].slots[0].assignedCount, 1); assert.equal(api.seatSaves.length, 0);
 });

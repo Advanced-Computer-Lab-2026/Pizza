@@ -1,4 +1,27 @@
 .advising-draft-schedule > .profile-card { margin-bottom: 16px; }
+.advising-slot-picker { min-width: 0; margin: 18px 0 0; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.advising-slot-picker legend { padding: 0 6px; font-weight: 700; font-size: 14px; }
+.slot-assignment-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
+.slot-assignment-toolbar label { margin: 0; }
+.slot-assignment-controls { display: flex; flex-wrap: wrap; align-items: start; gap: 10px; }
+.slot-assignment-controls select { flex: 1; width: 100%; min-width: 0; min-height: 42px; }
+.slot-assignment-controls .action-button { flex: none; }
+.slot-help, .slot-no-component { font-size: 12px; line-height: 1.6; margin-bottom: 0; }
+.slot-selected-meetings { display: grid; gap: 4px; padding: 12px; margin-top: 12px; background: var(--paper); border-radius: 7px; font-size: 12px; }
+.slot-selected-meetings .alert { margin: 8px 0 0; }
+.slot-group-details { margin-top: 12px; }
+.slot-group-details summary { cursor: pointer; font-size: 12px; font-weight: 650; padding: 8px 0; }
+.slot-group-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px; margin-top: 10px; }
+.slot-group-card { min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 8px; }
+.slot-group-card.is-selected { border-color: var(--crimson); box-shadow: inset 3px 0 var(--crimson); }
+.slot-group-card ul { padding-left: 16px; font-size: 12px; line-height: 1.6; }
+.slot-group-card li + li { margin-top: 8px; }
+.slot-group-card li span { display: block; color: var(--muted); }
+.slot-capacities { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--line); }
+.slot-capacities dt { font-size: 11px; color: var(--muted); }
+.slot-capacities dd { margin: 4px 0 0; font-size: 18px; font-weight: 700; }
+.slot-availability-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 16px 0; padding: 12px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.slot-availability-actions p { margin: 0; font-size: 12px; }
 .advising-draft-schedule .advising-preferences .empty { padding: 16px; min-height: 0; }
 .advising-student-information summary,
 .advising-approval-forms summary { cursor: pointer; font-size: 14px; font-weight: 650; padding: 8px 0; }
