@@ -42,6 +42,19 @@ and ordered testing steps. Run both isolated HTTP suites from `server`:
 node --test tests/course-offering-create.test.js tests/course-offering-view.test.js
 ```
 
+## Course offering duplication (requirement 24)
+
+Administrators open **Course Catalogue → View course offerings → Duplicate course
+offerings**, choose an existing target term and a previous source academic year
+and Winter, Spring or Summer season, then preview the batch. The preview shows
+copies, existing courses that will be skipped, and room/instructor conflicts.
+Copies preserve teaching structures but start unpublished with zero assignments
+and newly calculated remaining seats. Review and publish them through the existing
+offering details screen. Source/target changes require a fresh preview.
+
+See [the requirement 24 walkthrough](docs/requirement-24.md) for coverage of the
+requirement's notes, UI behavior and verification commands.
+
 ## Course offering updates (Sprint 1 requirement 25)
 
 Under **Course Catalogue → View course offerings → View details**, Administrators

@@ -8,6 +8,7 @@ const { OfferingError, createOffering } = require('../services/courseOfferings')
 const { updateOffering } = require('../services/courseOfferingUpdates');
 const { deleteOffering } = require('../services/courseOfferingDeletes');
 const { updatePublication } = require('../services/courseOfferingPublication');
+const { previewDuplication, duplicateOfferings } = require('../services/courseOfferingDuplication');
 
 const router = express.Router();
 
@@ -84,6 +85,17 @@ router.get('/', async (req, res) => {
     .populate(offeringDetails).sort({ createdAt: -1, _id: 1 });
   await syncOfferingSlotCounts(term, offerings);
   res.json({ offerings });
+});
+
+// REQ 24: preview and copy a previous term; the router is Administrator-only.
+router.post('/duplicate/preview', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ ...await previewDuplication(req.body), message: 'Duplication preview ready. No drafts have been created.' });
+});
+
+router.post('/duplicate', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.status(201).json(await duplicateOfferings(req.body));
 });
 
 router.get('/:id', async (req, res) => {

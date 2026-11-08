@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { api } from './api';
 import { askToConfirm } from './ui/feedback';
 import CourseOfferingCreate from './CourseOfferingCreate';
+import CourseOfferingDuplicate from './CourseOfferingDuplicate';
 import './CourseOfferingsView.css';
 
 const components = ['Lecture', 'Tutorial', 'Lab'];
@@ -15,6 +16,7 @@ function PublicationStatus({ published }) {
 }
 
 export default function CourseOfferingsView({ onError, draftOwner }) {
+  const [duplicating, setDuplicating] = useState(false);
   const [query, setQuery] = useState('');
   const [publication, setPublication] = useState('');
   const [terms, setTerms] = useState(null);
@@ -138,6 +140,9 @@ export default function CourseOfferingsView({ onError, draftOwner }) {
   const selectedTerm = terms?.find(term => term._id === termId);
   const loadingDetails = offeringId && !offering && !detailError;
 
+  if (duplicating) return <CourseOfferingDuplicate terms={terms || []} initialTarget={termId} onError={onError}
+    onBack={() => setDuplicating(false)} onReview={target => { chooseTerm(target); setQuery(''); setPublication(''); setNotice('Copied offerings are unpublished drafts. Review their meetings and conflicts before publishing.'); setDuplicating(false); setListRefresh(value => value + 1); }} />;
+
   if (editing && offering) return <section className="offering-browser">
     <h2>{editing.slotId ? 'Edit slot' : 'Edit offering'} — {offering.course?.courseCode}</h2>
     <CourseOfferingCreate draftOwner={draftOwner} key={editing.slotId || offering._id} offering={offering} slotId={editing.slotId} onError={onError} onSaved={saved} onCancel={() => setEditing(null)} onReload={() => { setEditing(null); setOffering(null); setDetailError(''); setDetailRefresh(value => value + 1); }} />
@@ -219,6 +224,7 @@ export default function CourseOfferingsView({ onError, draftOwner }) {
           {terms?.map(term => <option key={term._id} value={term._id}>{termLabel(term)}</option>)}
         </select>
       </label>
+      <ActionButton type="button" className="primary" disabled={!terms || terms.length < 2} title={!terms || terms.length < 2 ? 'At least two academic terms are needed to duplicate offerings.' : undefined} onClick={() => setDuplicating(true)}>Duplicate course offerings</ActionButton>
       <ActionButton type="button" className="secondary" disabled={!termId || offerings === null} onClick={refreshList}>Refresh offerings</ActionButton>
       <ActionButton type="button" className="secondary" disabled={terms === null} onClick={() => { chooseTerm(''); setTerms(null); setTermError(''); setTermRefresh(value => value + 1); }}>Refresh terms</ActionButton>
     </div>
@@ -230,7 +236,7 @@ export default function CourseOfferingsView({ onError, draftOwner }) {
       <div className="list-heading"><span>{termLabel(selectedTerm)}</span><span role="status">{offerings === null ? 'Loading…' : `${filteredOfferings.length} of ${offerings.length} offerings`}</span></div>
       {offerings === null && <p role="status">Loading course offerings…</p>}
       {listError && <p className="alert error" role="alert">{listError}</p>}
-      {offerings?.length === 0 && !listError && <div className="empty"><h2>No offerings for this term</h2><p>Use Course Catalogue → Create course offering to add one.</p></div>}
+      {offerings?.length === 0 && !listError && <div className="empty"><h2>No offerings for this term</h2><p>Create a course offering from the catalogue or duplicate offerings from a previous term.</p></div>}
       {Boolean(offerings?.length) && !filteredOfferings.length && <div className="empty"><h2>No matching offerings</h2><p>Try another course code, title, instructor or publication status.</p><ActionButton type="button" className="secondary" onClick={() => { setQuery(''); setPublication(''); }}>Clear filters</ActionButton></div>}
       {Boolean(filteredOfferings.length) && <div className="offering-table-scroll"><table className="management-table">
         <thead><tr><th scope="col">Course code</th><th scope="col">Course name</th><th scope="col">Publication status</th><th scope="col">Instructors</th><th scope="col">Eligible groups</th><th scope="col">Slots</th><th scope="col">Details</th></tr></thead>
