@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from './api';
 import { filterScheduleActivity } from './scheduleActivityFilters';
 
-const emptyFilters = { action: '', from: '', through: '' };
+const emptyFilters = { search: '', action: '', from: '', through: '' };
 
 export default function ScheduleActivityHistory({ studentId }) {
   const [entries, setEntries] = useState(null);
@@ -25,6 +25,8 @@ export default function ScheduleActivityHistory({ studentId }) {
   return <section className="profile-card" aria-label="Schedule activity history">
     {studentId && <h3>Schedule activity history</h3>}
     {Boolean(entries?.length) && <div role="group" aria-label="Filter schedule activity" className="advising-filters">
+      <label>Search history<input type="search" placeholder="Student ID, staff name or GUC email"
+        value={filters.search} onChange={e => setFilters({ ...filters, search: e.target.value })}/></label>
       <label>Action type<select value={filters.action} onChange={e => setFilters({ ...filters, action: e.target.value })}>
         <option value="">All actions</option><option>Processed</option><option>Reopened</option>
       </select></label>
@@ -32,7 +34,7 @@ export default function ScheduleActivityHistory({ studentId }) {
         onChange={e => setFilters({ ...filters, from: e.target.value })}/></label>
       <label>Through date<input type="date" value={filters.through} min={filters.from || undefined}
         onChange={e => setFilters({ ...filters, through: e.target.value })}/></label>
-      <button type="button" className="secondary" disabled={!filters.action && !filters.from && !filters.through}
+      <button type="button" className="secondary" disabled={!Object.values(filters).some(Boolean)}
         onClick={() => setFilters(emptyFilters)}>Clear filters</button>
     </div>}
     {error ? <div role="alert">{error} <button type="button" className="secondary" onClick={() => {
