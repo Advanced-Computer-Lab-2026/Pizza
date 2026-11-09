@@ -2,6 +2,7 @@ const express = require('express');
 const mongoose = require('mongoose');
 const StudentProfile = require('../models/StudentProfile');
 const Schedule = require('../models/Schedule');
+const ScheduleActivity = require('../models/ScheduleActivity');
 const SchedulingPreference = require('../models/SchedulingPreference');
 const { populateForView, resolveCalendar, studentCanView, canRequestSlotChange, assignedSlots } = require('../services/scheduleView');
 const registeredCourses = require('../services/registeredCourses');
@@ -20,6 +21,24 @@ const {
 } = require('../services/advisingDraftSchedule');
 const { matchesAdvisingGroup } = require('../services/advisingOfferingEligibility');
 const { meetingsFor } = require('../models/shared/meetings');
+
+router.get(['/activity-history', '/students/:id/activity-history'], async (req, res) => {
+  if (!['Coordinator', 'Administrator'].includes(req.user.role)) {
+    return res.status(403).json({ message: 'Only coordinators and administrators may view schedule activity history.' });
+  }
+  const filter = { action: { $in: ['Processed', 'Reopened'] } };
+  if (req.params.id !== undefined) {
+    if (!mongoose.isObjectIdOrHexString(req.params.id)) return res.status(400).json({ message: 'Invalid student ID.' });
+    if (!await StudentProfile.exists({ _id: req.params.id, studentType: 'Advising' })) {
+      return res.status(404).json({ message: 'Advising student not found.' });
+    }
+    filter.student = req.params.id;
+  }
+  const entries = await ScheduleActivity.find(filter)
+    .select('studentIdSnapshot action version actorNameSnapshot actorEmailSnapshot actorRoleSnapshot createdAt reopenReason')
+    .sort({ createdAt: -1, _id: -1 }).lean();
+  return res.json({ entries });
+});
 
 async function view(req, res) {
   res.set('Cache-Control', 'no-store');

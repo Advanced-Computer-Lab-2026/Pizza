@@ -1,5 +1,6 @@
 import AdvisingRequests from './AdvisingRequests';
 import AdvisingSummary from './AdvisingSummary';
+import ScheduleActivityHistory from './ScheduleActivityHistory';
 import ActionButton from './ui/ActionButton';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api';
@@ -25,6 +26,7 @@ import './design.css';
 import './workspace.css';
 
 const pageTitles = {
+  scheduleActivity: 'Schedule activity history',
   home: 'Home',
   profile: 'My profile', weeklySchedule: 'Weekly schedule', wallet: 'My wallet',
   academicHistory: 'My academic history', schedulingPreferences: 'Scheduling preferences',
@@ -35,6 +37,7 @@ const pageTitles = {
 };
 
 const pageDescriptions = {
+  scheduleActivity: 'Processing and reopening actions for all advising students, newest first.',
   home: 'Your academic workspace, with the tools and next steps for your role.',
   profile: 'Your university account and academic information.',
   weeklySchedule: 'Your current term, weekly meetings and available days off.',
@@ -1030,7 +1033,8 @@ function App() {
     setNotice('');
   }}
 />  : tab === 'advisingDraft' && ['Advisor', 'Coordinator'].includes(profile.role) ? ( <AdvisingDraftSchedule role={profile.role} draftOwner={profile.id} key={`${profile.id}-${advisingDraftStudentId}`} studentId={advisingDraftStudentId} onError={handleError} onBack={() => { setTab(profile.role === 'Advisor' ? 'advisingStudents' : 'students'); setError(''); setNotice(''); }}  />
-) : tab === 'weeklySchedule' ? <WeeklySchedule key={`${profile.id}-${scheduleStudentId}`}
+) : tab === 'scheduleActivity' && canAccessPage(profile, tab) ? <ScheduleActivityHistory />
+  : tab === 'weeklySchedule' ? <WeeklySchedule key={`${profile.id}-${scheduleStudentId}`}
 role={profile.role} studentId={scheduleStudentId} onError={handleError} onBack={scheduleStudentId ? () => setTab(profile.role === 'Advisor' ? 'advisingStudents' : 'students') : undefined} /> : ['createOffering', 'offerings'].includes(tab) ? <>
           <ActionButton type="button" className="secondary back-action" onClick={() => { setTab('courses'); setError(''); setNotice(''); loadCourses(); }}><Icon name="arrow"/>Return to course catalogue</ActionButton>
           {tab === 'createOffering' ? <CourseOfferingCreate draftOwner={profile.id} onError={handleError} onCancel={() => { setTab('courses'); loadCourses(); }} /> : <CourseOfferingsView draftOwner={profile.id} onError={handleError} />}
@@ -2239,6 +2243,8 @@ role={profile.role} studentId={scheduleStudentId} onError={handleError} onBack={
                             </div>
                           )}
                         </section>
+                        {selectedStudent.student.studentType === 'Advising' && canAccessPage(profile, 'scheduleActivity') &&
+                          <ScheduleActivityHistory key={selectedStudent.student._id} studentId={selectedStudent.student._id} />}
                       </div>
                     ) : (
                       <div className="table-container student-directory">
