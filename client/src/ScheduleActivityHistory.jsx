@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { api } from './api';
+import { api, saveFile } from './api';
+import { scheduleActivityCsv } from './scheduleActivityExport';
 import { filterScheduleActivity } from './scheduleActivityFilters';
 
 const emptyFilters = { search: '', action: '', from: '', through: '' };
@@ -37,6 +38,11 @@ export default function ScheduleActivityHistory({ studentId }) {
       <button type="button" className="secondary" disabled={!Object.values(filters).some(Boolean)}
         onClick={() => setFilters(emptyFilters)}>Clear filters</button>
     </div>}
+    {!error && !invalidRange && Boolean(visibleEntries?.length) &&
+      <button type="button" className="secondary" onClick={() => saveFile({
+        blob: scheduleActivityCsv(visibleEntries),
+        filename: studentId ? 'schedule-activity-' + visibleEntries[0].studentIdSnapshot + '.csv' : 'schedule-activity-history.csv'
+      })}>Export displayed history (CSV)</button>}
     {error ? <div role="alert">{error} <button type="button" className="secondary" onClick={() => {
       setError('');
       setAttempt(value => value + 1);
