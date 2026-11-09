@@ -125,5 +125,24 @@ The three `REQ60-*` catalogue entries are synthetic test fixtures. The project u
 
 Verified against saved MongoDB data: bachelor eligibility, empty Draft, all five options returned by the scheduling endpoints, and both account passwords. Selection-rule checks accept either project season, reject a missing season and unapproved companions, and accept the approved four-companion combination. Setup script: `server/scripts/add-req60-bachelor-project.js`; it refuses to overwrite an existing fixture or schedule.
 
+### 7. Test Req 79 (Two Saved Validation Issues)
+
+Ahmed Tamer (`64-10011`) now has exactly two validation issues in his W2026 draft:
+`MATH103: assign a required lecture group.` and
+`MATH103: assign a required tutorial group.` His existing MATH103 course remains selected;
+only its lecture and tutorial assignments were cleared. Both seats were released atomically.
+No catalogue courses or offerings were created or changed structurally.
+
+1. Log in as Dr. Sarah Smith: `sarah.smith@guc.edu.eg` / `AdvisorPass123456!`.
+2. Open **Advising students**, search `64-10011`, and choose **Edit draft schedule**.
+3. Reload the draft if it was already open, then click **Check draft for issues**.
+4. Expect exactly the two missing-group messages above.
+5. To resolve them, select an available MATH103 lecture and tutorial group, click
+   **Save draft changes**, then check again. Expect no validation issues if no other data changed.
+
+Setup: `node scripts/add-req79-validation-issues.js` from `server`. It uses the normal
+draft-save service, preserves an existing schedule/offering backup under `.cache/req79/`,
+checks the saved issue list and seat deltas, and makes no further writes when already configured.
+
 > [!NOTE]
 > All passwords are cryptographically hashed in MongoDB with `scrypt`. The plaintext credentials listed above are the exact test credentials matching the hashes stored in the database.
