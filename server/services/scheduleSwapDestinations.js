@@ -5,7 +5,9 @@ const idOf = value => String(value?._id || value || '');
 function courseCodes(schedule) {
   const codes = (schedule.courses || []).map(entry => entry.course?.courseCode);
   if (!codes.length || codes.some(code => typeof code !== 'string' || !code.trim())) return null;
-  return new Set(codes.map(code => code.trim().toUpperCase()));
+  const normalized = codes.map(code => code.trim().toUpperCase());
+  if (normalized.some(code => !code) || new Set(normalized).size !== normalized.length) return null;
+  return new Set(normalized);
 }
 
 function eligibleDestinations(schedule, templates) {

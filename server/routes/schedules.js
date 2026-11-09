@@ -77,26 +77,80 @@ async function view(req, res) {
     updatedAt: schedule.updatedAt, registeredCourses: registeredCourses(schedule), slotChange, ...calendar } });
 }
 
+
 router.get('/me/swap-destinations', async (req, res) => {
-  if (req.user.role !== 'Student') return res.status(403).json({ message: 'Only normal students may view swap destination groups.' });
-  const student = await StudentProfile.findOne({ user: req.user._id });
+  ;
+
+  if (req.user.role !== 'Student') {
+    return res.status(403).json({
+      message: 'Only normal students may view swap destination groups.'
+    });
+  }
+  const student = await StudentProfile.findOne({
+    user: req.user._id
+  });
+
   if (!student || student.studentType !== 'Normal') {
-    return res.status(403).json({ message: 'Only normal students may view swap destination groups.' });
+    return res.status(403).json({
+      message: 'Only normal students may view swap destination groups.'
+    });
   }
+
   const term = await getCurrentTerm();
-  if (!term) return res.json({ groups: [], message: 'No current academic term has been configured.' });
-  const schedule = await Schedule.findOne({ student: student._id, term: term._id })
-    .populate('courses.course', 'courseCode');
-  if (!schedule || schedule.scheduleType !== 'Normal' ||
-      !['ScheduleAssigned', 'SwapRequestOpen', 'Processed'].includes(schedule.status)) {
-    return res.json({ groups: [], message: 'Your processed standard schedule is not available yet.' });
+
+  if (!term) {
+    return res.json({
+      groups: [],
+      message: 'No current academic term has been configured.'
+    });
   }
-  const templates = await ScheduleTemplate.find({ term: schedule.term, status: 'Published' })
+
+const schedule = await Schedule.findOne({
+  student: student._id,
+  term: term._id
+})
+  .populate('courses.course', 'courseCode title')
+  .populate('courses.offering', 'course term isPublished slots');
+
+  if (
+    !schedule ||
+    schedule.scheduleType !== 'Normal' ||
+    !['ScheduleAssigned', 'SwapRequestOpen', 'Processed'].includes(schedule.status)
+  ) {
+    return res.json({
+      groups: [],
+      message: 'Your processed standard schedule is not available yet.'
+    });
+  }
+
+
+const currentCalendar = resolveCalendar(schedule);
+
+if (currentCalendar.issues.length) {
+  return res.json({
+    groups: [],
+    message: 'Your current schedule has incomplete or conflicting meetings. Contact the scheduling office.'
+  });
+}
+
+  const templates = await ScheduleTemplate.find({
+    term: schedule.term,
+    status: 'Published'
+  })
     .populate('courses.course', 'courseCode title')
     .populate('courses.offering', 'course term isPublished slots');
+
   const groups = eligibleDestinations(schedule, templates);
-  res.json({ groups, message: groups.length ? null : 'No eligible destination groups match your registered subjects.' });
+
+
+  res.json({
+    groups,
+    message: groups.length
+      ? null
+      : 'No eligible destination groups match your registered subjects.'
+  });
 });
+
 
 // REQ 58: Load an advising student's current draft and scheduling preferences.
 router.get('/students/:id/draft', async (req, res) => {

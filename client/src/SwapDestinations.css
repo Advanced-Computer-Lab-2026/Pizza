@@ -1,0 +1,13 @@
+.swap-destinations { margin: 32px 0; padding: 24px 0; border-top: 1px solid var(--line); }
+.swap-destinations-heading { display: flex; justify-content: space-between; align-items: start; gap: 16px; }
+.swap-destinations h2 { margin: 0 0 8px; font-size: 22px; }
+.swap-destinations-heading p { margin: 0 0 18px; }
+.swap-refresh { white-space: nowrap; border: 1px solid var(--line); background: white; border-radius: 6px; padding: 10px 14px; cursor: pointer; }
+.swap-refresh:disabled { opacity: .6; cursor: wait; }
+.swap-destinations label { display: block; margin: 14px 0 8px; font-weight: 600; }
+.swap-destinations select { width: 100%; max-width: 500px; padding: 12px; border: 1px solid var(--line); border-radius: 6px; background: white; color: inherit; }
+.swap-count { font-weight: 600; margin: 12px 0; }
+.swap-preview { margin-top: 24px; }
+.swap-preview h3 { margin-bottom: 10px; }
+.swap-empty { padding: 16px 0; }
+@media (max-width: 600px) { .swap-destinations-heading { flex-direction: column; } .swap-refresh { width: 100%; } }
