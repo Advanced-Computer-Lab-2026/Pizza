@@ -8,6 +8,8 @@ const { populateForView, resolveCalendar, studentCanView, canRequestSlotChange, 
 const registeredCourses = require('../services/registeredCourses');
 const ScheduleTemplate = require('../models/ScheduleTemplate');
 const { eligibleDestinations } = require('../services/scheduleSwapDestinations');
+const { WholeSwapRequest } = require('../models/Request');
+const { eligibleOpenRequest, publicOpenRequest } = require('../services/scheduleSwapOpenRequests');
 const { getCurrentTerm } = require('../utils/currentTerm');
 const router = express.Router();
 router.use(require('./advisingWorkflow'));
@@ -151,6 +153,45 @@ if (currentCalendar.issues.length) {
   });
 });
 
+
+// REQ 36: Anonymous, server-filtered open whole-schedule swap requests.
+router.get('/me/open-swap-requests', async (req, res) => {
+  if (req.user.role !== 'Student') {
+    return res.status(403).json({ message: 'Only normal students can view open swap requests.' });
+  }
+  const student = await StudentProfile.findOne({ user: req.user._id });
+  if (!student || student.studentType !== 'Normal') {
+    return res.status(403).json({ message: 'Only normal students can view open swap requests.' });
+  }
+  const term = await getCurrentTerm();
+  if (!term) return res.json({ requests: [], message: 'No current academic term has been configured.' });
+  const populateSchedule = query => query
+    .populate('courses.course', 'courseCode title')
+    .populate('courses.offering', 'course term isPublished slots');
+  const viewerSchedule = await populateSchedule(Schedule.findOne({ student: student._id, term: term._id }));
+  if (!viewerSchedule || viewerSchedule.scheduleType !== 'Normal' ||
+      !['Processed', 'ScheduleAssigned', 'SwapRequestOpen'].includes(viewerSchedule.status)) {
+    return res.json({ requests: [], message: 'Your processed standard schedule is not available yet.' });
+  }
+  if (resolveCalendar(viewerSchedule).issues.length) {
+    return res.json({ requests: [], message: 'Your current schedule has incomplete or conflicting meetings.' });
+  }
+  const open = await WholeSwapRequest.find({
+    term: term._id, status: 'Pending', student: { $ne: student._id },
+    desiredGroups: String(viewerSchedule.groupNumber)
+  }).select('_id student term status requestType currentSchedule currentGroup desiredGroups')
+    .sort({ submittedAt: -1, _id: -1 }).lean();
+  if (!open.length) return res.json({ requests: [], message: 'No eligible open swap requests are available.' });
+  const studentIds = [...new Set(open.map(request => String(request.student)))];
+  const normalStudents = await StudentProfile.find({ _id: { $in: studentIds }, studentType: 'Normal' }).select('_id').lean();
+  const normalIds = new Set(normalStudents.map(profile => String(profile._id)));
+  const schedules = await populateSchedule(Schedule.find({ term: term._id, student: { $in: [...normalIds] } }));
+  const byStudent = new Map(schedules.map(schedule => [String(schedule.student), schedule]));
+  const requests = open.filter(request => normalIds.has(String(request.student)))
+    .filter(request => eligibleOpenRequest(request, byStudent.get(String(request.student)), viewerSchedule, student._id))
+    .map(request => publicOpenRequest(request, byStudent.get(String(request.student))));
+  return res.json({ requests, message: requests.length ? null : 'No eligible open swap requests are available.' });
+});
 
 // REQ 58: Load an advising student's current draft and scheduling preferences.
 router.get('/students/:id/draft', async (req, res) => {

@@ -7,6 +7,7 @@ import './WeeklySchedule.css';
 
 import WeeklyCalendar from './WeeklyCalendar';
 import SwapDestinations from './SwapDestinations';
+import OpenSwapRequests from './OpenSwapRequests';
 import SlotChangeForm from './SlotChangeForm';
 import { canExportSchedule, downloadSchedule, printSchedule } from './scheduleExport';
 const statusNames = {
@@ -93,7 +94,7 @@ export default function WeeklySchedule({ role, studentId = '', onError, onBack }
         {schedule.slotChange?.options.length > 0 && <SlotChangeForm key={requestKey}
           slotChange={schedule.slotChange} version={schedule.version} onError={onError} />}
         {role === 'Student' && data.student.studentType === 'Normal' && schedule.isFinal &&
-          <SwapDestinations key={requestKey} onError={onError} />}
+          <><SwapDestinations key={requestKey} onError={onError} /><OpenSwapRequests key={`open:${requestKey}`} onError={onError} /></>}
       </>}
     </>}
   </section>;
