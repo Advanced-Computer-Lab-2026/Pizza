@@ -7,6 +7,7 @@ import './WeeklySchedule.css';
 
 import WeeklyCalendar from './WeeklyCalendar';
 import SwapDestinations from './SwapDestinations';
+import SlotChangeForm from './SlotChangeForm';
 import { canExportSchedule, downloadSchedule, printSchedule } from './scheduleExport';
 const statusNames = {
   ScheduleAssigned: 'Schedule assigned',
@@ -80,7 +81,7 @@ export default function WeeklySchedule({ role, studentId = '', onError, onBack }
           }}>Print / Save as PDF</ActionButton>
           <p className="muted">The download opens in your browser. To save a PDF, select Save as PDF in the print dialog.</p>
         </div>}
-        <p><strong>{statusNames[schedule.status] || schedule.status}</strong> · {schedule.isFinal ? 'Final schedule' : 'Draft — not final'}
+        <p><strong>{statusNames[schedule.status] || schedule.status}</strong> · {schedule.isFinal ? 'Final schedule' : schedule.status === 'ReadyForReview' ? 'Awaiting processing' : 'Draft — not final'}
           {schedule.groupNumber != null && ` · Study group ${schedule.groupNumber}`} · Read only</p>
         {schedule.issues.length > 0 && <div className="alert error" role="status">
           <strong>Some schedule details need attention.</strong>
@@ -89,6 +90,8 @@ export default function WeeklySchedule({ role, studentId = '', onError, onBack }
         <p className="muted">{schedule.issues.length ? 'Days without assigned meetings' : 'Days off'}: {schedule.daysOff.length ? schedule.daysOff.join(', ') : 'None'}. Times are campus local time.</p>
         <WeeklyCalendar schedule={schedule} />
         <RegisteredCourses registration={schedule.registeredCourses} />
+        {schedule.slotChange?.options.length > 0 && <SlotChangeForm key={requestKey}
+          slotChange={schedule.slotChange} version={schedule.version} onError={onError} />}
         {role === 'Student' && data.student.studentType === 'Normal' && schedule.isFinal &&
           <SwapDestinations key={requestKey} onError={onError} />}
       </>}

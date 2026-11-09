@@ -3,14 +3,15 @@ const mongoose = require('mongoose');
 const Student = require('../models/StudentProfile');
 const Schedule = require('../models/Schedule');
 const User = require('../models/User');
-const { Request, MandatoryRemovalRequest, ExtraHourRequest } = require('../models/Request');
+const { Request, MandatoryRemovalRequest, ExtraHourRequest, SlotChangeRequest } = require('../models/Request');
 const History = require('../models/RequestHistory');
 const currentTerm = require('../utils/currentTerm');
 const { loadRules, id, isHumanity, isProject } = require('../services/advisingRules');
-const { retakeCourseIds, matchesAdvisingGroup } = require('../services/advisingOfferingEligibility');
+const { matchesAdvisingGroup } = require('../services/advisingOfferingEligibility');
 const transaction = require('../services/transactions');
 const lock = require('../services/schedulingLock');
 const seats = require('../services/draftSeats');
+const { populateForView, resolveCalendar, canRequestSlotChange, assignedSlots } = require('../services/scheduleView');
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
 const validId = value => typeof value === 'string' && mongoose.isObjectIdOrHexString(value);
 const text = value => typeof value === 'string' && value.trim().length > 0 && value.trim().length <= 2000;
@@ -32,9 +33,10 @@ async function context(studentId, session = null) {
   const schedule = await Schedule.findOne({ student: studentId, term: term._id }).session(session);
   return { student, term, schedule, session, rules: await loadRules(student, term, schedule, session) };
 }
-function editable(ctx) {
+function editable(ctx, { allowReview = false } = {}) {
   if (ctx.term.advisingDeadline && new Date() > new Date(ctx.term.advisingDeadline)) fail('The advising deadline has passed.', 409);
-  if (ctx.schedule && !['Draft', 'Reopened'].includes(ctx.schedule.status)) fail('Only an unprocessed draft can be changed.', 409);
+  if (ctx.schedule && !['Draft', 'Reopened'].includes(ctx.schedule.status) &&
+      !(allowReview && ctx.schedule.status === 'ReadyForReview')) fail('Only an unprocessed draft can be changed.', 409);
 }
 async function audit(request, actor, oldStatus, session) {
   await History.create([{ request: request._id, action: request.requestType + request.status,
@@ -57,6 +59,40 @@ router.get('/students/:id/advising-summary', handle(['Advisor', 'Coordinator', '
   const { catalogue, history, requests, ...summary } = rules;
   res.json({ ...summary, term: { termCode: term.termCode, season: term.season }, mandatoryCourses: catalogue.filter(c => rules.mandatory.includes(id(c))).map(c => ({ ...c, removalCases: removalCases(rules, id(c)) })) });
 }));
+
+router.post('/me/slot-changes', handle(['Student'], async (req, res) => {
+  const { scheduleId, expectedVersion, offering, fromSlotId, preferenceNote = '' } = req.body;
+  if (!validId(scheduleId) || !Number.isSafeInteger(expectedVersion) || expectedVersion < 1 ||
+      !validId(offering) || !text(fromSlotId) || typeof preferenceNote !== 'string' || preferenceNote.length > 2000 ||
+      Object.keys(req.body).some(key => !['scheduleId', 'expectedVersion', 'offering', 'fromSlotId', 'preferenceNote'].includes(key))) {
+    fail('Select one assigned group and enter an optional note of up to 2,000 characters.');
+  }
+
+  await transaction(async session => {
+    const student = await Student.findOne({ user: req.user._id, studentType: 'Advising' }).session(session);
+    if (!student) fail('Only advising students can request a slot change.', 403);
+    const term = await currentTerm.getCurrentTerm();
+    if (!term) fail('No current academic term is configured.', 409);
+    await lock([term._id], session);
+    const schedule = await populateForView(Schedule.findOne({ student: student._id, term: term._id }).session(session));
+    if (!schedule || id(schedule) !== scheduleId.toLowerCase() || schedule.version !== expectedVersion) {
+      fail('Your schedule changed. Refresh it before requesting a slot change.', 409);
+    }
+    if (!canRequestSlotChange(student, schedule, term, resolveCalendar(schedule))) {
+      fail('Slot changes can only be requested for schedules ready for student review before the advising deadline.', 409);
+    }
+    const slot = assignedSlots(schedule).find(slot => slot.offering === offering.toLowerCase() && slot.slotId === fromSlotId);
+    if (!slot) fail('Select a group assigned in your current schedule.', 409);
+    const filter = { student: student._id, term: term._id, offering: slot.offering, fromSlotId: slot.slotId, status: 'Pending' };
+    if (await SlotChangeRequest.exists(filter).session(session)) fail('A change request for this group is already pending.', 409);
+    const [request] = await SlotChangeRequest.create([{
+      ...filter, course: slot.course, componentType: slot.type, preferenceNote: preferenceNote.trim(), submittedBy: req.user._id
+    }], { session });
+    await audit(request, req.user._id, undefined, session);
+  });
+  res.status(201).json({ message: 'Slot-change request submitted. Your assigned group stays in place while it is pending.' });
+}));
+
 router.post('/students/:id/mandatory-removals', handle(['Advisor'], async (req, res) => {
   if (!validId(req.body.course) || !text(req.body.reason)) fail('Select a mandatory course and provide a reason (up to 2,000 characters).');
   const result = await transaction(async session => {
@@ -107,13 +143,14 @@ router.post('/advising-requests/:id/decision', handle(['Coordinator'], async (re
   await transaction(async session => {
     const request = await Request.findById(req.params.id).session(session);
     if (!request || !['MandatoryRemoval', 'ExtraHour'].includes(request.requestType)) fail('Request not found.', 404);
-    const ctx = await context(id(request.student), session); editable(ctx);
+    const ctx = await context(id(request.student), session); editable(ctx, { allowReview: true });
     if (id(ctx.term) !== id(request.term) || request.status !== 'Pending') fail('This request is no longer pending in the current term.', 409);
     if (req.body.status === 'Approved' && request.requestType === 'MandatoryRemoval') {
       if (!ctx.rules.mandatory.includes(id(request.course)) || !removalCases(ctx.rules, id(request.course)).includes(request.reasonCode)) fail('The removal case is no longer valid.', 409);
       if (ctx.schedule) {
         const next = ctx.schedule.courses.filter(e => id(e.course) !== id(request.course));
         await seats(ctx.schedule.courses, next, session); ctx.schedule.courses = next;
+        if (ctx.schedule.status === 'ReadyForReview') ctx.schedule.status = 'Draft';
         ctx.schedule.version++; ctx.schedule.reviewValidation = undefined; ctx.schedule.lastUpdatedBy = req.user._id;
         await ctx.schedule.save({ session });
       }
@@ -133,8 +170,7 @@ async function validateExtra(ctx, courseIds, totalHours, bachelor) {
   if (courses.some(c => !c || rules.passed.includes(id(c)))) fail('Select uncompleted courses.');
   if (courses.some(c => (c.prerequisites || []).some(p => !rules.passed.includes(id(p))) || (c.recommendedSemester && c.recommendedSemester > ctx.student.currentSemester) || (c.offeringSeason && c.offeringSeason !== ctx.term.season))) fail('An extra-hours course is not eligible in this semester or season.', 409);
   const offerings = await require('../models/CourseOffering').find({ term: ctx.term._id, isPublished: true, course: { $in: courseIds } }).session(ctx.session).lean();
-  const retakes = retakeCourseIds(rules.history);
-  if (courses.some(c => !offerings.some(o => id(o.course) === id(c) && matchesAdvisingGroup(o, c, ctx.student, retakes)))) fail('Every requested course needs an eligible published offering.', 409);
+  if (courses.some(c => !offerings.some(o => id(o.course) === id(c) && matchesAdvisingGroup(o, c, ctx.student)))) fail('Every requested course needs an eligible published offering.', 409);
   if (!Number.isFinite(totalHours) || totalHours <= 0 || totalHours > courses.reduce((n, c) => n + c.credits, 0)) fail('Enter valid requested hours.');
   if (courseIds.some(c => rules.approvedCourses.includes(c))) fail('Extra hours for one of these courses are already approved.', 409);
   if (bachelor) {

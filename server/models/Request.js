@@ -52,6 +52,8 @@ const WholeSwapRequest = Request.discriminator('WholeSwap', new mongoose.Schema(
 }));
 
 const SlotChangeRequest = Request.discriminator('SlotChange', new mongoose.Schema({
+  course: { type: mongoose.Schema.Types.ObjectId, ref: 'Course' },
+  componentType: { type: String, enum: ['Lecture', 'Tutorial', 'Lab'] },
   offering: { type: mongoose.Schema.Types.ObjectId, ref: 'CourseOffering' },
   fromSlotId: String,
   toSlotId: { type: String }, // Optional at submission

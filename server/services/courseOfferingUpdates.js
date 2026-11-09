@@ -9,6 +9,7 @@ const { OfferingError, offeringInput } = require('./courseOfferings');
 const { meetingsFor, overlaps } = require('../models/shared/meetings');
 const transaction = require('./transactions');
 const lockTerms = require('./schedulingLock');
+const { matchesAdvisingGroup } = require('./advisingOfferingEligibility');
 
 const selectionTypes = { lectureSlotId: 'Lecture', tutorialSlotId: 'Tutorial', labSlotId: 'Lab' };
 const slotFields = ['slotId', 'type', 'groupNumber', 'maxCapacity', 'instructor', 'meetings', 'day', 'startTime', 'endTime', 'room'];
@@ -195,7 +196,10 @@ async function updateOffering({ offeringId, body, slotId }) {
       for (const template of templates) if (!eligible(offering, template.major, template.semester)) throw new OfferingError('The eligible groups must still include every standard schedule template using this offering.', 409);
       if (schedules.length) {
         const students = await StudentProfile.find({ _id: { $in: schedules.map(schedule => schedule.student) } }).session(session);
-        if (students.length !== new Set(schedules.map(schedule => idOf(schedule.student))).size || students.some(student => !eligible(offering, student.major, student.currentSemester))) {
+        const advisingCourse = students.some(student => student.studentType === 'Advising')
+          ? await Course.findById(offering.course).select('recommendedSemester').session(session) : null;
+        if (students.length !== new Set(schedules.map(schedule => idOf(schedule.student))).size || students.some(student => student.studentType === 'Advising'
+          ? !advisingCourse || !matchesAdvisingGroup(offering, advisingCourse, student) : !eligible(offering, student.major, student.currentSemester))) {
           throw new OfferingError('The eligible groups must still include every student assigned to this offering.', 409);
         }
       }

@@ -7,6 +7,7 @@ const pages = [
   { tab: 'schedulingPreferences', label: 'Scheduling preferences', icon: 'clock', advisingOnly: true },
   { tab: 'advisingStudents', label: 'Advising students', icon: 'people', roles: ['Advisor'] },
   { tab: 'students', label: 'Students', icon: 'people', roles: staff },
+  { tab: 'scheduleActivity', label: 'Schedule activity history', icon: 'clock', roles: staff },
   { tab: 'standardSchedules', label: 'Standard schedules', icon: 'grid', roles: ['Coordinator'] },
   { tab: 'courses', label: 'Course catalogue', icon: 'book', roles: ['Administrator'] },
   { tab: 'academicTerms', label: 'Academic terms', icon: 'calendar', roles: ['Administrator'] },

@@ -6,6 +6,7 @@ const Wallet = require('../models/Wallet');
 const WalletTransaction = require('../models/WalletTransaction');
 const RequestHistory = require('../models/RequestHistory');
 const transaction = require('./transactions');
+const lockTerms = require('./schedulingLock');
 
 function requireReference(value) {
   if (typeof value !== 'string' || !value.trim()) throw new Error('A stable transaction reference is required');
@@ -28,6 +29,8 @@ async function eligibleRequest(requestId, session) {
       ['Processing', 'Settled', 'Refunded', 'Cancelled'].includes(request.settlementStatus)) {
     throw new Error('Request is not available for settlement');
   }
+  // Use the same term lock as schedule processing before changing the request's settlement.
+  await lockTerms([request.term], session);
   money(request.totalCost);
   // Also protect pre-existing records created before these services were introduced.
   if (await Payment.exists({ request: requestId, status: { $in: ['Pending', 'Successful', 'Refunded'] } }).session(session) ||
@@ -148,6 +151,7 @@ async function finishGatewayPayment({ paymentId, status, gatewayReference, amoun
     const request = await ExtraHourRequest.findById(payment.request).session(session);
     if (!request || request.settlementStatus !== 'Processing' ||
         String(request.settlementPayment) !== String(payment._id)) throw new Error('Payment is not the active attempt');
+    await lockTerms([request.term], session);
     const oldStatus = request.status;
     payment.status = status;
     payment.gatewayReference = gatewayReference;
@@ -172,6 +176,7 @@ async function reverseSettlement({ requestId, actor, reason }) {
     if (!request) throw new Error('Unknown extra-hours request');
     if (['Refunded', 'Cancelled'].includes(request.settlementStatus)) return request;
     if (request.settlementStatus !== 'Settled') throw new Error('No settled charge to reverse');
+    await lockTerms([request.term], session);
     const oldStatus = request.status;
     if (request.settlementOption === 'Deferred') {
       const charge = await DeferredCharge.findOne({ request: request._id, status: 'Pending' }).session(session);

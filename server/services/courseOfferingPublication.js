@@ -5,7 +5,7 @@ const { OfferingError } = require('./courseOfferings');
 const transaction = require('./transactions');
 const lockTerms = require('./schedulingLock');
 
-const BLOCKING_SCHEDULE_STATUSES = ['Processed', 'ScheduleAssigned'];
+const BLOCKING_SCHEDULE_STATUSES = ['Processed', 'ScheduleAssigned', 'ReadyForReview'];
 
 async function updatePublication({ offeringId, isPublished, expectedVersion }) {
   if (typeof isPublished !== 'boolean' ||

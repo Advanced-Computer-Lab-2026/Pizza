@@ -232,6 +232,13 @@ test('metadata update preserves publication and assigned slots', async t => {
   assert.equal(body.offering.slots[0].assignedCount, 5);
 });
 
+test('eligibility edits retain progressed advising students in their earlier course cohort', async t => {
+  const api = await endpoint(t, { schedules: [record()], students: [{ _id: ids.student, major: 'CS', currentSemester: 7, studentType: 'Advising' }] });
+  t.mock.method(Course, 'findById', () => ({ select: () => ({ session: async () => ({ _id: ids.course, recommendedSemester: 5 }) }) }));
+  const result = await api.update(patch({ eligibleGroups: [{ major: 'CS', semester: 5 }, { major: 'DMET', semester: 5 }] }));
+  assert.equal(result.status, 200, result.body.message); assert.equal(api.state.saves, 1);
+});
+
 test('bulk update changes a group without resetting IDs or counts', async t => {
   const api = await endpoint(t);
   const slots = api.state.stored.slots.map(slot => ({ slotId: slot.slotId, type: slot.type, groupNumber: slot.groupNumber, maxCapacity: 40, meetings: slot.meetings }));
