@@ -11,6 +11,9 @@ const { eligibleDestinations } = require('../services/scheduleSwapDestinations')
 const { WholeSwapRequest } = require('../models/Request');
 const { eligibleOpenRequest, publicOpenRequest } = require('../services/scheduleSwapOpenRequests');
 const { getCurrentTerm } = require('../utils/currentTerm');
+const {
+  completeWholeSwapRequest
+} = require('../services/completeWholeSwapRequest');
 const router = express.Router();
 router.use(require('./advisingWorkflow'));
 router.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
@@ -192,6 +195,35 @@ router.get('/me/open-swap-requests', async (req, res) => {
     .map(request => publicOpenRequest(request, byStudent.get(String(request.student))));
   return res.json({ requests, message: requests.length ? null : 'No eligible open swap requests are available.' });
 });
+
+
+router.post('/me/open-swap-requests/:requestId/complete', async (req, res) => {
+  if (req.user.role !== 'Student') {
+    return res.status(403).json({
+      message: 'Only normal students can complete swaps.'
+    });
+  }
+
+  try {
+    const result = await completeWholeSwapRequest({
+      requestId: req.params.requestId,
+      userId: req.user._id
+    });
+
+    return res.json(result);
+  } catch (error) {
+    if (!error.status) {
+      console.error('Whole-schedule swap completion failed:', error);
+    }
+
+    return res.status(error.status || 500).json({
+      message: error.status
+        ? error.message
+        : 'Unable to complete the swap. Please try again.'
+    });
+  }
+});
+
 
 // REQ 58: Load an advising student's current draft and scheduling preferences.
 router.get('/students/:id/draft', async (req, res) => {

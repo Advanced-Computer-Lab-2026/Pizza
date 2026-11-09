@@ -8,6 +8,7 @@ export default function OpenSwapRequests({ onError }) {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [selectedId, setSelectedId] = useState('');
+  const [completing, setCompleting] = useState(false);
   const [revision, setRevision] = useState(0);
   const refresh = useCallback(() => { setLoading(true); setRevision(value => value + 1); }, []);
 
@@ -26,6 +27,56 @@ export default function OpenSwapRequests({ onError }) {
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [revision, onError]);
+
+
+
+  const completeSwap = async () => {
+    if (!selectedId || completing) return;
+
+    const selectedRequest = data?.requests?.find(
+      item => item.id === selectedId
+    );
+
+    if (!selectedRequest) return;
+
+    const confirmed = window.confirm(
+      `Complete this whole-schedule swap?\n\n` +
+      `You will move to Group ${selectedRequest.currentGroup}.\n\n` +
+      `All your lecture, tutorial and lab slots will be exchanged ` +
+      `with the other student's slots.\n\n` +
+      `This action cannot be undone.`
+    );
+
+    if (!confirmed) return;
+
+    setCompleting(true);
+    setError('');
+
+    try {
+      const result = await api(
+        `/schedules/me/open-swap-requests/${selectedId}/complete`,
+        { method: 'POST' }
+      );
+
+      setSelectedId('');
+      refresh();
+
+      window.alert(
+        `Swap completed successfully!\n` +
+        `Your new group is ${result.newGroup}.`
+      );
+
+      window.location.reload();
+    } catch (err) {
+      setError(err.message);
+
+      if (err.status === 401) {
+        onError?.(err);
+      }
+    } finally {
+      setCompleting(false);
+    }
+  };
 
   const requests = data?.requests || [];
   const selected = requests.find(item => item.id === selectedId);
@@ -51,7 +102,22 @@ export default function OpenSwapRequests({ onError }) {
         <p><strong>Registered subjects:</strong> {selected.courseCodes.join(', ')}</p>
         <p className="muted">Complete current weekly schedule · Days off: {selected.schedule.daysOff.length ? selected.schedule.daysOff.join(', ') : 'None'}</p>
         <WeeklyCalendar schedule={selected.schedule} />
-        <p className="muted">View only — completing a swap is not part of Requirement 36.</p>
+
+<div className="swap-completion-actions">
+  <button
+    type="button"
+    onClick={completeSwap}
+    disabled={completing || loading}
+  >
+    {completing ? 'Completing swap...' : 'Complete Swap'}
+  </button>
+
+  <p className="muted">
+    Completing this request exchanges both students'
+    entire schedules, including all lecture,
+    tutorial and lab slots.
+  </p>
+</div>
       </div>}
     </>}
   </section>;
