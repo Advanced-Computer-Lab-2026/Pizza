@@ -3,7 +3,7 @@ import { api } from './api';
 import WeeklyCalendar from './WeeklyCalendar';
 import './OpenSwapRequests.css';
 
-export default function OpenSwapRequests({ onError }) {
+export default function OpenSwapRequests({ onError, onCompleted }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -53,20 +53,14 @@ export default function OpenSwapRequests({ onError }) {
     setError('');
 
     try {
-      const result = await api(
+      // The shared API helper shows the success message; the page then reloads the new schedule.
+      await api(
         `/schedules/me/open-swap-requests/${selectedId}/complete`,
         { method: 'POST' }
       );
 
       setSelectedId('');
-      refresh();
-
-      window.alert(
-        `Swap completed successfully!\n` +
-        `Your new group is ${result.newGroup}.`
-      );
-
-      window.location.reload();
+      if (onCompleted) onCompleted(); else refresh();
     } catch (err) {
       setError(err.message);
 

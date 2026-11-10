@@ -1,0 +1,38 @@
+.swap-history { margin: 32px 0; padding: 24px 0; border-top: 1px solid var(--line); }
+.swap-history-heading { display: flex; justify-content: space-between; align-items: start; gap: 16px; }
+.swap-history-heading h2 { margin: 0 0 8px; font-size: 22px; }
+.swap-history-heading p { margin: 0 0 18px; }
+.swap-history-refresh { white-space: nowrap; border: 1px solid var(--line); background: white; border-radius: 6px; padding: 10px 14px; cursor: pointer; }
+.swap-history-refresh:disabled { opacity: .6; cursor: wait; }
+.swap-history-empty { padding: 16px 0; }
+.swap-history-filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; }
+.swap-history-filters button { border: 1px solid var(--line); background: white; border-radius: 999px; padding: 6px 12px; cursor: pointer; color: inherit; font: inherit; }
+.swap-history-filters button.active { border-color: currentColor; font-weight: 600; }
+.swap-history-count { display: inline-block; min-width: 18px; margin-left: 4px; padding: 0 6px; border-radius: 999px; background: #f2f1eb; font-size: 12px; text-align: center; }
+.swap-history-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+.swap-history-card { border: 1px solid var(--line); border-left-width: 4px; border-radius: 8px; padding: 16px 18px; background: white; }
+.swap-history-card.status-open { border-left-color: #e0b84a; }
+.swap-history-card.status-completed { border-left-color: #4f9a72; }
+.swap-history-card.status-withdrawn { border-left-color: #9a9a9a; }
+.swap-history-card.status-expired { border-left-color: #c4566c; }
+.swap-history-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.swap-history-card-head .badge { font-size: 12px; padding: 3px 9px; }
+.swap-history .badge-status-withdrawn { background: #f1f1f1; color: #4d4d4d; border-color: #d6d6d6; }
+.swap-history-relation { font-weight: 600; }
+.swap-history-summary { margin: 10px 0 12px; }
+.swap-history-details { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px 18px; margin: 0; }
+.swap-history-details div { min-width: 0; }
+.swap-history-details .wide { grid-column: 1 / -1; }
+.swap-history-details dt { font-size: 12px; text-transform: uppercase; letter-spacing: .03em; opacity: .7; }
+.swap-history-details dd { margin: 2px 0 0; font-weight: 600; overflow-wrap: anywhere; }
+.swap-history-hint { margin: 12px 0 0; font-size: 13px; }
+.swap-history-note { margin: 12px 0 0; padding: 8px 12px; border-radius: 6px; background: #f8f8fb; font-size: 13px; }
+.swap-history-groups { margin-top: 12px; }
+.swap-history-groups summary { cursor: pointer; font-weight: 600; }
+.swap-history-group { margin-top: 16px; }
+.swap-history-group h4 { margin: 0 0 6px; }
+@media (max-width: 600px) {
+  .swap-history-heading { flex-direction: column; }
+  .swap-history-refresh { width: 100%; }
+  .swap-history-card { padding: 14px; }
+}

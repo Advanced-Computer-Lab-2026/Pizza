@@ -10,7 +10,11 @@ const ScheduleTemplate = require('../models/ScheduleTemplate');
 const { eligibleDestinations } = require('../services/scheduleSwapDestinations');
 const { WholeSwapRequest } = require('../models/Request');
 const { eligibleOpenRequest, publicOpenRequest } = require('../services/scheduleSwapOpenRequests');
+const { historyStatuses, historyItem, sortHistory, groupKey } = require('../services/swapRequestHistory');
+const AcademicTerm = require('../models/AcademicTerm');
 const { getCurrentTerm } = require('../utils/currentTerm');
+const { submitWholeSwapRequest, submissionState, messages: submissionMessages } = require('../services/submitWholeSwapRequest');
+const { swapDeadlineOpen, swapDeadlinePassedMessage } = require('../services/swapDeadline');
 const {
   completeWholeSwapRequest
 } = require('../services/completeWholeSwapRequest');
@@ -124,7 +128,7 @@ const schedule = await Schedule.findOne({
   ) {
     return res.json({
       groups: [],
-      message: 'Your processed standard schedule is not available yet.'
+      message: schedule?.status === 'SwapCompleted' ? submissionMessages.swapCompleted : submissionMessages.unavailable
     });
   }
 
@@ -147,13 +151,42 @@ if (currentCalendar.issues.length) {
 
   const groups = eligibleDestinations(schedule, templates);
 
+  // REQ 35: what the request form needs. The current group comes from the processed record.
+  const activeRequest = await WholeSwapRequest.findOne({ student: student._id, term: term._id, status: 'Pending' })
+    .select('_id currentGroup desiredGroups submittedAt').lean();
 
   res.json({
     groups,
+    currentGroup: schedule.groupNumber,
+    submission: {
+      ...submissionState({ term, activeRequest }),
+      swapDeadline: term.swapDeadline || null,
+      activeRequest: activeRequest ? {
+        id: String(activeRequest._id), currentGroup: activeRequest.currentGroup,
+        desiredGroups: activeRequest.desiredGroups, submittedAt: activeRequest.submittedAt
+      } : null
+    },
     message: groups.length
       ? null
       : 'No eligible destination groups match your registered subjects.'
   });
+});
+
+// REQ 35: submit a whole-schedule swap request. Only the desired groups come from the client;
+// the student, term, current group and current schedule are taken from the session and records.
+router.post('/me/swap-requests', async (req, res) => {
+  if (req.user.role !== 'Student') {
+    return res.status(403).json({ message: 'Only normal students can submit whole-schedule swap requests.' });
+  }
+  try {
+    const result = await submitWholeSwapRequest({ userId: req.user._id, desiredGroups: req.body?.desiredGroups });
+    return res.status(201).json(result);
+  } catch (error) {
+    if (!error.status) console.error('Whole-schedule swap request submission failed:', error);
+    return res.status(error.status || 500).json({
+      message: error.status ? error.message : 'Unable to submit the swap request. Please try again.'
+    });
+  }
 });
 
 
@@ -168,13 +201,18 @@ router.get('/me/open-swap-requests', async (req, res) => {
   }
   const term = await getCurrentTerm();
   if (!term) return res.json({ requests: [], message: 'No current academic term has been configured.' });
+  // A Pending request past the swap deadline is expired and can no longer be completed (REQ 37).
+  if (!swapDeadlineOpen(term)) {
+    return res.json({ requests: [], message: `${swapDeadlinePassedMessage} Open requests can no longer be completed.` });
+  }
   const populateSchedule = query => query
     .populate('courses.course', 'courseCode title')
     .populate('courses.offering', 'course term isPublished slots');
   const viewerSchedule = await populateSchedule(Schedule.findOne({ student: student._id, term: term._id }));
   if (!viewerSchedule || viewerSchedule.scheduleType !== 'Normal' ||
       !['Processed', 'ScheduleAssigned', 'SwapRequestOpen'].includes(viewerSchedule.status)) {
-    return res.json({ requests: [], message: 'Your processed standard schedule is not available yet.' });
+    return res.json({ requests: [], message: viewerSchedule?.status === 'SwapCompleted'
+      ? submissionMessages.swapCompleted : submissionMessages.unavailable });
   }
   if (resolveCalendar(viewerSchedule).issues.length) {
     return res.json({ requests: [], message: 'Your current schedule has incomplete or conflicting meetings.' });
@@ -182,7 +220,7 @@ router.get('/me/open-swap-requests', async (req, res) => {
   const open = await WholeSwapRequest.find({
     term: term._id, status: 'Pending', student: { $ne: student._id },
     desiredGroups: String(viewerSchedule.groupNumber)
-  }).select('_id student term status requestType currentSchedule currentGroup desiredGroups')
+  }).select('_id student term status requestType currentSchedule currentGroup desiredGroups currentCourses')
     .sort({ submittedAt: -1, _id: -1 }).lean();
   if (!open.length) return res.json({ requests: [], message: 'No eligible open swap requests are available.' });
   const studentIds = [...new Set(open.map(request => String(request.student)))];
@@ -221,6 +259,64 @@ router.post('/me/open-swap-requests/:requestId/complete', async (req, res) => {
         ? error.message
         : 'Unable to complete the swap. Please try again.'
     });
+  }
+});
+
+// REQ 38: the signed-in normal student's own whole-schedule swap requests (submitted by
+// them or completed by them) with group details and Open/Completed/Withdrawn/Expired status.
+// The student is always taken from the session, never from the request.
+router.get('/me/swap-requests', async (req, res) => {
+  const denied = () => res.status(403).json({ message: 'Only normal students can view whole-schedule swap requests.' });
+  if (req.user.role !== 'Student') return denied();
+  try {
+    const student = await StudentProfile.findOne({ user: req.user._id });
+    if (!student || student.studentType !== 'Normal') return denied();
+
+    const requests = await WholeSwapRequest.find({
+      status: { $in: historyStatuses },
+      $or: [
+        { student: student._id },
+        { resolvedBy: req.user._id, status: { $in: ['Completed', 'Approved'] } }
+      ]
+    }).select('_id student term status requestType currentSchedule currentGroup desiredGroups submittedAt resolvedAt responseNote')
+      .sort({ submittedAt: -1, _id: -1 }).lean();
+    if (!requests.length) {
+      return res.json({ requests: [], message: 'You have not submitted or completed any whole-schedule swap requests yet.' });
+    }
+
+    const termIds = [...new Set(requests.map(request => String(request.term)))];
+    const scheduleIds = [...new Set(requests.map(request => request.currentSchedule).filter(Boolean).map(String))];
+    const groupNumbers = [...new Set(requests.flatMap(request => [request.currentGroup, ...(request.desiredGroups || [])])
+      .map(groupKey).filter(group => /^\d+$/.test(group)).map(Number))];
+    const [terms, schedules, templates] = await Promise.all([
+      AcademicTerm.find({ _id: { $in: termIds } }).select('termCode year season swapDeadline').lean(),
+      scheduleIds.length
+        ? Schedule.find({ _id: { $in: scheduleIds } }).select('student term groupNumber courses.course')
+          .populate('courses.course', 'courseCode').lean()
+        : [],
+      groupNumbers.length
+        ? ScheduleTemplate.find({ term: { $in: termIds }, status: 'Published', groupNumber: { $in: groupNumbers } })
+          .populate('courses.course', 'courseCode title')
+          .populate('courses.offering', 'course term isPublished slots').lean()
+        : []
+    ]);
+    const termById = new Map(terms.map(term => [String(term._id), term]));
+    const scheduleById = new Map(schedules.map(schedule => [String(schedule._id), schedule]));
+    const now = new Date();
+    const items = sortHistory(requests.map(request => historyItem(request, {
+      viewerStudentId: student._id,
+      term: termById.get(String(request.term)),
+      requestSchedule: scheduleById.get(String(request.currentSchedule)),
+      templates,
+      now
+    })).filter(Boolean));
+    return res.json({
+      requests: items,
+      message: items.length ? null : 'You have not submitted or completed any whole-schedule swap requests yet.'
+    });
+  } catch (error) {
+    console.error('Failed to load whole-schedule swap requests:', error);
+    return res.status(500).json({ message: 'Unable to load your swap requests. Please try again.' });
   }
 });
 

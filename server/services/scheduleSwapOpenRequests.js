@@ -11,6 +11,26 @@ function courseCodeSet(schedule) {
   return new Set(codes);
 }
 
+// REQ 35: the assignment snapshot stored on a request (course, offering and every slot).
+function scheduleSnapshot(schedule) {
+  return (schedule?.courses || []).map(entry => ({
+    course: idOf(entry.course), offering: idOf(entry.offering),
+    lectureSlotId: entry.lectureSlotId || undefined,
+    tutorialSlotId: entry.tutorialSlotId || undefined,
+    labSlotId: entry.labSlotId || undefined
+  }));
+}
+
+const snapshotKey = entries => entries.map(entry => [idOf(entry.course), idOf(entry.offering),
+  entry.lectureSlotId || '', entry.tutorialSlotId || '', entry.labSlotId || ''].join('|')).sort().join('\n');
+
+// A request is only valid for the exact schedule it was submitted with. Requests created
+// before snapshots existed are checked by group and subjects only.
+function requestMatchesSchedule(request, requesterSchedule) {
+  if (!request.currentCourses?.length) return true;
+  return snapshotKey(request.currentCourses) === snapshotKey(scheduleSnapshot(requesterSchedule));
+}
+
 function eligibleOpenRequest(request, requesterSchedule, viewerSchedule, viewerStudentId) {
   if (request.requestType !== 'WholeSwap' || request.status !== 'Pending') return false;
   if (idOf(request.student) === idOf(viewerStudentId)) return false;
@@ -22,7 +42,8 @@ function eligibleOpenRequest(request, requesterSchedule, viewerSchedule, viewerS
       idOf(request.currentSchedule) !== idOf(requesterSchedule) ||
       String(request.currentGroup) !== String(requesterSchedule.groupNumber) ||
       !Number.isSafeInteger(viewerSchedule.groupNumber) ||
-      !request.desiredGroups?.some(group => String(group) === String(viewerSchedule.groupNumber))) return false;
+      !request.desiredGroups?.some(group => String(group) === String(viewerSchedule.groupNumber)) ||
+      !requestMatchesSchedule(request, requesterSchedule)) return false;
   const theirs = courseCodeSet(requesterSchedule);
   const mine = courseCodeSet(viewerSchedule);
   if (!theirs || !mine || theirs.size !== mine.size || [...theirs].some(code => !mine.has(code))) return false;
@@ -41,4 +62,4 @@ function publicOpenRequest(request, schedule) {
   };
 }
 
-module.exports = { eligibleOpenRequest, publicOpenRequest };
+module.exports = { eligibleOpenRequest, publicOpenRequest, scheduleSnapshot };

@@ -7,6 +7,17 @@ const { WholeSwapRequest } = require('../models/Request');
 const { resolveCalendar } = require('./scheduleView');
 const { eligibleOpenRequest } = require('./scheduleSwapOpenRequests');
 const { getCurrentTerm } = require('../utils/currentTerm');
+const { swapDeadlineOpen, swapDeadlinePassedMessage } = require('./swapDeadline');
+
+// Recorded on the completing student's own open request, which no longer matches their group.
+const supersededNote = 'Closed automatically because you completed another student\'s whole-schedule swap request and moved to a new group.';
+
+// Group assignment = group number and the standard template it came from (REQ 30).
+function groupUpdate(group, template) {
+  return template
+    ? { $set: { groupNumber: group, scheduleTemplate: template } }
+    : { $set: { groupNumber: group }, $unset: { scheduleTemplate: '' } };
+}
 
 const slotFields = ['lectureSlotId', 'tutorialSlotId', 'labSlotId'];
 
@@ -103,8 +114,8 @@ const currentTerm = await getCurrentTerm(session);
       const term = await AcademicTerm.findById(currentTerm._id)
         .session(session);
 
-      if (!term?.swapDeadline || now > term.swapDeadline) {
-        fail(409, 'The swap deadline has passed.');
+      if (!swapDeadlineOpen(term, now)) {
+        fail(409, swapDeadlinePassedMessage);
       }
 
       const viewer = await StudentProfile.findOne({
@@ -191,20 +202,25 @@ const currentTerm = await getCurrentTerm(session);
       if (viewerAfter.issues.length || requesterAfter.issues.length) {
         fail(409, 'The exchanged schedules would be invalid.');
       }
-      if (new Date() > term.swapDeadline) {
-  fail(409, 'The swap deadline has passed.');
-}
+      if (!swapDeadlineOpen(term)) {
+        fail(409, swapDeadlinePassedMessage);
+      }
+
+      // Each student takes the other's group number and template link with the slots.
+      const viewerAssignment = groupUpdate(viewerGroup, requesterSchedule.scheduleTemplate);
+      const requesterAssignment = groupUpdate(requesterGroup, viewerSchedule.scheduleTemplate);
 
       const first = await Schedule.updateOne({
         _id: viewerSchedule._id,
         version: viewerSchedule.version
       }, {
         $set: {
+          ...viewerAssignment.$set,
           courses: viewerCourses,
-          groupNumber: viewerGroup,
           status: 'SwapCompleted',
           lastUpdatedBy: userId
         },
+        ...(viewerAssignment.$unset && { $unset: viewerAssignment.$unset }),
         $inc: { version: 1 }
       }, { session });
 
@@ -217,11 +233,12 @@ const currentTerm = await getCurrentTerm(session);
         version: requesterSchedule.version
       }, {
         $set: {
+          ...requesterAssignment.$set,
           courses: requesterCourses,
-          groupNumber: requesterGroup,
           status: 'SwapCompleted',
           lastUpdatedBy: userId
         },
+        ...(requesterAssignment.$unset && { $unset: requesterAssignment.$unset }),
         $inc: { version: 1 }
       }, { session });
 
@@ -243,6 +260,22 @@ const currentTerm = await getCurrentTerm(session);
       if (completed.modifiedCount !== 1) {
         fail(409, 'This request has already been completed.');
       }
+
+      // The completing student's own open request (REQ 35) pointed at the group they just
+      // left, so it can no longer be valid. Close it in the same transaction.
+      await WholeSwapRequest.updateMany({
+        student: viewer._id,
+        term: term._id,
+        status: 'Pending',
+        _id: { $ne: request._id }
+      }, {
+        $set: {
+          status: 'Withdrawn',
+          resolvedAt: now,
+          resolvedBy: userId,
+          responseNote: supersededNote
+        }
+      }, { session });
 
       return {
         message: 'Whole-schedule swap completed successfully.',

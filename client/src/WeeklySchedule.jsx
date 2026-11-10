@@ -8,6 +8,7 @@ import './WeeklySchedule.css';
 import WeeklyCalendar from './WeeklyCalendar';
 import SwapDestinations from './SwapDestinations';
 import OpenSwapRequests from './OpenSwapRequests';
+import SwapRequestHistory from './SwapRequestHistory';
 import SlotChangeForm from './SlotChangeForm';
 import { canExportSchedule, downloadSchedule, printSchedule } from './scheduleExport';
 const statusNames = {
@@ -32,7 +33,10 @@ export default function WeeklySchedule({ role, studentId = '', onError, onBack }
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
+  // REQ 35-38: a new swap request only reloads the swap sections; a completed swap reloads the schedule.
+  const [swapRevision, setSwapRevision] = useState(0);
   const requestKey = `${target}:${revision}`;
+  const swapKey = `${requestKey}:${swapRevision}`;
 
   useEffect(() => {
     if (!target) return;
@@ -94,8 +98,11 @@ export default function WeeklySchedule({ role, studentId = '', onError, onBack }
         {schedule.slotChange?.options.length > 0 && <SlotChangeForm key={requestKey}
           slotChange={schedule.slotChange} version={schedule.version} onError={onError} />}
         {role === 'Student' && data.student.studentType === 'Normal' && schedule.isFinal &&
-          <><SwapDestinations key={requestKey} onError={onError} /><OpenSwapRequests key={`open:${requestKey}`} onError={onError} /></>}
+          <><SwapDestinations key={swapKey} onError={onError} onSubmitted={() => setSwapRevision(value => value + 1)} />
+            <OpenSwapRequests key={`open:${swapKey}`} onError={onError} onCompleted={() => setRevision(value => value + 1)} /></>}
       </>}
+      {role === 'Student' && data.student.studentType === 'Normal' &&
+        <SwapRequestHistory key={`history:${swapKey}`} onError={onError} />}
     </>}
   </section>;
 }
