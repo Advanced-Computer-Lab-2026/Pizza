@@ -14,3 +14,4 @@
 @media (max-width: 600px) {
   .slot-change-review-heading .action-button { width: 100%; }
 }
+.slot-change-review-search { margin-top: 16px; }

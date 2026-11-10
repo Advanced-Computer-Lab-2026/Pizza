@@ -5,19 +5,27 @@ const { test } = require('node:test');
 const User = require('../models/User');
 const AuthSession = require('../models/AuthSession');
 const StudentProfile = require('../models/StudentProfile');
-const { parsePage, reviewItem, listSlotChangeRequestsForStaff } = require('../services/slotChangeReviewList');
+const { parseOptions, reviewItem, listSlotChangeRequestsForStaff } = require('../services/slotChangeReviewList');
 const createApp = require('../app');
 
 // REQ 43 rules that do not need a database. Listing real persisted requests (advisor scoping,
 // pending-first order, paging) is covered by slot-change-request.integration.test.js.
 
 test('REQ43 accepts only a page option within bounds', () => {
-  assert.equal(parsePage({}), 1);
-  assert.equal(parsePage({ page: '3' }), 3);
+  assert.deepEqual(parseOptions({}), { page: 1, search: '' });
+  assert.equal(parseOptions({ page: '3' }).page, 3);
   for (const query of [{ page: '0' }, { page: '-1' }, { page: '1.5' }, { page: 'x' }, { page: '10001' }, { page: ['1', '2'] },
     { student: 'someone' }, { advisor: 'a'.repeat(24) }]) {
-    assert.throws(() => parsePage(query), { status: 400 }, JSON.stringify(query));
+    assert.throws(() => parseOptions(query), { status: 400 }, JSON.stringify(query));
   }
+});
+
+test('REQ44 search text is trimmed, whitespace-collapsed and bounded', () => {
+  assert.equal(parseOptions({ search: '  Yasmine   Amr  ' }).search, 'Yasmine Amr');
+  assert.equal(parseOptions({ search: '   ' }).search, '');
+  assert.equal(parseOptions({ search: 'x'.repeat(100) }).search.length, 100);
+  assert.throws(() => parseOptions({ search: 'x'.repeat(101) }), { status: 400, message: 'Search is limited to 100 characters.' });
+  for (const search of [['a', 'b'], { $regex: '.*' }]) assert.throws(() => parseOptions({ search }), { status: 400 });
 });
 
 test('REQ43 a list row shows the student, request, current group and the assigned advisor', () => {
@@ -76,5 +84,7 @@ test('REQ43 route rejects invalid list options before reading any request', asyn
   const result = await advisor.get('?page=0');
   assert.equal(result.status, 400);
   assert.equal((await advisor.get('?advisor=someone')).status, 400, 'an advisor cannot widen their scope');
+  assert.equal((await advisor.get(`?search=${'x'.repeat(101)}`)).status, 400);
+  assert.equal((await advisor.get('?search[$regex]=.*')).status, 400, 'operator injection is refused');
   assert.equal(advisor.profiles.mock.callCount(), 0);
 });

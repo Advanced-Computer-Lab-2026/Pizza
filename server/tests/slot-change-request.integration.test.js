@@ -23,7 +23,7 @@ const createApp = require('../app');
 const PASSWORD = 'SlotChangeTest123!';
 const FUTURE = new Date('2099-12-31');
 
-test('REQ40-43 slot-change requests on an isolated MongoDB', {
+test('REQ40-44 slot-change requests on an isolated MongoDB', {
   skip: process.env.RUN_ISOLATED_DB_TEST !== '1' || !process.env.SLOT_CHANGE_TEST_MONGO_URI,
   timeout: 300000
 }, async t => {
@@ -534,6 +534,69 @@ test('REQ40-43 slot-change requests on an isolated MongoDB', {
       for (const who of [A, N]) assert.equal((await staffList(who)).status, 403, who.key);
       assert.equal((await staffList(advisor, '?page=0')).status, 400);
       assert.equal((await staffList(advisor, `?advisor=${otherAdvisor.user._id}`)).status, 400);
+    });
+
+    // ================= REQ 44 =================
+    const ids = body => body.requests.map(r => r.student.studentId).sort();
+
+    await t.test('REQ44 searches by student ID, student name or course code, case-insensitively', async () => {
+      await reset();
+      assert.equal((await submit(A, await bodyFor(A, 'Lecture', 'Aya note'))).status, 201);
+      assert.equal((await submit(B, await bodyFor(B, 'Tutorial', 'Bilal note'))).status, 201);
+      const before = await storedState();
+      const cases = [
+        ['94-00001', ['94-00001']], ['00002', ['94-00002']], ['94-0000', ['94-00001', '94-00002']],
+        ['aya', ['94-00001']], ['  BILAL   advising ', ['94-00002']], ['Advising', ['94-00001', '94-00002']],
+        ['CSEN301', ['94-00001']], ['csen 301', ['94-00001']], ['math301', ['94-00002']], ['301', ['94-00001', '94-00002']],
+        ['nobody', []], ['.*', []], ['([', []]
+      ];
+      for (const [search, expected] of cases) {
+        const result = await staffList(coordinator, `?search=${encodeURIComponent(search)}`);
+        assert.equal(result.status, 200, search);
+        assert.deepEqual(ids(result.body), expected, search);
+        assert.equal(result.body.total, expected.length, search);
+        if (!expected.length) assert.match(result.body.message, /^No slot-change requests match/, search);
+      }
+      assert.equal((await staffList(coordinator, '?search=Aya')).body.search, 'Aya');
+      assert.equal(await storedState(), before, 'searching writes nothing');
+    });
+
+    await t.test("REQ44 an advisor's search never reaches students assigned to another advisor", async () => {
+      await reset();
+      await StudentProfile.updateOne({ _id: B.student._id }, { $set: { assignedAdvisor: otherAdvisor.user._id } });
+      try {
+        assert.equal((await submit(A, await bodyFor(A, 'Lecture'))).status, 201);
+        assert.equal((await submit(B, await bodyFor(B, 'Tutorial'))).status, 201);
+        for (const search of ['94-00002', 'Bilal', 'MATH301', 'Advising']) {
+          const result = await staffList(advisor, `?search=${encodeURIComponent(search)}`);
+          assert.ok(!ids(result.body).includes('94-00002'), search);
+          assert.ok(!JSON.stringify(result.body).includes('Bilal'), search);
+        }
+        assert.deepEqual(ids((await staffList(otherAdvisor, '?search=bilal')).body), ['94-00002']);
+      } finally {
+        await StudentProfile.updateOne({ _id: B.student._id }, { $set: { assignedAdvisor: advisor.user._id } });
+      }
+    });
+
+    await t.test('REQ44 search keeps pending-first order and pages through the matches', async () => {
+      await reset();
+      for (let i = 0; i < 26; i++) {
+        await decided(A, { componentType: 'Lab', fromSlotId: 'B1', status: i === 0 ? 'Pending' : 'Rejected', submittedAt: new Date(Date.UTC(2026, 9, 1, i)),
+          ...(i === 0 ? {} : { resolvedBy: advisor.user._id, resolvedAt: new Date() }) });
+      }
+      await decided(B, { course: math._id, offering: mathOffering._id, componentType: 'Lecture', fromSlotId: 'M-L1', status: 'Pending' });
+      const first = (await staffList(coordinator, '?search=CSEN301')).body;
+      assert.deepEqual([first.total, first.pending, first.requests.length, first.hasMore, first.requests[0].status], [26, 1, 25, true, 'Pending']);
+      const second = (await staffList(coordinator, '?search=CSEN301&page=2')).body;
+      assert.deepEqual([second.requests.length, second.hasMore], [1, false]);
+      assert.ok([...first.requests, ...second.requests].every(r => r.course.courseCode === 'CSEN301'));
+    });
+
+    await t.test('REQ44 rejects over-long or non-text searches', async () => {
+      await reset();
+      assert.equal((await staffList(coordinator, `?search=${'x'.repeat(101)}`)).status, 400);
+      assert.equal((await staffList(coordinator, '?search=a&search=b')).status, 400);
+      assert.equal((await staffList(coordinator, '?search[$ne]=x')).status, 400);
     });
   } finally {
     if (server) await new Promise(resolve => { server.close(resolve); server.closeAllConnections(); });

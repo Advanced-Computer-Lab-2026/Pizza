@@ -1,4 +1,4 @@
-// REQ 43: display helpers for the staff list of advising-student slot-change requests.
+// REQ 43-44: display and search helpers for the staff list of advising-student slot-change requests.
 import { slotLabel } from './slotChangeRequestFormat.js';
 
 export function scopeText(role) {
@@ -39,4 +39,20 @@ export function pageRange(data) {
   if (!data?.requests?.length) return '';
   const start = (data.page - 1) * data.pageSize + 1;
   return `Showing ${start}–${start + data.requests.length - 1} of ${data.total}`;
+}
+
+// REQ 44: search text as the server applies it, so the box, URL and summary agree.
+export const SEARCH_LIMIT = 100;
+export const normalizeSearch = value => String(value ?? '').trim().replace(/\s+/g, ' ').slice(0, SEARCH_LIMIT);
+
+export function listPath({ page = 1, search = '' } = {}) {
+  const params = new URLSearchParams({ page: String(page) });
+  const text = normalizeSearch(search);
+  if (text) params.set('search', text);
+  return `/schedules/slot-change-requests?${params}`;
+}
+
+export function emptyTitle({ page = 1, search = '' } = {}) {
+  if (page > 1) return 'No more requests on this page.';
+  return search ? 'No matching slot-change requests' : 'No slot-change requests yet';
 }

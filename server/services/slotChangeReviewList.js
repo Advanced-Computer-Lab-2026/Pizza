@@ -1,4 +1,6 @@
 const StudentProfile = require('../models/StudentProfile');
+const User = require('../models/User');
+const Course = require('../models/Course');
 const { SlotChangeRequest } = require('../models/Request');
 const { slotChangeStatuses, slotChangeItem } = require('./slotChangeRequestHistory');
 
@@ -6,9 +8,12 @@ const { slotChangeStatuses, slotChangeItem } = require('./slotChangeRequestHisto
 // An Advisor sees requests from the advising students currently assigned to them; a Coordinator
 // sees every advising student's requests. Pending requests come first because they await action,
 // then newest first. Read only: nothing here changes a request, schedule or seat count.
+// REQ 44: the list can be searched by student ID, student name or course code.
 
 const PAGE_SIZE = 25;
 const MAX_PAGE = 10000;
+const MAX_SEARCH = 100;
+const options = ['page', 'search'];
 
 function fail(status, message) {
   throw Object.assign(new Error(message), { status });
@@ -22,13 +27,40 @@ async function visibleStudentIds(user) {
   return StudentProfile.find(filter).distinct('_id');
 }
 
-function parsePage(query = {}) {
-  if (Object.keys(query).some(key => key !== 'page') || (query.page !== undefined && typeof query.page !== 'string')) {
+function parseOptions(query = {}) {
+  if (Object.keys(query).some(key => !options.includes(key)) ||
+      options.some(key => query[key] !== undefined && typeof query[key] !== 'string')) {
     fail(400, 'Invalid slot-change request list options.');
   }
   const page = query.page === undefined ? 1 : Number(query.page);
   if (!Number.isSafeInteger(page) || page < 1 || page > MAX_PAGE) fail(400, 'Invalid page.');
-  return page;
+  // Whitespace is collapsed so "  Yasmine   Amr " finds "Yasmine Amr".
+  const search = (query.search || '').trim().replace(/\s+/g, ' ');
+  if (search.length > MAX_SEARCH) fail(400, `Search is limited to ${MAX_SEARCH} characters.`);
+  return { page, search };
+}
+
+const literal = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// Case-insensitive, literal (never a user-supplied pattern) partial matches. Course codes also match
+// without their space, so "MATH 103" finds MATH103 and "math103" finds "MATH 103".
+async function searchCondition(search, students) {
+  const text = new RegExp(literal(search), 'i');
+  const compact = search.replace(/\s+/g, '');
+  const code = new RegExp(compact.split('').map(literal).join('\\s*'), 'i');
+  const [byStudentId, users, courses] = await Promise.all([
+    StudentProfile.find({ _id: { $in: students }, studentId: text }).distinct('_id'),
+    User.find({ role: 'Student', fullName: text }).distinct('_id'),
+    Course.find({ courseCode: code }).distinct('_id')
+  ]);
+  const byName = users.length ? await StudentProfile.find({ _id: { $in: students }, user: { $in: users } }).distinct('_id') : [];
+  return { $or: [{ student: { $in: [...byStudentId, ...byName] } }, { course: { $in: courses } }] };
+}
+
+function emptyMessage(user, search) {
+  if (search) return `No slot-change requests match "${search}". Check the student ID, student name or course code.`;
+  const scope = user.role === 'Advisor' ? 'your assigned advising students' : 'advising students';
+  return `No slot-change requests have been submitted by ${scope} yet.`;
 }
 
 function reviewItem(request) {
@@ -47,9 +79,10 @@ function reviewItem(request) {
 }
 
 async function listSlotChangeRequestsForStaff({ user, query }) {
-  const page = parsePage(query);
+  const { page, search } = parseOptions(query);
   const students = await visibleStudentIds(user);
-  const match = { requestType: 'SlotChange', status: { $in: slotChangeStatuses }, student: { $in: students } };
+  const match = { requestType: 'SlotChange', status: { $in: slotChangeStatuses }, student: { $in: students },
+    ...(search && await searchCondition(search, students)) };
 
   const [rows, total, pending] = await Promise.all([
     SlotChangeRequest.aggregate([
@@ -75,12 +108,11 @@ async function listSlotChangeRequestsForStaff({ user, query }) {
   ]);
 
   const requests = populated.map(reviewItem).filter(Boolean);
-  const scope = user.role === 'Advisor' ? 'your assigned advising students' : 'advising students';
   return {
-    requests, page, pageSize: PAGE_SIZE, hasMore: rows.length > PAGE_SIZE, total, pending,
+    requests, page, pageSize: PAGE_SIZE, hasMore: rows.length > PAGE_SIZE, total, pending, search,
     scope: user.role === 'Advisor' ? 'Assigned' : 'All',
-    message: total ? null : `No slot-change requests have been submitted by ${scope} yet.`
+    message: total ? null : emptyMessage(user, search)
   };
 }
 
-module.exports = { listSlotChangeRequestsForStaff, parsePage, reviewItem, PAGE_SIZE };
+module.exports = { listSlotChangeRequestsForStaff, parseOptions, reviewItem, PAGE_SIZE };

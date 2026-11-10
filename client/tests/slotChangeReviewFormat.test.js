@@ -35,3 +35,25 @@ test('REQ43 the page range reflects the current page', () => {
   assert.equal(pageRange({ page: 2, pageSize: 25, total: 30, requests: new Array(5).fill({}) }), 'Showing 26–30 of 30');
   assert.equal(pageRange({ page: 1, pageSize: 25, total: 0, requests: [] }), '');
 });
+
+// REQ 44 search helpers.
+import { SEARCH_LIMIT, normalizeSearch, listPath, emptyTitle } from '../src/slotChangeReviewFormat.js';
+
+test('REQ44 search text is normalized the way the server applies it', () => {
+  assert.equal(normalizeSearch('  Yasmine   Amr '), 'Yasmine Amr');
+  assert.equal(normalizeSearch(null), '');
+  assert.equal(normalizeSearch('x'.repeat(150)).length, SEARCH_LIMIT);
+});
+
+test('REQ44 the list URL carries the page and only a non-empty search', () => {
+  assert.equal(listPath({ page: 1 }), '/schedules/slot-change-requests?page=1');
+  assert.equal(listPath({ page: 2, search: '   ' }), '/schedules/slot-change-requests?page=2');
+  assert.equal(listPath({ page: 1, search: 'MATH 103' }), '/schedules/slot-change-requests?page=1&search=MATH+103');
+  assert.equal(listPath({ search: 'a&b=c' }), '/schedules/slot-change-requests?page=1&search=a%26b%3Dc', 'search text is encoded');
+});
+
+test('REQ44 the empty state says whether nothing matched or nothing exists', () => {
+  assert.equal(emptyTitle({ page: 1, search: 'nobody' }), 'No matching slot-change requests');
+  assert.equal(emptyTitle({ page: 1, search: '' }), 'No slot-change requests yet');
+  assert.equal(emptyTitle({ page: 2, search: 'x' }), 'No more requests on this page.');
+});

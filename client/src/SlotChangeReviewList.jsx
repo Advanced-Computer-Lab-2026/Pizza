@@ -3,21 +3,27 @@ import { api } from './api';
 import ActionButton from './ui/ActionButton';
 import { slotChangeStatusInfo, formatDateTime } from './slotChangeRequestFormat';
 import {
-  scopeText, summaryText, studentName, studentMeta, courseLabel, currentGroupLabel, advisorLabel, pageRange
+  scopeText, summaryText, studentName, studentMeta, courseLabel, currentGroupLabel, advisorLabel, pageRange,
+  SEARCH_LIMIT, normalizeSearch, listPath, emptyTitle
 } from './slotChangeReviewFormat';
 import './SlotChangeReview.css';
 
 // REQ 43: Advisors see slot-change requests from their assigned advising students; Coordinators see all.
-// Read only. Searching, filtering and opening a request are separate requirements (REQ 44-46).
+// REQ 44: search by student ID, student name or course code. Read only; filtering and opening a
+// request are separate requirements (REQ 45-46).
 export default function SlotChangeReviewList({ role, onError }) {
   const [page, setPage] = useState(1);
+  const [search, setSearch] = useState('');
+  const [searchInput, setSearchInput] = useState('');
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState(null);
-  const requestKey = `${page}:${revision}`;
+  const requestKey = `${page}:${search}:${revision}`;
+  // A new search always starts on the first page.
+  const applySearch = value => { setSearch(normalizeSearch(value)); setPage(1); };
 
   useEffect(() => {
     let active = true;
-    api(`/schedules/slot-change-requests?page=${page}`).then(data => {
+    api(listPath({ page, search })).then(data => {
       if (active) setResult({ key: requestKey, data, error: '' });
     }).catch(err => {
       if (!active) return;
@@ -25,7 +31,7 @@ export default function SlotChangeReviewList({ role, onError }) {
       if (err.status === 401) onError?.(err);
     });
     return () => { active = false; };
-  }, [page, requestKey, onError]);
+  }, [page, search, requestKey, onError]);
 
   const refresh = useCallback(() => setRevision(value => value + 1), []);
   const loading = result?.key !== requestKey;
@@ -39,19 +45,35 @@ export default function SlotChangeReviewList({ role, onError }) {
       <ActionButton type="button" className="secondary" onClick={refresh} disabled={loading}>Refresh list</ActionButton>
     </div>
 
+    <form className="advising-search slot-change-review-search" role="search" onSubmit={event => { event.preventDefault(); applySearch(searchInput); }}>
+      <label htmlFor="slot-change-search-input">Search slot-change requests</label>
+      <div className="advising-search-row">
+        <input id="slot-change-search-input" className="search-input" type="search" maxLength={SEARCH_LIMIT} value={searchInput}
+          placeholder="Student ID (e.g. 64-12345), student name or course code (e.g. MATH103)" onChange={event => {
+            setSearchInput(event.target.value);
+            // Emptying the box (typing or the browser's clear button) brings back the full list.
+            if (!event.target.value.trim() && search) applySearch('');
+          }} />
+        <ActionButton type="submit" className="primary" disabled={loading}>Search</ActionButton>
+        {(search || searchInput.trim()) && <ActionButton type="button" className="secondary" disabled={loading}
+          onClick={() => { setSearchInput(''); applySearch(''); }}>Clear search</ActionButton>}
+      </div>
+    </form>
+
     {loading && <p role="status">Loading slot-change requests…</p>}
     {!loading && result?.error && <div className="alert error" role="alert">{result.error}{' '}
       <ActionButton type="button" className="secondary" onClick={refresh}>Try again</ActionButton></div>}
 
     {!loading && data && requests.length === 0 && <div className="empty slot-change-review-empty" role="status">
-      <strong>{page > 1 ? 'No more requests on this page.' : 'No slot-change requests yet'}</strong>
+      <strong>{emptyTitle({ page, search })}</strong>
       <p>{page > 1 ? 'Go back to the previous page.' : data.message ||
         'Advising students submit these from their weekly schedule while it is Ready for Student Review.'}</p>
       {page > 1 && <ActionButton type="button" className="secondary" onClick={() => setPage(1)}>Back to first page</ActionButton>}
+      {page === 1 && search && <ActionButton type="button" className="secondary" onClick={() => { setSearchInput(''); applySearch(''); }}>Clear search</ActionButton>}
     </div>}
 
     {!loading && requests.length > 0 && <>
-      <p className="slot-change-review-summary" role="status"><strong>{summaryText(data)}</strong> <span className="muted">· {pageRange(data)}</span></p>
+      <p className="slot-change-review-summary" role="status"><strong>{summaryText(data)}</strong>{data.search && <> matching <q>{data.search}</q></>} <span className="muted">· {pageRange(data)}</span></p>
       <div className="advising-students-scroll" tabIndex={0} role="region" aria-label="Slot-change requests table">
         <table className="slot-change-review-table">
           <thead><tr>
