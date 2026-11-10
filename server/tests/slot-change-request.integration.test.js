@@ -23,7 +23,7 @@ const createApp = require('../app');
 const PASSWORD = 'SlotChangeTest123!';
 const FUTURE = new Date('2099-12-31');
 
-test('REQ40 slot-change requests on an isolated MongoDB', {
+test('REQ40-41 slot-change requests on an isolated MongoDB', {
   skip: process.env.RUN_ISOLATED_DB_TEST !== '1' || !process.env.SLOT_CHANGE_TEST_MONGO_URI,
   timeout: 300000
 }, async t => {
@@ -73,6 +73,7 @@ test('REQ40 slot-change requests on an isolated MongoDB', {
       return { key, name, email, user, student };
     }
     const advisor = await person('advisor', 'Dr Slot Advisor', 'Advisor');
+    const coordinator = await person('coord', 'Prof Slot Coordinator', 'Coordinator');
     const A = await person('aya', 'Aya Advising', 'Student', { studentId: '94-00001', studentType: 'Advising', assignedAdvisor: advisor.user._id });
     const B = await person('bilal', 'Bilal Advising', 'Student', { studentId: '94-00002', studentType: 'Advising', assignedAdvisor: advisor.user._id });
     const N = await person('nada', 'Nada Normal', 'Student', { studentId: '94-00003', studentType: 'Normal' });
@@ -110,7 +111,7 @@ test('REQ40 slot-change requests on an isolated MongoDB', {
       });
       return { status: response.status, body: await response.json() };
     }
-    for (const who of [A, B, N, advisor]) {
+    for (const who of [A, B, N, advisor, coordinator]) {
       const response = await fetch(base + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'GUC-Portal' },
         body: JSON.stringify({ email: who.email, password: PASSWORD }) });
       assert.equal(response.status, 200, `login ${who.email}`);
@@ -280,6 +281,111 @@ test('REQ40 slot-change requests on an isolated MongoDB', {
       assert.equal(await SlotChangeRequest.countDocuments(), 0);
       assert.equal(await seatCounts(), initialSeats);
       assert.deepEqual(await scheduleFor(A), initialSchedules.find(doc => String(doc._id) === String(scheduleOf.aya._id)));
+    });
+
+    // ================= REQ 41 =================
+    const listFor = (who, query = '') => call(who, 'GET', `/schedules/me/slot-changes${query}`);
+    // Staff decisions (REQ 48) are not built yet; these records carry exactly the fields a decision persists.
+    const decided = (who, fields) => SlotChangeRequest.create({
+      student: who.student._id, term: term._id, submittedBy: who.user._id, course: csen._id, offering: csenOffering._id, ...fields
+    });
+    const storedState = async () => JSON.stringify([await Request.find().sort({ _id: 1 }).lean(), await RequestHistory.find().sort({ _id: 1 }).lean(),
+      await Schedule.find().sort({ _id: 1 }).lean(), await seatCounts()]);
+
+    await t.test('REQ41 a student with no requests sees an empty list with a message', async () => {
+      await reset();
+      const result = await listFor(A);
+      assert.equal(result.status, 200);
+      assert.deepEqual(result.body.requests, []);
+      assert.equal(result.body.message, 'You have not submitted any slot-change requests yet.');
+    });
+
+    await t.test('REQ41 shows the student\'s own pending request exactly as stored', async () => {
+      await reset();
+      assert.equal((await submit(A, await bodyFor(A, 'Lecture', '  Prefer group 2 on Monday '))).status, 201);
+      const stored = await SlotChangeRequest.findOne().lean();
+      const { body } = await listFor(A);
+      assert.equal(body.requests.length, 1);
+      const [item] = body.requests;
+      assert.equal(item.id, String(stored._id));
+      assert.deepEqual([item.status, item.componentType, item.course.courseCode, item.course.title], ['Pending', 'Lecture', 'CSEN301', 'Data Structures and Algorithms']);
+      assert.deepEqual(item.currentSlot, { slotId: 'L1', groupNumber: 1, available: true, meetings: [{ day: 'Sunday', startTime: '08:30', endTime: '10:00', room: 'R-L1' }] });
+      assert.equal(item.preferenceNote, 'Prefer group 2 on Monday');
+      assert.equal(new Date(item.submittedAt).getTime(), new Date(stored.submittedAt).getTime());
+      assert.deepEqual([item.replacementSlot, item.response, item.resolvedAt], [null, null, null]);
+      assert.deepEqual(item.term, { termCode: 'SLOTCR', season: 'Winter', year: 2026 });
+      assert.equal(body.message, null);
+    });
+
+    await t.test('REQ41 shows approved, rejected and withdrawn requests with the replacement and staff response', async () => {
+      await reset();
+      const day = n => new Date(Date.UTC(2026, 10, n));
+      const approved = await decided(A, { componentType: 'Tutorial', fromSlotId: 'T1', status: 'Approved', approvedSlotId: 'T2',
+        responseNote: 'Moved you to tutorial group 2.', resolvedBy: advisor.user._id, resolvedAt: day(4), submittedAt: day(3), preferenceNote: 'Monday please' });
+      const rejected = await decided(A, { componentType: 'Lab', fromSlotId: 'B1', status: 'Rejected', responseNote: 'Lab group 2 is full.',
+        resolvedBy: coordinator.user._id, resolvedAt: day(6), submittedAt: day(5) });
+      const silent = await decided(A, { componentType: 'Lecture', fromSlotId: 'L1', status: 'Rejected', resolvedBy: advisor.user._id, resolvedAt: day(2), submittedAt: day(1) });
+      const withdrawn = await decided(A, { componentType: 'Lecture', fromSlotId: 'L1', status: 'Withdrawn', resolvedBy: A.user._id, resolvedAt: day(8), submittedAt: day(7) });
+      const missingReplacement = await decided(A, { componentType: 'Lab', fromSlotId: 'B1', status: 'Approved', resolvedBy: advisor.user._id, resolvedAt: day(10), submittedAt: day(9) });
+      await decided(A, { componentType: 'Lab', fromSlotId: 'B1', status: 'Cancelled', submittedAt: day(11) }); // not a slot-change status
+
+      const { status, body } = await listFor(A);
+      assert.equal(status, 200);
+      const ids = [missingReplacement, withdrawn, rejected, approved, silent].map(request => String(request._id));
+      assert.deepEqual(body.requests.map(item => item.id), ids, 'newest first; other statuses are not listed');
+      const byId = Object.fromEntries(body.requests.map(item => [item.id, item]));
+
+      const a = byId[approved._id];
+      assert.deepEqual([a.status, a.componentType, a.currentSlot.groupNumber, a.preferenceNote], ['Approved', 'Tutorial', 1, 'Monday please']);
+      assert.deepEqual(a.replacementSlot, { slotId: 'T2', groupNumber: 2, available: true, meetings: [{ day: 'Monday', startTime: '10:15', endTime: '11:45', room: 'R-T2' }] });
+      assert.deepEqual(a.response, { note: 'Moved you to tutorial group 2.', respondedAt: day(4).toISOString(), responderRole: 'Advisor', responderName: 'Dr Slot Advisor' });
+
+      const r = byId[rejected._id];
+      assert.deepEqual([r.status, r.replacementSlot, r.response.note, r.response.responderRole, r.response.responderName],
+        ['Rejected', null, 'Lab group 2 is full.', 'Coordinator', 'Prof Slot Coordinator']);
+      assert.equal(byId[silent._id].response.note, null, 'a missing response note stays empty');
+
+      const w = byId[withdrawn._id];
+      assert.deepEqual([w.status, w.response, w.replacementSlot], ['Withdrawn', null, null]);
+      assert.equal(w.resolvedAt, day(8).toISOString());
+      assert.equal(byId[missingReplacement._id].replacementSlot, null, 'no replacement is invented when none was recorded');
+      assert.ok(!JSON.stringify(body).includes(A.email), 'no account details are returned');
+    });
+
+    await t.test('REQ41 a student sees only their own requests', async () => {
+      await reset();
+      assert.equal((await submit(A, await bodyFor(A, 'Lecture', 'note from Aya'))).status, 201);
+      assert.equal((await submit(B, await bodyFor(B, 'Tutorial', 'note from Bilal'))).status, 201);
+      for (const [who, other, code, note] of [[A, B, 'CSEN301', 'note from Aya'], [B, A, 'MATH301', 'note from Bilal']]) {
+        const forged = await listFor(who, `?student=${other.student._id}&studentId=${other.student.studentId}`);
+        assert.equal(forged.status, 200);
+        assert.equal(forged.body.requests.length, 1, 'a supplied student is ignored');
+        assert.deepEqual([forged.body.requests[0].course.courseCode, forged.body.requests[0].preferenceNote], [code, note]);
+        const text = JSON.stringify(forged.body);
+        for (const secret of [other.name, other.email, other.student.studentId, String(other.student._id)]) assert.ok(!text.includes(secret), secret);
+      }
+    });
+
+    await t.test('REQ41 rejects signed-out users, staff roles and normal students', async () => {
+      await reset();
+      assert.equal((await listFor(null)).status, 401);
+      for (const who of [advisor, coordinator]) assert.equal((await listFor(who)).status, 403, who.key);
+      const normal = await listFor(N);
+      assert.equal(normal.status, 403);
+      assert.equal(normal.body.message, 'Only advising students can view slot-change requests.');
+    });
+
+    await t.test('REQ41 viewing never changes requests, schedules or seats, whatever the schedule state', async () => {
+      await reset();
+      assert.equal((await submit(A, await bodyFor(A, 'Lab', 'x'))).status, 201);
+      await decided(A, { componentType: 'Lecture', fromSlotId: 'L1', status: 'Approved', approvedSlotId: 'L2', resolvedBy: advisor.user._id, resolvedAt: new Date() });
+      const before = await storedState();
+      for (let i = 0; i < 3; i++) assert.equal((await listFor(A)).status, 200);
+      assert.equal(await storedState(), before, 'nothing was written');
+      // The list stays available after the schedule leaves review or the deadline passes.
+      await Schedule.updateOne({ _id: scheduleOf.aya._id }, { $set: { status: 'Processed' } });
+      await AcademicTerm.updateOne({ _id: term._id }, { $set: { advisingDeadline: new Date(Date.now() - 60000) } });
+      assert.equal((await listFor(A)).body.requests.length, 2);
     });
   } finally {
     if (server) await new Promise(resolve => { server.close(resolve); server.closeAllConnections(); });

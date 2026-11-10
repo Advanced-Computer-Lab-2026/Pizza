@@ -12,6 +12,7 @@ const transaction = require('../services/transactions');
 const lock = require('../services/schedulingLock');
 const seats = require('../services/draftSeats');
 const { populateForView, resolveCalendar, slotChangeBlocker, assignedSlots } = require('../services/scheduleView');
+const { slotChangeStatuses, slotChangeItem } = require('../services/slotChangeRequestHistory');
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
 const validId = value => typeof value === 'string' && mongoose.isObjectIdOrHexString(value);
 const text = value => typeof value === 'string' && value.trim().length > 0 && value.trim().length <= 2000;
@@ -109,6 +110,20 @@ router.post('/me/slot-changes', handle(['Student'], async (req, res) => {
     request: { id: String(request._id), status: request.status, courseCode: slot.courseCode, componentType: slot.type,
       fromSlotId: slot.slotId, groupNumber: slot.groupNumber, preferenceNote: request.preferenceNote || '', submittedAt: request.submittedAt }
   });
+}));
+
+// REQ 41: the signed-in advising student's own slot-change requests with their status and the
+// Advisor or Coordinator response. The student always comes from the session; nothing is changed.
+router.get('/me/slot-changes', handle(['Student'], async (req, res) => {
+  const student = await Student.findOne({ user: req.user._id, studentType: 'Advising' }).select('_id').lean();
+  if (!student) fail('Only advising students can view slot-change requests.', 403);
+  const requests = await SlotChangeRequest.find({ student: student._id, status: { $in: slotChangeStatuses } })
+    .select('status term course componentType offering fromSlotId approvedSlotId preferenceNote responseNote submittedAt resolvedAt resolvedBy')
+    .populate('term', 'termCode season year').populate('course', 'courseCode title')
+    .populate('offering', 'slots').populate('resolvedBy', 'role fullName')
+    .sort({ submittedAt: -1, _id: -1 }).lean();
+  const items = requests.map(slotChangeItem).filter(Boolean);
+  res.json({ requests: items, message: items.length ? null : 'You have not submitted any slot-change requests yet.' });
 }));
 
 router.post('/students/:id/mandatory-removals', handle(['Advisor'], async (req, res) => {

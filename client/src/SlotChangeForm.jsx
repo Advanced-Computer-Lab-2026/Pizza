@@ -5,7 +5,7 @@ import { NOTE_LIMIT, optionKey, optionLabel, meetingSummary, requestBlocker, req
 
 // REQ 40: an advising student asks staff to change one assigned lecture, tutorial or lab group in their
 // completed schedule. The schedule itself is not changed here.
-export default function SlotChangeForm({ slotChange, version, onError }) {
+export default function SlotChangeForm({ slotChange, version, onError, onSubmitted }) {
   const [selection, setSelection] = useState('');
   const [preferenceNote, setPreferenceNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -29,6 +29,7 @@ export default function SlotChangeForm({ slotChange, version, onError }) {
       setSubmitted(keys => [...keys, componentKey(selected)]);
       setSelection('');
       setPreferenceNote('');
+      onSubmitted?.();
     } catch (error) {
       setResult({ message: error.message, error: true });
       if (error.status === 401) onError?.(error);
