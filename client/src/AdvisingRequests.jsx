@@ -3,10 +3,12 @@ import { useEffect, useState } from 'react';
 import { api } from './api';
 import ActionButton from './ui/ActionButton';
 import { askToConfirm } from './ui/feedback';
+import SlotChangeReviewList from './SlotChangeReviewList';
 
 const empty = { search: '', advisor: '', status: '', from: '', to: '' };
 export default function AdvisingRequests({ role, onBack, onError }) {
-  const [type, setType] = useState(role === 'Student' ? 'ExtraHour' : 'MandatoryRemoval');
+  // REQ 43: staff land on slot-change requests, the requests they act on most often.
+  const [type, setType] = useState(role === 'Student' ? 'ExtraHour' : 'SlotChange');
   const [filters, setFilters] = useState(empty);
   const [query, setQuery] = useState(empty);
   const [page, setPage] = useState(1);
@@ -18,6 +20,7 @@ export default function AdvisingRequests({ role, onBack, onError }) {
   const [loading, setLoading] = useState(true);
   const [revision, setRevision] = useState(0);
   useEffect(() => {
+    if (type === 'SlotChange') return undefined;
     let active = true;
     const params = new URLSearchParams({ type, page, ...Object.fromEntries(Object.entries(query).filter(([, v]) => v)) });
     api(`/schedules/advising-requests?${params}`).then(result => { if (active) { setData(result); setError(''); setLoading(false); } }).catch(err => {
@@ -34,9 +37,9 @@ export default function AdvisingRequests({ role, onBack, onError }) {
       setSelected(null); setNote(''); setLoading(true); setRevision(r => r + 1);
     } catch (err) { setError(err.message); if (err.status === 401) onError?.(err); } finally { setBusy(false); }
   }
-  return <section className="advising-requests" aria-label="Advising requests" aria-busy={busy || loading}>
+  return <section className="advising-requests" aria-label="Advising requests" aria-busy={busy || (type !== 'SlotChange' && loading)}>
     <ActionButton className="secondary" disabled={busy} onClick={() => selected ? setSelected(null) : onBack()}>← {selected ? 'Back to results' : 'Back to home'}</ActionButton>
-    <h2>{type === 'MandatoryRemoval' ? 'Mandatory-course removal requests' : 'Extra-hours requests'}</h2>
+    <h2>{type === 'SlotChange' ? 'Slot-change requests' : type === 'MandatoryRemoval' ? 'Mandatory-course removal requests' : 'Extra-hours requests'}</h2>
     {error && <p className="alert error" role="alert">{error}</p>}
     {selected ? <section className="profile-card"><h3>Request details</h3><dl className="details">
       <div><dt>Student</dt><dd>{selected.student?.studentId || 'Unavailable'}</dd></div>
@@ -51,7 +54,8 @@ export default function AdvisingRequests({ role, onBack, onError }) {
       {role === 'Coordinator' && selected.status === 'Pending' && <><label>Response note<textarea maxLength={2000} value={note} onChange={e => setNote(e.target.value)} disabled={busy}/></label><div className="draft-actions"><ActionButton className="primary" disabled={busy || !note.trim()} onClick={() => action('Approved')}>Approve</ActionButton><ActionButton className="secondary" disabled={busy || !note.trim()} onClick={() => action('Rejected')}>Reject</ActionButton></div></>}
       {role === 'Student' && ['Approved', 'AwaitingPayment'].includes(selected.status) && <div className="draft-actions"><ActionButton className="primary" disabled={busy} onClick={() => action('Wallet')}>Pay from wallet</ActionButton><ActionButton className="secondary" disabled={busy} onClick={() => action('Deferred')}>Defer to next installment</ActionButton></div>}
     </section> : <>
-      {role !== 'Student' && <label>Request type<select value={type} onChange={e => { setType(e.target.value); setPage(1); setLoading(true); }}><option value="MandatoryRemoval">Mandatory-course removal</option><option value="ExtraHour">Extra hours</option></select></label>}
+      {role !== 'Student' && <label>Request type<select value={type} onChange={e => { setType(e.target.value); setPage(1); setLoading(true); }}><option value="SlotChange">Slot-change requests</option><option value="MandatoryRemoval">Mandatory-course removal</option><option value="ExtraHour">Extra hours</option></select></label>}
+      {type === 'SlotChange' ? <SlotChangeReviewList role={role} onError={onError} /> : <>
       <form className="profile-card" onSubmit={e => { e.preventDefault(); setPage(1); setQuery({ ...filters }); setLoading(true); }}><div className="advising-filters">
         <label>Search<input type="search" maxLength={100} placeholder="Student ID, course code, advisor name or email" value={filters.search} onChange={e => setFilters({ ...filters, search: e.target.value })}/></label>
         {role === 'Coordinator' && <label>Advisor<select value={filters.advisor} onChange={e => setFilters({ ...filters, advisor: e.target.value })}><option value="">All advisors</option>{data?.advisors.map(a => <option key={a._id} value={a._id}>{a.fullName} · {a.email}</option>)}</select></label>}
@@ -60,6 +64,7 @@ export default function AdvisingRequests({ role, onBack, onError }) {
         <label>Submitted through (UTC)<input type="date" min={filters.from} value={filters.to} onChange={e => setFilters({ ...filters, to: e.target.value })}/></label>
       </div><div className="draft-actions"><ActionButton className="primary" type="submit" disabled={loading}>Apply filters</ActionButton><ActionButton className="secondary" type="button" onClick={() => { setFilters(empty); setQuery(empty); setPage(1); setRevision(r => r + 1); setLoading(true); }}>Clear filters</ActionButton></div></form>
       {loading ? <p role="status">Loading requests…</p> : <><div className="advising-students-scroll"><table><thead><tr><th>Student</th><th>Course / hours</th><th>Advisor</th><th>Status</th><th>Submitted</th><th>Details</th></tr></thead><tbody>{data?.requests.map(r => <tr key={r._id}><td>{r.student?.studentId}</td><td>{r.course?.courseCode || `${r.totalHours} hours`}</td><td>{r.submittedBy?.fullName}</td><td>{r.status}</td><td>{new Date(r.submittedAt).toLocaleDateString()}</td><td><ActionButton className="secondary" onClick={() => { setSelected(r); setNote(''); }}>Open request</ActionButton></td></tr>)}</tbody></table></div>{!data?.requests.length && <p className="empty">No requests match these filters.</p>}<div className="draft-actions"><ActionButton className="secondary" disabled={page === 1} onClick={() => { setPage(p => p - 1); setLoading(true); }}>Previous</ActionButton><span>Page {page}</span><ActionButton className="secondary" disabled={!data?.hasMore} onClick={() => { setPage(p => p + 1); setLoading(true); }}>Next</ActionButton></div></>}
+      </>}
     </>}
   </section>;
 }

@@ -1,0 +1,16 @@
+/* REQ 43: staff list of advising-student slot-change requests. */
+.slot-change-review { margin-top: 16px; }
+.slot-change-review-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.slot-change-review-heading p { margin: 0; align-self: center; }
+.slot-change-review-summary { margin: 16px 0 0; }
+.slot-change-review-table td { vertical-align: top; }
+.slot-change-review-table .cell-meta { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; }
+.slot-change-review-table tr.is-pending td:first-child { box-shadow: inset 3px 0 var(--gold); }
+.slot-change-review-table .slot-change-note { max-width: 240px; overflow-wrap: anywhere; }
+.slot-change-review .badge-status-withdrawn { background: #f1f1f1; color: #4d4d4d; border-color: #d6d6d6; }
+.slot-change-review-empty { margin-top: 16px; }
+.slot-change-review-empty p { margin: 6px 0 12px; }
+.slot-change-review-pages { align-items: center; }
+@media (max-width: 600px) {
+  .slot-change-review-heading .action-button { width: 100%; }
+}
