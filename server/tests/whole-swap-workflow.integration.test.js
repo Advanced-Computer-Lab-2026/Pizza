@@ -34,7 +34,7 @@ const PREFIX = { Lecture: 'L', Tutorial: 'T', Lab: 'B' };
 const FIELD = { Lecture: 'lectureSlotId', Tutorial: 'tutorialSlotId', Lab: 'labSlotId' };
 const slotId = (code, type, group) => `${code}-${PREFIX[type]}${group}`;
 
-test('REQ35-38 whole-schedule swap workflow on an isolated MongoDB', {
+test('REQ35-39 whole-schedule swap workflow on an isolated MongoDB', {
   skip: process.env.RUN_ISOLATED_DB_TEST !== '1' || !process.env.SWAP_TEST_MONGO_URI,
   timeout: 300000
 }, async t => {
@@ -171,6 +171,7 @@ test('REQ35-38 whole-schedule swap workflow on an isolated MongoDB', {
     const complete = (who, id) => call(who, 'POST', `/schedules/me/open-swap-requests/${id}/complete`);
     const openFor = who => call(who, 'GET', '/schedules/me/open-swap-requests');
     const historyFor = who => call(who, 'GET', '/schedules/me/swap-requests');
+    const withdraw = (who, id) => call(who, 'POST', `/schedules/me/swap-requests/${id}/withdraw`);
     const identityOf = who => [who.name, who.email, who.student?.studentId, String(who.user._id), String(who.student?._id)].filter(Boolean);
     const assertNoIdentity = (body, who) => {
       const text = JSON.stringify(body);
@@ -504,6 +505,130 @@ test('REQ35-38 whole-schedule swap workflow on an isolated MongoDB', {
       assert.equal((await historyFor(A)).body.requests[0].status, 'Open');
       await expireDeadline();
       assert.equal((await historyFor(A)).body.requests[0].status, 'Expired');
+    });
+
+    // ================= REQ 39 =================
+    await t.test('REQ39 withdraws the student\'s own open request and leaves the schedule untouched', async () => {
+      await reset();
+      const { body } = await submit(A, [2, 3]);
+      const before = await scheduleFor(A);
+      assert.equal((await openFor(B)).body.requests.length, 1);
+
+      const result = await withdraw(A, body.request.id);
+      assert.equal(result.status, 200, JSON.stringify(result.body));
+      assert.equal(result.body.message, 'Your whole-schedule swap request has been withdrawn.');
+      assert.equal(result.body.request.status, 'Withdrawn');
+
+      const stored = await WholeSwapRequest.findById(body.request.id).lean();
+      assert.equal(stored.status, 'Withdrawn');
+      assert.equal(String(stored.resolvedBy), String(A.user._id));
+      assert.ok(Date.now() - new Date(stored.resolvedAt).getTime() < 60000);
+      assert.equal(stored.responseNote, undefined);
+      assert.equal(stored.currentGroup, '1', 'the request record itself is kept');
+      assert.deepEqual(stored.desiredGroups, ['2', '3']);
+      assert.deepEqual(await scheduleFor(A), before, 'the processed schedule is not changed');
+
+      assert.equal((await openFor(B)).body.requests.length, 0, 'no longer offered to other students');
+      const [item] = (await historyFor(A)).body.requests;
+      assert.deepEqual([item.status, item.relation, item.note], ['Withdrawn', 'Submitted', null]);
+      assert.ok(item.resolvedAt);
+      const page = (await call(A, 'GET', '/schedules/me/swap-destinations')).body;
+      assert.equal(page.submission.canSubmit, true, 'a new request can be submitted again');
+      assert.equal(page.submission.activeRequest, null);
+      assert.equal((await submit(A, [3])).status, 201);
+      assert.equal(await WholeSwapRequest.countDocuments({ student: A.student._id }), 2);
+    });
+
+    await t.test('REQ39 rejects invalid IDs, signed-out users, staff, advising students and other students', async () => {
+      await reset();
+      const { body } = await submit(A, [2]);
+      assert.equal((await withdraw(A, 'not-an-id')).status, 400);
+      assert.equal((await withdraw(null, body.request.id)).status, 401);
+      assert.equal((await withdraw(advisor, body.request.id)).status, 403);
+      assert.equal((await withdraw(F, body.request.id)).status, 403);
+      for (const other of [B, C, E]) {
+        const result = await withdraw(other, body.request.id);
+        assert.equal(result.status, 404, `${other.key}: ${JSON.stringify(result.body)}`);
+        assert.equal(result.body.message, 'Swap request not found.', 'same answer as for a missing request');
+        assertNoIdentity(result.body, A);
+      }
+      const missing = await withdraw(A, new mongoose.Types.ObjectId().toString());
+      assert.deepEqual([missing.status, missing.body.message], [404, 'Swap request not found.']);
+      const stored = await WholeSwapRequest.findById(body.request.id).lean();
+      assert.equal(stored.status, 'Pending');
+      assert.equal(stored.resolvedAt, undefined);
+    });
+
+    await t.test('REQ39 completed, withdrawn and expired requests cannot be withdrawn', async () => {
+      const scenarios = [
+        ['completed', async id => { assert.equal((await complete(B, id)).status, 200); }, /already been completed/, 'Completed'],
+        ['already withdrawn', async id => { assert.equal((await withdraw(A, id)).status, 200); }, /already been withdrawn/, 'Withdrawn'],
+        ['expired by the deadline', async () => { await expireDeadline(); }, /expired/, 'Pending'],
+        ['stored as Expired', async id => { await WholeSwapRequest.updateOne({ _id: id }, { $set: { status: 'Expired' } }); }, /expired/, 'Expired']
+      ];
+      for (const [name, prepare, pattern, storedStatus] of scenarios) {
+        await reset();
+        const { body } = await submit(A, [2]);
+        await prepare(body.request.id);
+        const before = JSON.stringify([await WholeSwapRequest.findById(body.request.id).lean(), await scheduleFor(A), await scheduleFor(B)]);
+        const result = await withdraw(A, body.request.id);
+        assert.equal(result.status, 409, `${name}: ${JSON.stringify(result.body)}`);
+        assert.match(result.body.message, pattern, name);
+        const after = JSON.stringify([await WholeSwapRequest.findById(body.request.id).lean(), await scheduleFor(A), await scheduleFor(B)]);
+        assert.equal(after, before, `${name}: nothing changes`);
+        assert.equal((await WholeSwapRequest.findById(body.request.id)).status, storedStatus);
+      }
+    });
+
+    await t.test('REQ39 a request closed automatically by REQ 37 cannot be withdrawn again', async () => {
+      await reset();
+      const { body } = await submit(A, [2]);
+      const own = await submit(B, [3]);
+      assert.equal((await complete(B, body.request.id)).status, 200);
+      const result = await withdraw(B, own.body.request.id);
+      assert.equal(result.status, 409);
+      assert.match(result.body.message, /already been withdrawn/);
+      assert.match((await WholeSwapRequest.findById(own.body.request.id)).responseNote, /Closed automatically/, 'the original note is kept');
+    });
+
+    await t.test('REQ39 a withdrawn request can no longer be completed', async () => {
+      await reset();
+      const { body } = await submit(A, [2]);
+      assert.equal((await withdraw(A, body.request.id)).status, 200);
+      const before = JSON.stringify([await scheduleFor(A), await scheduleFor(B)]);
+      assert.equal((await complete(B, body.request.id)).status, 409);
+      assert.equal(JSON.stringify([await scheduleFor(A), await scheduleFor(B)]), before);
+      assert.equal((await WholeSwapRequest.findById(body.request.id)).status, 'Withdrawn');
+    });
+
+    await t.test('REQ39 concurrent withdrawals of the same request have exactly one success', async () => {
+      await reset();
+      const { body } = await submit(A, [2]);
+      const results = await Promise.all([1, 2, 3, 4].map(() => withdraw(A, body.request.id)));
+      assert.deepEqual(results.map(result => result.status).sort(), [200, 409, 409, 409]);
+      assert.ok(results.filter(result => result.status === 409).every(result => /already been withdrawn/.test(result.body.message)));
+      assert.equal((await WholeSwapRequest.findById(body.request.id)).status, 'Withdrawn');
+    });
+
+    await t.test('REQ39 a withdrawal racing a completion leaves one consistent outcome', async () => {
+      for (let round = 0; round < 5; round++) {
+        await reset();
+        const { body } = await submit(A, [2]);
+        const [withdrawal, completion] = await Promise.all([withdraw(A, body.request.id), complete(B, body.request.id)]);
+        assert.deepEqual([withdrawal.status, completion.status].sort(), [200, 409],
+          `round ${round}: ${JSON.stringify([withdrawal.body, completion.body])}`);
+        const stored = await WholeSwapRequest.findById(body.request.id).lean();
+        const [a, b] = [await scheduleFor(A), await scheduleFor(B)];
+        if (withdrawal.status === 200) {
+          assert.equal(stored.status, 'Withdrawn');
+          assert.deepEqual([a.groupNumber, a.status, b.groupNumber, b.status], [1, 'Processed', 2, 'Processed'], 'no swap was applied');
+        } else {
+          assert.equal(stored.status, 'Completed');
+          assert.match(withdrawal.body.message, /already been completed/);
+          assert.deepEqual([a.groupNumber, a.status, b.groupNumber, b.status], [2, 'SwapCompleted', 1, 'SwapCompleted']);
+        }
+        assert.equal(JSON.stringify(await seatCounts()), initialSeats);
+      }
     });
   } finally {
     if (server) await new Promise(resolve => { server.close(resolve); server.closeAllConnections(); });

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   swapStatuses, swapStatusInfo, statusCounts, filterByStatus, groupList, termLabel,
-  requestSummary, relationLabel, groupRoleLabel, formatDateTime
+  requestSummary, relationLabel, groupRoleLabel, formatDateTime, canWithdraw, withdrawConfirmation
 } from '../src/swapRequestFormat.js';
 
 // REQ 38 display helpers.
@@ -50,4 +50,19 @@ test('REQ38 labels relation, groups and terms', () => {
   assert.equal(formatDateTime(null), null);
   assert.equal(formatDateTime('not a date'), null);
   assert.ok(formatDateTime('2026-09-05T10:00:00.000Z'));
+});
+
+test('REQ39 only the student\'s own open request offers withdrawal', () => {
+  assert.equal(canWithdraw(request('Open')), true);
+  for (const status of ['Completed', 'Withdrawn', 'Expired']) assert.equal(canWithdraw(request(status)), false, status);
+  assert.equal(canWithdraw(request('Open', { relation: 'CompletedByYou' })), false, 'a request completed by the student is not theirs');
+  assert.equal(canWithdraw(null), false);
+  assert.equal(canWithdraw(undefined), false);
+});
+
+test('REQ39 withdrawal confirmation names the groups and explains the effect', () => {
+  const text = withdrawConfirmation(request('Open'));
+  assert.match(text, /^Withdraw your request to move from Group 1 to Group 2, Group 3\?/);
+  assert.match(text, /no longer be able to complete it/);
+  assert.match(text, /before the swap deadline/);
 });

@@ -144,7 +144,7 @@ Setup: `node scripts/add-req79-validation-issues.js` from `server`. It uses the 
 draft-save service, preserves an existing schedule/offering backup under `.cache/req79/`,
 checks the saved issue list and seat deltas, and makes no further writes when already configured.
 
-### 8. Test Req 35–38 (Whole-Schedule Swap: Submit, Open Requests, Complete, History)
+### 8. Test Req 35–39 (Whole-Schedule Swap: Submit, Open Requests, Complete, History, Withdraw)
 
 All data is created through the app. No sample script is used.
 
@@ -152,7 +152,7 @@ All data is created through the app. No sample script is used.
 | :--- | :--- |
 | Nour `nour.sobh@student.guc.edu.eg` / `Nour12345678` | Group 1, submits the request (REQ 35) and sees it in history (REQ 38) |
 | Omar `omar.ahmed@student.guc.edu.eg` / `OmarPass123456!` | Assigned to Group 2 by the Coordinator, sees (REQ 36) and completes (REQ 37) the request |
-| Youssef `youssif.eissa@student.guc.edu.eg` / `YoussefPass123456!` | Stays in Group 1, so must **not** see Nour's request |
+| Youssef `youssif.eissa@student.guc.edu.eg` / `YoussefPass123456!` | Stays in Group 1, so must **not** see Nour's request; submits and withdraws his own request (REQ 39) |
 
 Preparation:
 1. Remove the old sample requests once: `node scripts/remove-req38-sample-swaps.js` (report), then
@@ -161,7 +161,10 @@ Preparation:
    **Academic terms**, edits W2026 and sets **Whole-Schedule Swap Deadline** to a future date. Restore it afterwards.
 3. A Coordinator assigns Omar (61-10002) to CS semester 3 **Group 2** under **Standard schedules** (REQ 30).
 
-The full step-by-step browser plan is in the REQ 35–38 implementation report.
+REQ 39: an Open request shows **Withdraw request** under **My swap requests**. Completed, Withdrawn and Expired
+requests have no button and the server refuses them.
+
+The full step-by-step browser plans are in the REQ 35–38 and REQ 39 implementation reports.
 
 > [!NOTE]
 > All passwords are cryptographically hashed in MongoDB with `scrypt`. The plaintext credentials listed above are the exact test credentials matching the hashes stored in the database.

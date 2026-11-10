@@ -18,6 +18,7 @@ const { swapDeadlineOpen, swapDeadlinePassedMessage } = require('../services/swa
 const {
   completeWholeSwapRequest
 } = require('../services/completeWholeSwapRequest');
+const { withdrawWholeSwapRequest } = require('../services/withdrawWholeSwapRequest');
 const router = express.Router();
 router.use(require('./advisingWorkflow'));
 router.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
@@ -189,6 +190,21 @@ router.post('/me/swap-requests', async (req, res) => {
   }
 });
 
+
+// REQ 39: withdraw the signed-in normal student's own open whole-schedule swap request.
+router.post('/me/swap-requests/:requestId/withdraw', async (req, res) => {
+  if (req.user.role !== 'Student') {
+    return res.status(403).json({ message: 'Only normal students can withdraw whole-schedule swap requests.' });
+  }
+  try {
+    return res.json(await withdrawWholeSwapRequest({ requestId: req.params.requestId, userId: req.user._id }));
+  } catch (error) {
+    if (!error.status) console.error('Whole-schedule swap request withdrawal failed:', error);
+    return res.status(error.status || 500).json({
+      message: error.status ? error.message : 'Unable to withdraw the swap request. Please try again.'
+    });
+  }
+});
 
 // REQ 36: Anonymous, server-filtered open whole-schedule swap requests.
 router.get('/me/open-swap-requests', async (req, res) => {

@@ -27,12 +27,17 @@
 .swap-history-details dd { margin: 2px 0 0; font-weight: 600; overflow-wrap: anywhere; }
 .swap-history-hint { margin: 12px 0 0; font-size: 13px; }
 .swap-history-note { margin: 12px 0 0; padding: 8px 12px; border-radius: 6px; background: #f8f8fb; font-size: 13px; }
+.swap-history-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
+.swap-history-withdraw { border: 1px solid #b4485d; color: #8f2f43; background: white; border-radius: 6px; padding: 8px 14px; cursor: pointer; font: inherit; font-weight: 600; }
+.swap-history-withdraw:hover:not(:disabled) { background: #fbeff2; }
+.swap-history-withdraw:disabled { opacity: .6; cursor: wait; }
+.swap-history-error { margin: 0; color: #8f2f43; font-size: 13px; }
 .swap-history-groups { margin-top: 12px; }
 .swap-history-groups summary { cursor: pointer; font-weight: 600; }
 .swap-history-group { margin-top: 16px; }
 .swap-history-group h4 { margin: 0 0 6px; }
 @media (max-width: 600px) {
   .swap-history-heading { flex-direction: column; }
-  .swap-history-refresh { width: 100%; }
+  .swap-history-refresh, .swap-history-withdraw { width: 100%; }
   .swap-history-card { padding: 14px; }
 }

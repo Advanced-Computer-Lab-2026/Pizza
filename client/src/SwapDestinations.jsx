@@ -93,7 +93,7 @@ export default function SwapDestinations({ onError, onSubmitted }) {
         </dl>
         {!submission.canSubmit ? <div className="alert info" role="status">
           <strong>{submission.reason}</strong>
-          {submission.activeRequest && <p>{activeRequestSummary(submission.activeRequest)} You can follow it under <em>My swap requests</em> below.</p>}
+          {submission.activeRequest && <p>{activeRequestSummary(submission.activeRequest)} You can follow or withdraw it under <em>My swap requests</em> below.</p>}
         </div> : <>
           <fieldset className="swap-request-groups" disabled={submitting}>
             <legend>Desired groups (select one or more)</legend>

@@ -3,18 +3,39 @@ import { api } from './api';
 import WeeklyCalendar from './WeeklyCalendar';
 import {
   swapStatuses, swapStatusInfo, statusCounts, filterByStatus, groupLabel, groupList, termLabel,
-  formatDateTime, requestSummary, relationLabel, groupRoleLabel
+  formatDateTime, requestSummary, relationLabel, groupRoleLabel, canWithdraw, withdrawConfirmation
 } from './swapRequestFormat';
 import './SwapRequestHistory.css';
 
 // REQ 38: the signed-in normal student's submitted or completed whole-schedule swap requests.
-export default function SwapRequestHistory({ onError }) {
+// REQ 39: an Open request the student submitted can be withdrawn from its card.
+export default function SwapRequestHistory({ onError, onWithdrawn }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState('All');
   const [revision, setRevision] = useState(0);
+  const [withdrawingId, setWithdrawingId] = useState('');
+  const [withdrawError, setWithdrawError] = useState({ id: '', message: '' });
   const refresh = useCallback(() => { setLoading(true); setRevision(value => value + 1); }, []);
+
+  const withdraw = async request => {
+    if (withdrawingId || !window.confirm(withdrawConfirmation(request))) return;
+    setWithdrawingId(request.id);
+    setWithdrawError({ id: '', message: '' });
+    try {
+      // The shared API helper shows the success message; the swap sections then reload.
+      await api(`/schedules/me/swap-requests/${encodeURIComponent(request.id)}/withdraw`, { method: 'POST' });
+      if (onWithdrawn) onWithdrawn(); else refresh();
+    } catch (err) {
+      if (err.status === 401) { onError?.(err); return; }
+      // The request may have been completed, withdrawn or expired meanwhile: show why, then its current status.
+      setWithdrawError({ id: request.id, message: err.message });
+      if (err.status === 409 || err.status === 404) refresh();
+    } finally {
+      setWithdrawingId('');
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -45,6 +66,8 @@ export default function SwapRequestHistory({ onError }) {
     {!loading && error && <div role="alert" className="alert error">{error} <button type="button" onClick={refresh}>Try again</button></div>}
     {!loading && !error && requests.length === 0 &&
       <p role="status" className="swap-history-empty">{data?.message || 'You have not submitted or completed any whole-schedule swap requests yet.'}</p>}
+    {!loading && withdrawError.message && !requests.some(request => request.id === withdrawError.id && canWithdraw(request)) &&
+      <div role="alert" className="alert error">{withdrawError.message}</div>}
     {!loading && !error && requests.length > 0 && <>
       <div className="swap-history-filters" role="group" aria-label="Filter by status">
         {['All', ...swapStatuses].map(option => <button key={option} type="button" aria-pressed={filter === option}
@@ -55,12 +78,14 @@ export default function SwapRequestHistory({ onError }) {
       <p role="status" className="muted">{shown.length} {shown.length === 1 ? 'request' : 'requests'}{filter === 'All' ? '' : ` with status ${filter}`}</p>
       {shown.length === 0
         ? <p className="swap-history-empty">You have no {filter.toLowerCase()} swap requests.</p>
-        : <ul className="swap-history-list">{shown.map(request => <SwapRequestCard key={request.id} request={request} />)}</ul>}
+        : <ul className="swap-history-list">{shown.map(request => <SwapRequestCard key={request.id} request={request}
+          withdrawing={withdrawingId === request.id} busy={Boolean(withdrawingId)} onWithdraw={withdraw}
+          error={withdrawError.id === request.id ? withdrawError.message : ''} />)}</ul>}
     </>}
   </section>;
 }
 
-function SwapRequestCard({ request }) {
+function SwapRequestCard({ request, withdrawing, busy, onWithdraw, error }) {
   const info = swapStatusInfo[request.status] || {};
   const submitted = formatDateTime(request.submittedAt);
   const resolved = formatDateTime(request.resolvedAt);
@@ -88,6 +113,11 @@ function SwapRequestCard({ request }) {
     </dl>
     {request.note && <p className="swap-history-note"><strong>Note:</strong> {request.note}</p>}
     <p className="muted swap-history-hint">{info.hint}</p>
+    {canWithdraw(request) && <div className="swap-history-actions">
+      <button type="button" className="swap-history-withdraw" onClick={() => onWithdraw(request)} disabled={busy}
+        aria-busy={withdrawing}>{withdrawing ? 'Withdrawing…' : 'Withdraw request'}</button>
+      {error && <p role="alert" className="swap-history-error">{error}</p>}
+    </div>}
     <details className="swap-history-groups">
       <summary>View group details ({request.groups.length} {request.groups.length === 1 ? 'group' : 'groups'})</summary>
       {request.groups.map(group => <div key={`${group.role}-${group.groupNumber}`} className="swap-history-group">

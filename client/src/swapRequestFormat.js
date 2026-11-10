@@ -63,6 +63,15 @@ export function requestSummary(request) {
   }
 }
 
+// REQ 39: only the student's own Open request can be withdrawn (the server re-checks this).
+export const canWithdraw = request => request?.relation === 'Submitted' && request?.status === 'Open';
+
+export function withdrawConfirmation(request) {
+  return `Withdraw your request to move from ${groupLabel(request.currentGroup)} to ${groupList(request.desiredGroups)}?\n\n` +
+    'Other students will no longer be able to complete it, and it cannot be reopened. ' +
+    'You can submit a new request before the swap deadline.';
+}
+
 export const relationLabel = request => (request.relation === 'CompletedByYou' ? 'Completed by you' : 'Submitted by you');
 
 // Labels for the group-details list, which differ when the student completed someone else's request.
