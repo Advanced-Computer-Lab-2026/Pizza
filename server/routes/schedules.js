@@ -8,7 +8,7 @@ const { populateForView, resolveCalendar, studentCanView, canRequestSlotChange, 
 const registeredCourses = require('../services/registeredCourses');
 const ScheduleTemplate = require('../models/ScheduleTemplate');
 const { eligibleDestinations } = require('../services/scheduleSwapDestinations');
-const { WholeSwapRequest } = require('../models/Request');
+const { WholeSwapRequest, SlotChangeRequest } = require('../models/Request');
 const { eligibleOpenRequest, publicOpenRequest } = require('../services/scheduleSwapOpenRequests');
 const { historyStatuses, historyItem, sortHistory, groupKey } = require('../services/swapRequestHistory');
 const AcademicTerm = require('../models/AcademicTerm');
@@ -76,9 +76,16 @@ async function view(req, res) {
   if (!schedule) return unavailable();
   const calendar = resolveCalendar(schedule);
   if (self && !studentCanView(student, schedule, calendar)) return unavailable();
-  const slotChange = self && canRequestSlotChange(student, schedule, term, calendar)
-    ? { scheduleId: schedule._id, options: assignedSlots(schedule) }
-    : undefined;
+  // REQ 40: the student's assigned groups they may ask to change, marking components that
+  // already have a pending request, plus the advising deadline that closes requests.
+  let slotChange;
+  if (self && canRequestSlotChange(student, schedule, term, calendar)) {
+    const pending = await SlotChangeRequest.find({ student: student._id, term: term._id, status: 'Pending' })
+      .select('course componentType').lean();
+    const pendingKeys = new Set(pending.map(request => `${request.course}:${request.componentType}`));
+    slotChange = { scheduleId: schedule._id, deadline: term.advisingDeadline,
+      options: assignedSlots(schedule).map(option => ({ ...option, pendingRequest: pendingKeys.has(`${option.course}:${option.type}`) })) };
+  }
   res.json({ ...summary, schedule: { status: schedule.status, version: schedule.version,
     groupNumber: schedule.groupNumber,
     isFinal: schedule.scheduleType === 'Normal'
