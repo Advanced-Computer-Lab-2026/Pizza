@@ -23,7 +23,7 @@ const createApp = require('../app');
 const PASSWORD = 'SlotChangeTest123!';
 const FUTURE = new Date('2099-12-31');
 
-test('REQ40-41 slot-change requests on an isolated MongoDB', {
+test('REQ40-42 slot-change requests on an isolated MongoDB', {
   skip: process.env.RUN_ISOLATED_DB_TEST !== '1' || !process.env.SLOT_CHANGE_TEST_MONGO_URI,
   timeout: 300000
 }, async t => {
@@ -386,6 +386,79 @@ test('REQ40-41 slot-change requests on an isolated MongoDB', {
       await Schedule.updateOne({ _id: scheduleOf.aya._id }, { $set: { status: 'Processed' } });
       await AcademicTerm.updateOne({ _id: term._id }, { $set: { advisingDeadline: new Date(Date.now() - 60000) } });
       assert.equal((await listFor(A)).body.requests.length, 2);
+    });
+
+    // ================= REQ 42 =================
+    const withdraw = (who, requestId) => call(who, 'POST', `/schedules/me/slot-changes/${requestId}/withdraw`, {});
+
+    await t.test("REQ42 withdraws the student's own pending request without changing the schedule or seats", async () => {
+      await reset();
+      assert.equal((await submit(A, await bodyFor(A, 'Lecture', 'Prefer Monday'))).status, 201);
+      const request = await SlotChangeRequest.findOne().lean();
+      const before = await scheduleFor(A);
+      const result = await withdraw(A, request._id);
+      assert.equal(result.status, 200, JSON.stringify(result.body));
+      assert.equal(result.body.message, 'Your slot-change request has been withdrawn. Your assigned group is unchanged.');
+      assert.equal(result.body.request.status, 'Withdrawn');
+      const stored = await SlotChangeRequest.findById(request._id).lean();
+      assert.equal(stored.status, 'Withdrawn');
+      assert.equal(String(stored.resolvedBy), String(A.user._id));
+      assert.ok(stored.resolvedAt);
+      assert.equal(await RequestHistory.countDocuments({ request: request._id, action: 'SlotChangeWithdrawn', oldStatus: 'Pending', newStatus: 'Withdrawn' }), 1);
+      assert.deepEqual(await scheduleFor(A), before, 'the assigned slot, status and version are unchanged');
+      assert.equal(await seatCounts(), initialSeats);
+      // REQ 41 shows it as Withdrawn and REQ 40 lets the student request that component again.
+      assert.equal((await listFor(A)).body.requests[0].status, 'Withdrawn');
+      assert.equal((await view(A)).body.schedule.slotChange.options.find(o => o.type === 'Lecture').pendingRequest, false);
+      assert.equal((await submit(A, await bodyFor(A, 'Lecture'))).status, 201);
+    });
+
+    await t.test('REQ42 approved, rejected and withdrawn requests cannot be withdrawn', async () => {
+      await reset();
+      for (const [status, message] of [
+        ['Approved', 'This slot-change request has already been approved and cannot be withdrawn.'],
+        ['Rejected', 'This slot-change request has already been rejected and cannot be withdrawn.'],
+        ['Withdrawn', 'This slot-change request has already been withdrawn.']
+      ]) {
+        const request = await decided(A, { componentType: 'Lab', fromSlotId: 'B1', status, resolvedBy: advisor.user._id, resolvedAt: new Date() });
+        const before = await storedState();
+        const result = await withdraw(A, request._id);
+        assert.equal(result.status, 409, status);
+        assert.equal(result.body.message, message);
+        assert.equal(await storedState(), before, `${status}: nothing was written`);
+      }
+    });
+
+    await t.test('REQ42 concurrent withdrawals succeed exactly once', async () => {
+      await reset();
+      assert.equal((await submit(A, await bodyFor(A, 'Tutorial'))).status, 201);
+      const request = await SlotChangeRequest.findOne().lean();
+      const results = await Promise.all([1, 2, 3, 4].map(() => withdraw(A, request._id)));
+      assert.deepEqual(results.map(r => r.status).sort(), [200, 409, 409, 409], JSON.stringify(results.map(r => r.body)));
+      assert.equal(await RequestHistory.countDocuments({ request: request._id, action: 'SlotChangeWithdrawn' }), 1);
+    });
+
+    await t.test("REQ42 a student cannot withdraw another student's request; other roles are refused", async () => {
+      await reset();
+      assert.equal((await submit(B, await bodyFor(B, 'Lecture'))).status, 201);
+      const request = await SlotChangeRequest.findOne().lean();
+      const foreign = await withdraw(A, request._id);
+      assert.equal(foreign.status, 404);
+      assert.equal(foreign.body.message, 'Slot-change request not found.');
+      assert.equal((await withdraw(A, new mongoose.Types.ObjectId())).status, 404);
+      assert.equal((await withdraw(N, request._id)).status, 403);
+      for (const who of [advisor, coordinator]) assert.equal((await withdraw(who, request._id)).status, 403, who.key);
+      assert.equal((await withdraw(null, request._id)).status, 401);
+      assert.equal((await withdraw(A, 'not-an-id')).status, 400);
+      assert.equal((await SlotChangeRequest.findById(request._id).lean()).status, 'Pending');
+    });
+
+    await t.test('REQ42 a pending request can still be withdrawn after the deadline', async () => {
+      await reset();
+      assert.equal((await submit(A, await bodyFor(A, 'Lab'))).status, 201);
+      const request = await SlotChangeRequest.findOne().lean();
+      await AcademicTerm.updateOne({ _id: term._id }, { $set: { advisingDeadline: new Date(Date.now() - 60000) } });
+      assert.equal((await withdraw(A, request._id)).status, 200);
     });
   } finally {
     if (server) await new Promise(resolve => { server.close(resolve); server.closeAllConnections(); });

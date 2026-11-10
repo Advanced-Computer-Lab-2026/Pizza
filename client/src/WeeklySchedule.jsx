@@ -37,6 +37,7 @@ export default function WeeklySchedule({ role, studentId = '', onError, onBack }
   // REQ 35-39: a new or withdrawn swap request only reloads the swap sections; a completed swap reloads the schedule.
   const [swapRevision, setSwapRevision] = useState(0);
   // REQ 40-41: a new slot-change request reloads only the request list.
+  // REQ 42: a withdrawal reloads the schedule too, so that component can be requested again.
   const [slotRevision, setSlotRevision] = useState(0);
   const requestKey = `${target}:${revision}`;
   const swapKey = `${requestKey}:${swapRevision}`;
@@ -105,7 +106,8 @@ export default function WeeklySchedule({ role, studentId = '', onError, onBack }
             <OpenSwapRequests key={`open:${swapKey}`} onError={onError} onCompleted={() => setRevision(value => value + 1)} /></>}
       </>}
       {role === 'Student' && data.student.studentType === 'Advising' &&
-        <SlotChangeRequests key={`slots:${requestKey}:${slotRevision}`} onError={onError} />}
+        <SlotChangeRequests key={`slots:${requestKey}:${slotRevision}`} onError={onError}
+          onWithdrawn={() => setRevision(value => value + 1)} />}
       {role === 'Student' && data.student.studentType === 'Normal' &&
         <SwapRequestHistory key={`history:${swapKey}`} onError={onError} onWithdrawn={() => setSwapRevision(value => value + 1)} />}
     </>}

@@ -4,11 +4,12 @@ export function showToast(message, tone = 'success') {
   }
 }
 
-export function askToConfirm(message, { title = 'Confirm this action', destructive = false } = {}) {
+// confirmLabel/cancelLabel let a dialog name its actions (e.g. "Withdraw request" / "Keep request").
+export function askToConfirm(message, { title = 'Confirm this action', destructive = false, confirmLabel = 'Confirm action', cancelLabel = 'Cancel' } = {}) {
   if (typeof window === 'undefined') return Promise.resolve(false);
   return new Promise(resolve => {
     window.dispatchEvent(new CustomEvent('portal:confirm', {
-      detail: { message, title, destructive, resolve }
+      detail: { message, title, destructive, confirmLabel, cancelLabel, resolve }
     }));
   });
 }

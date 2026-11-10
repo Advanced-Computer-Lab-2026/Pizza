@@ -49,6 +49,17 @@ export function responseText(request) {
   return request.response?.note || `No response note was provided with this ${request.status === 'Approved' ? 'approval' : 'rejection'}.`;
 }
 
+// REQ 42: only a Pending request may be withdrawn.
+export const canWithdraw = request => request?.status === 'Pending';
+
+// The confirmation text names exactly which request is withdrawn and what happens next.
+export function withdrawConfirmation(request) {
+  const current = slotLabel(request.currentSlot);
+  return `Withdraw your request to change the ${requestTitle(request)}${current ? ` (${current})` : ''}? ` +
+    'Your Advisor or Coordinator will no longer review it and your current group stays as it is. ' +
+    'A withdrawn request cannot be reopened, but you can submit a new one while your schedule is open for review.';
+}
+
 export function termLabel(term) {
   if (!term) return 'Unknown term';
   const name = term.season && term.year ? `${term.season} ${term.year}` : '';

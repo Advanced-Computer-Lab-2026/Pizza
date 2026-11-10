@@ -52,3 +52,20 @@ test('REQ41 labels terms and dates', () => {
   assert.equal(formatDateTime('not a date'), null);
   assert.ok(formatDateTime('2026-11-10T10:00:00.000Z'));
 });
+
+// REQ 42 withdrawal helpers.
+import { canWithdraw, withdrawConfirmation } from '../src/slotChangeRequestFormat.js';
+
+test('REQ42 only a Pending request offers withdrawal', () => {
+  assert.equal(canWithdraw(request('Pending')), true);
+  for (const status of ['Approved', 'Rejected', 'Withdrawn']) assert.equal(canWithdraw(request(status)), false, status);
+  assert.equal(canWithdraw(null), false);
+});
+
+test('REQ42 the confirmation names the request and says the current group stays', () => {
+  const text = withdrawConfirmation(request('Pending'));
+  assert.match(text, /MATH103 · Lecture/);
+  assert.match(text, /Group 1 — Sunday/);
+  assert.match(text, /current group stays/);
+  assert.match(withdrawConfirmation(request('Pending', { currentSlot: null })), /^Withdraw your request to change the MATH103 · Lecture\?/);
+});

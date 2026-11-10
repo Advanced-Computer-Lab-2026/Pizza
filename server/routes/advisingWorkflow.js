@@ -13,6 +13,7 @@ const lock = require('../services/schedulingLock');
 const seats = require('../services/draftSeats');
 const { populateForView, resolveCalendar, slotChangeBlocker, assignedSlots } = require('../services/scheduleView');
 const { slotChangeStatuses, slotChangeItem } = require('../services/slotChangeRequestHistory');
+const { withdrawSlotChangeRequest } = require('../services/withdrawSlotChangeRequest');
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
 const validId = value => typeof value === 'string' && mongoose.isObjectIdOrHexString(value);
 const text = value => typeof value === 'string' && value.trim().length > 0 && value.trim().length <= 2000;
@@ -124,6 +125,11 @@ router.get('/me/slot-changes', handle(['Student'], async (req, res) => {
     .sort({ submittedAt: -1, _id: -1 }).lean();
   const items = requests.map(slotChangeItem).filter(Boolean);
   res.json({ requests: items, message: items.length ? null : 'You have not submitted any slot-change requests yet.' });
+}));
+
+// REQ 42: the signed-in advising student withdraws their own Pending slot-change request.
+router.post('/me/slot-changes/:requestId/withdraw', handle(['Student'], async (req, res) => {
+  res.json(await withdrawSlotChangeRequest({ requestId: req.params.requestId, userId: req.user._id }));
 }));
 
 router.post('/students/:id/mandatory-removals', handle(['Advisor'], async (req, res) => {

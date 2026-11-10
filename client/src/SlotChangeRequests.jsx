@@ -2,19 +2,46 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
 import {
   slotChangeStatuses, slotChangeStatusInfo, statusCounts, filterByStatus, requestTitle, slotLabel,
-  replacementLabel, responderLabel, responseText, termLabel, formatDateTime
+  replacementLabel, responderLabel, responseText, termLabel, formatDateTime, canWithdraw, withdrawConfirmation
 } from './slotChangeRequestFormat';
+import ActionButton from './ui/ActionButton';
+import { askToConfirm } from './ui/feedback';
 import './SwapRequestHistory.css';
 
 // REQ 41: the signed-in advising student's slot-change requests, their statuses and the staff response.
-// Read only; the shared request-history styles keep it consistent with the other request lists.
-export default function SlotChangeRequests({ onError }) {
+// REQ 42: a Pending request can be withdrawn from its card.
+// The shared request-history styles keep it consistent with the other request lists.
+export default function SlotChangeRequests({ onError, onWithdrawn }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState('All');
   const [revision, setRevision] = useState(0);
   const refresh = useCallback(() => { setLoading(true); setRevision(value => value + 1); }, []);
+  const [withdrawingId, setWithdrawingId] = useState('');
+  const [withdrawError, setWithdrawError] = useState({ id: '', message: '' });
+
+  const withdraw = async request => {
+    if (withdrawingId) return;
+    const confirmed = await askToConfirm(withdrawConfirmation(request), {
+      title: 'Withdraw slot-change request?', destructive: true, confirmLabel: 'Withdraw request', cancelLabel: 'Keep request'
+    });
+    if (!confirmed) return;
+    setWithdrawingId(request.id);
+    setWithdrawError({ id: '', message: '' });
+    try {
+      // The shared API helper shows the success message; the schedule and this list then reload.
+      await api(`/schedules/me/slot-changes/${encodeURIComponent(request.id)}/withdraw`, { method: 'POST' });
+      if (onWithdrawn) onWithdrawn(); else refresh();
+    } catch (err) {
+      if (err.status === 401) { onError?.(err); return; }
+      // The request may have been decided or withdrawn meanwhile: show why, then its current status.
+      setWithdrawError({ id: request.id, message: err.message });
+      if (err.status === 409 || err.status === 404) refresh();
+    } finally {
+      setWithdrawingId('');
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -45,6 +72,8 @@ export default function SlotChangeRequests({ onError }) {
     {!loading && error && <div role="alert" className="alert error">{error} <button type="button" onClick={refresh}>Try again</button></div>}
     {!loading && !error && requests.length === 0 &&
       <p role="status" className="swap-history-empty">{data?.message || 'You have not submitted any slot-change requests yet.'}</p>}
+    {!loading && withdrawError.message && !requests.some(request => request.id === withdrawError.id && canWithdraw(request)) &&
+      <div role="alert" className="alert error">{withdrawError.message}</div>}
     {!loading && !error && requests.length > 0 && <>
       <div className="swap-history-filters" role="group" aria-label="Filter by status">
         {['All', ...slotChangeStatuses].map(option => <button key={option} type="button" aria-pressed={filter === option}
@@ -55,12 +84,14 @@ export default function SlotChangeRequests({ onError }) {
       <p role="status" className="muted">{shown.length} {shown.length === 1 ? 'request' : 'requests'}{filter === 'All' ? '' : ` with status ${filter}`}</p>
       {shown.length === 0
         ? <p className="swap-history-empty">You have no {filter.toLowerCase()} slot-change requests.</p>
-        : <ul className="swap-history-list">{shown.map(request => <SlotChangeCard key={request.id} request={request} />)}</ul>}
+        : <ul className="swap-history-list">{shown.map(request => <SlotChangeCard key={request.id} request={request}
+          withdrawing={withdrawingId === request.id} busy={Boolean(withdrawingId)} onWithdraw={withdraw}
+          error={withdrawError.id === request.id ? withdrawError.message : ''} />)}</ul>}
     </>}
   </section>;
 }
 
-function SlotChangeCard({ request }) {
+function SlotChangeCard({ request, withdrawing, busy, onWithdraw, error }) {
   const info = slotChangeStatusInfo[request.status] || {};
   const submitted = formatDateTime(request.submittedAt);
   const responded = formatDateTime(request.response?.respondedAt || request.resolvedAt);
@@ -84,5 +115,11 @@ function SlotChangeCard({ request }) {
     </dl>
     <p className="swap-history-note"><strong>{decided ? 'Response:' : 'Status:'}</strong> {responseText(request)}</p>
     <p className="muted swap-history-hint">{info.hint}</p>
+    {canWithdraw(request) && <div className="swap-history-actions">
+      <ActionButton type="button" className="danger" icon="trash" onClick={() => onWithdraw(request)} disabled={busy}
+        title={busy && !withdrawing ? 'Wait for the current withdrawal to finish.' : undefined}
+        aria-busy={withdrawing}>{withdrawing ? 'Withdrawing…' : 'Withdraw request'}</ActionButton>
+      {error && <p role="alert" className="swap-history-error">{error}</p>}
+    </div>}
   </li>;
 }
