@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { api } from './api';
+import { csvBlob } from './csv';
+import { api, saveFile } from './api';
 import { egp } from './extraHoursRequest';
 import { askToConfirm } from './ui/feedback';
 import ActionButton from './ui/ActionButton';
@@ -72,6 +73,14 @@ export default function FinancialRecords({ role, onBack }) {
         <label>Settlement option<select {...bind('option')}><option value="">All options</option>{['Wallet','Gateway','Deferred'].map(o => <option key={o}>{o}</option>)}</select></label>
         <label>Status<select {...bind('status')}><option value="">All statuses</option>{[...new Set(records?.map(r => r.status))].sort().map(s => <option key={s}>{s}</option>)}</select></label>
       </div>
+      {['Administrator', 'Coordinator'].includes(role) && visible.length > 0 &&
+        <ActionButton type="button" className="secondary" onClick={() => saveFile({
+          filename: 'extra-hours-financial-records.csv',
+          blob: csvBlob([
+            ['Student ID', 'Request ID', 'Amount (EGP)', 'Settlement option', 'Reference', 'Gateway reference', 'Date', 'Status'],
+            ...visible.map(r => [r.studentId, r.request, r.amount, r.option, r.reference, r.gatewayReference, formatDate(r.date), r.status])
+          ])
+        })}>Export displayed records (CSV)</ActionButton>}
       {error ? <p role="alert">{error}</p> : !records ? <p role="status">Loading financial records…</p> : !visible.length ? <p>No matching financial records.</p> :
         <div className="extra-hours-table"><table><thead><tr>{Object.keys(fields(visible[0])).map(k => <th key={k}>{k}</th>)}<th>Details</th></tr></thead>
           <tbody>{visible.map(r => <tr key={r._id}>{Object.entries(fields(r)).map(([k,v]) => <td key={k}>{v}</td>)}
