@@ -64,7 +64,7 @@ async function main() {
       } else if (endpoint === '/schedules/me') {
         const isFinal = schedule?.status === 'Processed';
         const slots = offering.slots.filter(slot => fields.some(field => schedule?.courses[0][field] === slot.slotId));
-        const options = slots.map(slot => ({ offering: offering._id, courseCode: course.courseCode, type: slot.type,
+        const options = slots.map(slot => ({ offering: offering._id, course: course._id, courseCode: course.courseCode, type: slot.type,
           groupNumber: slot.groupNumber, slotId: slot.slotId }));
         data = { student, term, schedule: isFinal || schedule?.status === 'ReadyForReview' ? {
           status: schedule.status, version: schedule.version, isFinal, issues: [], daysOff: [],
@@ -191,8 +191,8 @@ async function main() {
     await form.getByLabel('Preference note (optional)').fill('Prefer Monday');
     await form.getByRole('button', { name: 'Submit slot-change request' }).click();
     await form.getByText('Slot-change request submitted.', { exact: true }).waitFor();
-    assert.deepEqual(slotRequests, [{ scheduleId: schedule._id, expectedVersion: schedule.version,
-      offering: offering._id, fromSlotId: 'L4', preferenceNote: 'Prefer Monday' }]);
+    assert.deepEqual(slotRequests, [{ scheduleId: schedule._id, expectedVersion: schedule.version, course: course._id,
+      componentType: 'Lecture', offering: offering._id, fromSlotId: 'L4', preferenceNote: 'Prefer Monday' }]);
     assert.equal(schedule.courses[0].lectureSlotId, 'L4');
     expired = true;
     await page.getByRole('button', { name: 'Refresh', exact: true }).click();

@@ -40,6 +40,12 @@ const RequestSchema = new mongoose.Schema({
 RequestSchema.index({ student: 1, term: 1, status: 1 });
 RequestSchema.index({ requestType: 1, submittedAt: -1, _id: -1 });
 RequestSchema.index({ submittedBy: 1, requestType: 1, submittedAt: -1 });
+// REQ 35: a normal student may have only one active (Pending) whole-schedule swap request per term.
+RequestSchema.index({ student: 1, term: 1 }, {
+  unique: true,
+  name: 'one_active_whole_swap_per_student_term',
+  partialFilterExpression: { requestType: 'WholeSwap', status: 'Pending' }
+});
 
 const Request = mongoose.model('Request', RequestSchema);
 
@@ -48,7 +54,19 @@ const Request = mongoose.model('Request', RequestSchema);
 const WholeSwapRequest = Request.discriminator('WholeSwap', new mongoose.Schema({
   currentSchedule: { type: mongoose.Schema.Types.ObjectId, ref: 'Schedule' },
   currentGroup: String,
-  desiredGroups: [String]
+  desiredGroups: [String],
+  // REQ 35: the complete current schedule copied from the processed record at submission.
+  // Older requests have no snapshot.
+  currentCourses: {
+    type: [new mongoose.Schema({
+      course: { type: mongoose.Schema.Types.ObjectId, ref: 'Course' },
+      offering: { type: mongoose.Schema.Types.ObjectId, ref: 'CourseOffering' },
+      lectureSlotId: String,
+      tutorialSlotId: String,
+      labSlotId: String
+    }, { _id: false })],
+    default: undefined
+  }
 }));
 
 const SlotChangeRequest = Request.discriminator('SlotChange', new mongoose.Schema({

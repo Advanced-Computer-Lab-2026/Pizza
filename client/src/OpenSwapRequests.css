@@ -1,0 +1,10 @@
+.open-swap-requests { margin: 32px 0; padding: 24px 0; border-top: 1px solid var(--line); }
+.open-swap-heading { display: flex; justify-content: space-between; align-items: start; gap: 16px; }
+.open-swap-heading h2 { margin: 0 0 8px; font-size: 22px; }
+.open-swap-heading p { margin: 0 0 18px; }
+.open-swap-heading button { white-space: nowrap; border: 1px solid var(--line); background: white; border-radius: 6px; padding: 10px 14px; cursor: pointer; }
+.open-swap-heading button:disabled { opacity: .6; cursor: wait; }
+.open-swap-requests label { display: block; margin: 14px 0 8px; font-weight: 600; }
+.open-swap-requests select { width: 100%; max-width: 500px; padding: 12px; border: 1px solid var(--line); border-radius: 6px; background: white; color: inherit; }
+.open-swap-preview { margin-top: 24px; }
+@media (max-width: 600px) { .open-swap-heading { flex-direction: column; } .open-swap-heading button { width: 100%; } }

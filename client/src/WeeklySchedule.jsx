@@ -7,7 +7,10 @@ import './WeeklySchedule.css';
 
 import WeeklyCalendar from './WeeklyCalendar';
 import SwapDestinations from './SwapDestinations';
+import OpenSwapRequests from './OpenSwapRequests';
+import SwapRequestHistory from './SwapRequestHistory';
 import SlotChangeForm from './SlotChangeForm';
+import SlotChangeRequests from './SlotChangeRequests';
 import { canExportSchedule, downloadSchedule, printSchedule } from './scheduleExport';
 const statusNames = {
   ScheduleAssigned: 'Schedule assigned',
@@ -31,7 +34,13 @@ export default function WeeklySchedule({ role, studentId = '', onError, onBack }
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
+  // REQ 35-39: a new or withdrawn swap request only reloads the swap sections; a completed swap reloads the schedule.
+  const [swapRevision, setSwapRevision] = useState(0);
+  // REQ 40-41: a new slot-change request reloads only the request list.
+  // REQ 42: a withdrawal reloads the schedule too, so that component can be requested again.
+  const [slotRevision, setSlotRevision] = useState(0);
   const requestKey = `${target}:${revision}`;
+  const swapKey = `${requestKey}:${swapRevision}`;
 
   useEffect(() => {
     if (!target) return;
@@ -91,10 +100,16 @@ export default function WeeklySchedule({ role, studentId = '', onError, onBack }
         <WeeklyCalendar schedule={schedule} />
         <RegisteredCourses registration={schedule.registeredCourses} />
         {schedule.slotChange?.options.length > 0 && <SlotChangeForm key={requestKey}
-          slotChange={schedule.slotChange} version={schedule.version} onError={onError} />}
+          slotChange={schedule.slotChange} version={schedule.version} onError={onError} onSubmitted={() => setSlotRevision(value => value + 1)} />}
         {role === 'Student' && data.student.studentType === 'Normal' && schedule.isFinal &&
-          <SwapDestinations key={requestKey} onError={onError} />}
+          <><SwapDestinations key={swapKey} onError={onError} onSubmitted={() => setSwapRevision(value => value + 1)} />
+            <OpenSwapRequests key={`open:${swapKey}`} onError={onError} onCompleted={() => setRevision(value => value + 1)} /></>}
       </>}
+      {role === 'Student' && data.student.studentType === 'Advising' &&
+        <SlotChangeRequests key={`slots:${requestKey}:${slotRevision}`} onError={onError}
+          onWithdrawn={() => setRevision(value => value + 1)} />}
+      {role === 'Student' && data.student.studentType === 'Normal' &&
+        <SwapRequestHistory key={`history:${swapKey}`} onError={onError} onWithdrawn={() => setSwapRevision(value => value + 1)} />}
     </>}
   </section>;
 }

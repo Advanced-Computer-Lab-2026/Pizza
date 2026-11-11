@@ -14,6 +14,10 @@
 .registered-courses { margin: 24px 0; padding: 20px; background: white; border: 1px solid var(--line); border-radius: 8px; }
 .registered-courses h2 { font-size: 20px; margin: 0 0 16px; }
 .registered-courses-scroll { overflow-x: auto; }
+/* REQ 40: the current group selected for a slot-change request. */
+.slot-change-current { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px 16px; margin: 0; padding: 12px; border-radius: 6px; background: #f8f8fb; }
+.slot-change-current dt { font-size: 12px; text-transform: uppercase; letter-spacing: .03em; opacity: .7; }
+.slot-change-current dd { margin: 2px 0 0; font-weight: 600; overflow-wrap: anywhere; }
 .registered-courses table { width: 100%; border-collapse: collapse; text-align: left; font-size: 14px; }
 .registered-courses caption { text-align: left; color: var(--muted); margin-bottom: 12px; }
 .registered-courses th, .registered-courses td { padding: 12px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }

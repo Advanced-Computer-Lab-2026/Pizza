@@ -76,10 +76,26 @@ function studentCanView(student, schedule, calendar) {
   return review.requiredCourses.every(course => assigned.has(idOf(course)));
 }
 
-function canRequestSlotChange(student, schedule, term, calendar) {
-  return student.studentType === 'Advising' && schedule.status === 'ReadyForReview' &&
-    Boolean(term.advisingDeadline && new Date() <= new Date(term.advisingDeadline)) &&
-    studentCanView(student, schedule, calendar);
+// REQ 40: why a slot-change request cannot be submitted now, or null when it can.
+// Only a completed schedule that is Ready for Student Review, before the advising deadline.
+const slotChangeMessages = {
+  notAdvising: 'Only advising students can request a slot change.',
+  notReady: 'Slot changes can only be requested while your schedule is ready for student review.',
+  deadline: 'The advising deadline has passed. Slot-change requests are closed.',
+  notVisible: 'Your completed schedule is not available for review.'
+};
+
+function slotChangeBlocker(student, schedule, term, calendar, now = new Date()) {
+  if (student?.studentType !== 'Advising') return slotChangeMessages.notAdvising;
+  if (schedule?.status !== 'ReadyForReview') return slotChangeMessages.notReady;
+  const deadline = term?.advisingDeadline ? new Date(term.advisingDeadline) : null;
+  if (!deadline || Number.isNaN(deadline.getTime()) || now > deadline) return slotChangeMessages.deadline;
+  if (!studentCanView(student, schedule, calendar)) return slotChangeMessages.notVisible;
+  return null;
+}
+
+function canRequestSlotChange(student, schedule, term, calendar, now = new Date()) {
+  return slotChangeBlocker(student, schedule, term, calendar, now) === null;
 }
 
 // One option per assigned component, even when its group meets multiple times.
@@ -88,9 +104,11 @@ function assignedSlots(schedule) {
     const slot = entry.offering.slots.find(slot => slot.slotId === entry[field] && slot.type === type);
     return {
       offering: idOf(entry.offering), course: idOf(entry.course), courseCode: entry.course.courseCode,
-      type, slotId: slot.slotId, groupNumber: slot.groupNumber
+      courseName: entry.course.title, type, slotId: slot.slotId, groupNumber: slot.groupNumber,
+      meetings: meetingsFor(slot).map(({ day, startTime, endTime, room }) => ({ day, startTime, endTime, room }))
     };
   }));
 }
 
-module.exports = { populateForView, resolveCalendar, studentCanView, canRequestSlotChange, assignedSlots, reviewStatuses };
+module.exports = { populateForView, resolveCalendar, studentCanView, canRequestSlotChange, slotChangeBlocker, slotChangeMessages,
+  assignedSlots, reviewStatuses };

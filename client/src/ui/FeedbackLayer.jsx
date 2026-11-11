@@ -65,8 +65,8 @@ export default function FeedbackLayer() {
         <h2 id="confirm-heading">{confirmation.title}</h2>
         <p id="confirm-description">{confirmation.message}</p>
         <div className="confirm-actions">
-          <button type="button" className="secondary" autoFocus onClick={() => finish(false)}>Cancel</button>
-          <button type="button" className={confirmation.destructive ? 'danger' : 'primary'} onClick={() => finish(true)}>Confirm action</button>
+          <button type="button" className="secondary" autoFocus onClick={() => finish(false)}>{confirmation.cancelLabel || 'Cancel'}</button>
+          <button type="button" className={confirmation.destructive ? 'danger' : 'primary'} onClick={() => finish(true)}>{confirmation.confirmLabel || 'Confirm action'}</button>
         </div>
       </>}
     </dialog>

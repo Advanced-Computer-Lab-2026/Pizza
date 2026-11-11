@@ -11,7 +11,12 @@ const { matchesAdvisingGroup } = require('../services/advisingOfferingEligibilit
 const transaction = require('../services/transactions');
 const lock = require('../services/schedulingLock');
 const seats = require('../services/draftSeats');
-const { populateForView, resolveCalendar, canRequestSlotChange, assignedSlots } = require('../services/scheduleView');
+const { populateForView, resolveCalendar, slotChangeBlocker, assignedSlots } = require('../services/scheduleView');
+const { slotChangeStatuses, slotChangeItem } = require('../services/slotChangeRequestHistory');
+const { withdrawSlotChangeRequest } = require('../services/withdrawSlotChangeRequest');
+const { listSlotChangeRequestsForStaff } = require('../services/slotChangeReviewList');
+const { getSlotChangeComparison } = require('../services/slotChangeComparison');
+const { decideSlotChangeRequest } = require('../services/decideSlotChangeRequest');
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
 const validId = value => typeof value === 'string' && mongoose.isObjectIdOrHexString(value);
 const text = value => typeof value === 'string' && value.trim().length > 0 && value.trim().length <= 2000;
@@ -60,37 +65,91 @@ router.get('/students/:id/advising-summary', handle(['Advisor', 'Coordinator', '
   res.json({ ...summary, term: { termCode: term.termCode, season: term.season }, mandatoryCourses: catalogue.filter(c => rules.mandatory.includes(id(c))).map(c => ({ ...c, removalCases: removalCases(rules, id(c)) })) });
 }));
 
+// REQ 40: an advising student asks staff to change one assigned lecture, tutorial or lab group in
+// their completed schedule. The request identifies the course, component type and current group;
+// the schedule and seat counts are not changed here (staff decide under REQ 48).
+const slotChangeFields = ['scheduleId', 'expectedVersion', 'course', 'componentType', 'offering', 'fromSlotId', 'preferenceNote'];
+const componentTypes = ['Lecture', 'Tutorial', 'Lab'];
 router.post('/me/slot-changes', handle(['Student'], async (req, res) => {
-  const { scheduleId, expectedVersion, offering, fromSlotId, preferenceNote = '' } = req.body;
+  const { scheduleId, expectedVersion, course, componentType, offering, fromSlotId, preferenceNote = '' } = req.body;
+  if (Object.keys(req.body).some(key => !slotChangeFields.includes(key))) fail('Enter valid slot-change request details.');
+  if (!componentTypes.includes(componentType)) fail('Select a valid component type: Lecture, Tutorial or Lab.');
   if (!validId(scheduleId) || !Number.isSafeInteger(expectedVersion) || expectedVersion < 1 ||
-      !validId(offering) || !text(fromSlotId) || typeof preferenceNote !== 'string' || preferenceNote.length > 2000 ||
-      Object.keys(req.body).some(key => !['scheduleId', 'expectedVersion', 'offering', 'fromSlotId', 'preferenceNote'].includes(key))) {
-    fail('Select one assigned group and enter an optional note of up to 2,000 characters.');
+      !validId(course) || !validId(offering) || !text(fromSlotId)) {
+    fail('Select one assigned course group from your schedule.');
   }
+  if (typeof preferenceNote !== 'string' || preferenceNote.trim().length > 2000) fail('The preference note must be text of up to 2,000 characters.');
 
-  await transaction(async session => {
+  const result = await transaction(async session => {
     const student = await Student.findOne({ user: req.user._id, studentType: 'Advising' }).session(session);
     if (!student) fail('Only advising students can request a slot change.', 403);
     const term = await currentTerm.getCurrentTerm();
     if (!term) fail('No current academic term is configured.', 409);
     await lock([term._id], session);
+    // Only the signed-in student's own schedule is ever loaded; any other ID is reported as not found.
     const schedule = await populateForView(Schedule.findOne({ student: student._id, term: term._id }).session(session));
-    if (!schedule || id(schedule) !== scheduleId.toLowerCase() || schedule.version !== expectedVersion) {
-      fail('Your schedule changed. Refresh it before requesting a slot change.', 409);
+    if (!schedule || id(schedule) !== scheduleId.toLowerCase()) fail('Your schedule was not found. Refresh it and try again.', 404);
+    if (schedule.version !== expectedVersion) fail('Your schedule changed. Refresh it before requesting a slot change.', 409);
+    const blocker = slotChangeBlocker(student, schedule, term, resolveCalendar(schedule));
+    if (blocker) fail(blocker, 409);
+    const slot = assignedSlots(schedule).find(slot => slot.offering === offering.toLowerCase() &&
+      slot.course === course.toLowerCase() && slot.type === componentType && slot.slotId === fromSlotId);
+    if (!slot) fail('The selected course group is not assigned in your current schedule.', 409);
+    // One pending request per course component; the term lock above serializes concurrent submissions.
+    if (await SlotChangeRequest.exists({ student: student._id, term: term._id, course: slot.course,
+      componentType: slot.type, status: 'Pending' }).session(session)) {
+      fail(`You already have a pending change request for the ${slot.courseCode} ${slot.type.toLowerCase()}.`, 409);
     }
-    if (!canRequestSlotChange(student, schedule, term, resolveCalendar(schedule))) {
-      fail('Slot changes can only be requested for schedules ready for student review before the advising deadline.', 409);
-    }
-    const slot = assignedSlots(schedule).find(slot => slot.offering === offering.toLowerCase() && slot.slotId === fromSlotId);
-    if (!slot) fail('Select a group assigned in your current schedule.', 409);
-    const filter = { student: student._id, term: term._id, offering: slot.offering, fromSlotId: slot.slotId, status: 'Pending' };
-    if (await SlotChangeRequest.exists(filter).session(session)) fail('A change request for this group is already pending.', 409);
+    const note = preferenceNote.trim();
     const [request] = await SlotChangeRequest.create([{
-      ...filter, course: slot.course, componentType: slot.type, preferenceNote: preferenceNote.trim(), submittedBy: req.user._id
+      student: student._id, term: term._id, course: slot.course, componentType: slot.type, offering: slot.offering,
+      fromSlotId: slot.slotId, ...(note && { preferenceNote: note }), submittedBy: req.user._id, status: 'Pending'
     }], { session });
     await audit(request, req.user._id, undefined, session);
+    return { request, slot };
   });
-  res.status(201).json({ message: 'Slot-change request submitted. Your assigned group stays in place while it is pending.' });
+  const { request, slot } = result;
+  res.status(201).json({
+    message: 'Slot-change request submitted. Your assigned group stays in place while it is pending.',
+    request: { id: String(request._id), status: request.status, courseCode: slot.courseCode, componentType: slot.type,
+      fromSlotId: slot.slotId, groupNumber: slot.groupNumber, preferenceNote: request.preferenceNote || '', submittedAt: request.submittedAt }
+  });
+}));
+
+// REQ 41: the signed-in advising student's own slot-change requests with their status and the
+// Advisor or Coordinator response. The student always comes from the session; nothing is changed.
+router.get('/me/slot-changes', handle(['Student'], async (req, res) => {
+  const student = await Student.findOne({ user: req.user._id, studentType: 'Advising' }).select('_id').lean();
+  if (!student) fail('Only advising students can view slot-change requests.', 403);
+  const requests = await SlotChangeRequest.find({ student: student._id, status: { $in: slotChangeStatuses } })
+    .select('status term course componentType offering fromSlotId approvedSlotId preferenceNote responseNote submittedAt resolvedAt resolvedBy')
+    .populate('term', 'termCode season year').populate('course', 'courseCode title')
+    .populate('offering', 'slots').populate('resolvedBy', 'role fullName')
+    .sort({ submittedAt: -1, _id: -1 }).lean();
+  const items = requests.map(slotChangeItem).filter(Boolean);
+  res.json({ requests: items, message: items.length ? null : 'You have not submitted any slot-change requests yet.' });
+}));
+
+// REQ 42: the signed-in advising student withdraws their own Pending slot-change request.
+router.post('/me/slot-changes/:requestId/withdraw', handle(['Student'], async (req, res) => {
+  res.json(await withdrawSlotChangeRequest({ requestId: req.params.requestId, userId: req.user._id }));
+}));
+
+// REQ 43: Advisors see slot-change requests from their assigned advising students; Coordinators see all.
+router.get('/slot-change-requests', handle(['Advisor', 'Coordinator'], async (req, res) => {
+  res.json(await listSlotChangeRequestsForStaff({ user: req.user, query: req.query }));
+}));
+
+// REQ 47: compare the requested slot with same-component alternatives using live seats and the
+// student's current advising timetable. The service rechecks the request's staff visibility.
+router.get('/slot-change-requests/:requestId/comparison', handle(['Advisor', 'Coordinator'], async (req, res) => {
+  res.json(await getSlotChangeComparison({ requestId: req.params.requestId, user: req.user }));
+}));
+
+// REQ 48: approve one exact replacement group or reject the request. Approval rechecks and commits
+// the schedule, both seat counts, request status and history within the same term-locked transaction.
+router.post('/slot-change-requests/:requestId/decision', handle(['Advisor', 'Coordinator'], async (req, res) => {
+  res.json(await decideSlotChangeRequest({ requestId: req.params.requestId, user: req.user, body: req.body }));
 }));
 
 router.post('/students/:id/mandatory-removals', handle(['Advisor'], async (req, res) => {
