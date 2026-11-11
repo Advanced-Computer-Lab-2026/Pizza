@@ -140,15 +140,15 @@ export default function SlotChangeReviewList({ role, onError }) {
                 <thead><tr><th scope="col">Group</th><th scope="col">Availability</th><th scope="col">Meetings</th><th scope="col">Seats</th><th scope="col">Timetable clashes</th></tr></thead>
                 <tbody>{comparison.alternatives.map(slot => {
                   const seatText = slot.seatCountKnown
-                    ? `${slot.assignedCount} assigned of ${slot.maxCapacity}; ${slot.remainingSeats} remaining`
+                    ? `${slot.remainingSeats} remaining`
                     : 'Seat availability unavailable';
                   return <tr key={slot.slotId} className={slot.isCurrent ? 'is-current-slot' : undefined}>
-                    <th scope="row">Group {slot.groupNumber ?? slot.slotId}{slot.isCurrent && <span className="cell-meta">Current group</span>}</th>
+                    <th scope="row">Group {slot.groupNumber ?? slot.slotId}{slot.isCurrent && <span className="slot-change-comparison-label slot-change-comparison-label-current">Current group</span>}</th>
                     <td>{comparisonAvailability(slot)}</td>
                     <td>{slot.meetings.length ? slot.meetings.map(meeting => `${meeting.day} ${meeting.startTime}–${meeting.endTime}, ${meeting.room}`).join(' · ') : 'Meeting details unavailable'}</td>
-                    <td>{seatText}{!slot.isCurrent && slot.seatCountKnown && slot.remainingSeats === 0 && <span className="cell-meta">Full</span>}</td>
+                    <td><div className="slot-change-comparison-seat-summary"><span>{seatText}</span>{!slot.isCurrent && slot.seatCountKnown && slot.remainingSeats === 0 && <span className="slot-change-comparison-label slot-change-comparison-label-full">Full</span>}</div></td>
                     <td>{slot.clashes.length
-                      ? <><ul>{slot.clashes.map((clash, index) => <li key={`${clash.day}-${clash.startTime}-${index}`}>
+                      ? <><span className="slot-change-comparison-label slot-change-comparison-label-clash">Timetable clash</span><ul>{slot.clashes.map((clash, index) => <li key={`${clash.day}-${clash.startTime}-${index}`}>
                         {clash.day} {clash.startTime}–{clash.endTime} overlaps {clash.courseCode} {clash.componentType} group {clash.groupNumber} ({clash.otherStartTime}–{clash.otherEndTime})
                       </li>)}</ul>{!slot.timetableKnown && <span className="cell-meta">Some timetable entries could not be checked.</span>}</>
                       : slot.timetableKnown ? 'No clash' : 'Unable to check'}</td>

@@ -23,6 +23,12 @@
 .slot-change-comparison-table th, .slot-change-comparison-table td { vertical-align: top; }
 .slot-change-comparison-table tr.is-current-slot th { box-shadow: inset 3px 0 var(--gold); }
 .slot-change-comparison-table ul { margin: 0; padding-left: 18px; }
+.slot-change-comparison-seat-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.slot-change-comparison-label { display: inline-flex; align-items: center; border: 1px solid #dbdce4; border-radius: 5px; padding: 3px 7px; background: #f4f4f7; color: #515461; font-size: 11px; font-weight: 650; line-height: 1.4; white-space: nowrap; }
+.slot-change-comparison-label-current { margin-top: 4px; background: #fff7df; color: #785609; border-color: #e9d79f; }
+.slot-change-comparison-label-full, .slot-change-comparison-label-clash { background: #fff0f2; color: #94253b; border-color: #ecc4cd; }
+.slot-change-comparison-table th .slot-change-comparison-label-current { display: flex; width: fit-content; }
+.slot-change-comparison-table td .slot-change-comparison-label-clash { margin-bottom: 6px; }
 .slot-change-decision { display: grid; gap: 12px; margin-top: 20px; }
 .slot-change-decision label { display: grid; gap: 6px; max-width: 560px; font-weight: 600; }
 .slot-change-decision select, .slot-change-decision textarea { width: 100%; min-height: 42px; padding: 9px 10px; border: 1px solid var(--border, #d5d9e0); border-radius: 6px; font: inherit; }
