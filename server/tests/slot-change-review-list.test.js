@@ -76,6 +76,14 @@ async function app(t, role, loggedIn = true) {
   t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
   return {
     profiles,
+    call: async (method, path, body) => {
+      const response = await fetch(`http://127.0.0.1:${server.address().port}/api/schedules${path}`, {
+        method,
+        headers: { 'X-Requested-With': 'GUC-Portal', Cookie: 'guc_session=' + 'a'.repeat(64), ...(body ? { 'Content-Type': 'application/json' } : {}) },
+        ...(body ? { body: JSON.stringify(body) } : {})
+      });
+      return { status: response.status, body: await response.json() };
+    },
     get: async (query = '', path = '/slot-change-requests') => {
       const response = await fetch(`http://127.0.0.1:${server.address().port}/api/schedules${path}${query}`, {
         headers: { 'X-Requested-With': 'GUC-Portal', Cookie: 'guc_session=' + 'a'.repeat(64) }
@@ -105,6 +113,21 @@ test('REQ47 comparison route restricts access to Advisors and Coordinators and v
   const advisor = await app(t, 'Advisor');
   assert.equal((await advisor.get('', path)).status, 400);
   assert.equal(advisor.profiles.mock.callCount(), 0, 'invalid request IDs are rejected before profile lookup');
+});
+
+test('REQ48 decision route restricts roles and validates malformed IDs before reading requests', async t => {
+  const path = '/slot-change-requests/not-an-id/decision';
+  const body = { status: 'Approved', replacementSlotId: 'L2' };
+  assert.equal((await (await app(t, 'Advisor', false)).call('POST', path, body)).status, 401);
+  for (const role of ['Student', 'Administrator']) {
+    const other = await app(t, role);
+    assert.equal((await other.call('POST', path, body)).status, 403, role);
+    assert.equal(other.profiles.mock.callCount(), 0);
+  }
+  const advisor = await app(t, 'Advisor');
+  assert.equal((await advisor.call('POST', path, body)).status, 400);
+  assert.equal((await advisor.call('POST', `/slot-change-requests/${'a'.repeat(24)}/decision`, { status: 'Pending' })).status, 400);
+  assert.equal(advisor.profiles.mock.callCount(), 0, 'invalid input is rejected before reading request or profile data');
 });
 
 test('REQ43 route rejects invalid list options before reading any request', async t => {

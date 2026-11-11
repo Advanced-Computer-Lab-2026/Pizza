@@ -8,15 +8,23 @@ const componentFields = [
   ['lectureSlotId', 'Lecture'], ['tutorialSlotId', 'Tutorial'], ['labSlotId', 'Lab']
 ];
 const requestedField = type => componentFields.find(([, component]) => component === type)?.[0];
+const validDays = new Set(['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']);
+const validTime = value => typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
 
 function slotMeetings(slot) {
   return meetingsFor(slot).filter(meeting => meeting.day && meeting.startTime && meeting.endTime);
 }
 
+function hasCompleteTimetable(slot) {
+  const meetings = meetingsFor(slot);
+  return meetings.length > 0 && meetings.every(meeting => validDays.has(meeting.day) && validTime(meeting.startTime) &&
+    validTime(meeting.endTime) && meeting.startTime < meeting.endTime && typeof meeting.room === 'string' && meeting.room.trim());
+}
+
 function conflictDetails(slot, schedule, request, field) {
   const candidates = slotMeetings(slot);
   const selected = [];
-  let complete = Boolean(schedule);
+  let complete = Boolean(schedule) && hasCompleteTimetable(slot);
 
   for (const entry of schedule?.courses || []) {
     const offering = entry.offering;
@@ -29,7 +37,7 @@ function conflictDetails(slot, schedule, request, field) {
       if (idOf(offering) === idOf(request.offering) && entryField === field) continue;
       if (!entry[entryField]) continue;
       const assigned = offering.slots.find(item => item.slotId === entry[entryField] && item.type === componentType);
-      if (!assigned) {
+      if (!assigned || !hasCompleteTimetable(assigned)) {
         complete = false;
         continue;
       }

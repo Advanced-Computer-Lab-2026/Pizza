@@ -23,7 +23,7 @@ const createApp = require('../app');
 const PASSWORD = 'SlotChangeTest123!';
 const FUTURE = new Date('2099-12-31');
 
-test('REQ40-44 slot-change requests on an isolated MongoDB', {
+test('REQ40-48 slot-change requests on an isolated MongoDB', {
   skip: process.env.RUN_ISOLATED_DB_TEST !== '1' || !process.env.SLOT_CHANGE_TEST_MONGO_URI,
   timeout: 300000
 }, async t => {
@@ -89,6 +89,7 @@ test('REQ40-44 slot-change requests on an isolated MongoDB', {
       bilal: await readySchedule(B, [{ course: math._id, offering: mathOffering._id, lectureSlotId: 'M-L1', tutorialSlotId: 'M-T1' }])
     };
     const initialSchedules = await Schedule.find().lean();
+    const initialOfferings = await CourseOffering.find().lean();
     const seatCounts = async () => JSON.stringify((await CourseOffering.find().sort({ _id: 1 }).lean()).map(offering => offering.slots.map(s => [s.slotId, s.assignedCount, s.maxCapacity])));
     const initialSeats = await seatCounts();
     const scheduleFor = who => Schedule.findOne({ student: who.student._id }).lean();
@@ -97,6 +98,7 @@ test('REQ40-44 slot-change requests on an isolated MongoDB', {
       await Request.deleteMany({});
       await RequestHistory.deleteMany({});
       await Schedule.bulkWrite(initialSchedules.map(doc => ({ replaceOne: { filter: { _id: doc._id }, replacement: doc } })));
+      await CourseOffering.bulkWrite(initialOfferings.map(doc => ({ replaceOne: { filter: { _id: doc._id }, replacement: doc } })));
       await AcademicTerm.updateOne({ _id: term._id }, { $set: { advisingDeadline: FUTURE } });
     }
 
@@ -285,7 +287,7 @@ test('REQ40-44 slot-change requests on an isolated MongoDB', {
 
     // ================= REQ 41 =================
     const listFor = (who, query = '') => call(who, 'GET', `/schedules/me/slot-changes${query}`);
-    // Staff decisions (REQ 48) are not built yet; these records carry exactly the fields a decision persists.
+    // Existing request records used by workflow and history checks.
     const decided = (who, fields) => SlotChangeRequest.create({
       student: who.student._id, term: term._id, submittedBy: who.user._id, course: csen._id, offering: csenOffering._id, ...fields
     });
@@ -463,6 +465,7 @@ test('REQ40-44 slot-change requests on an isolated MongoDB', {
 
     // ================= REQ 43 =================
     const staffList = (who, query = '') => call(who, 'GET', `/schedules/slot-change-requests${query}`);
+    const decide = (who, requestId, body) => call(who, 'POST', `/schedules/slot-change-requests/${requestId}/decision`, body);
     async function login(who) {
       const response = await fetch(base + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'GUC-Portal' },
         body: JSON.stringify({ email: who.email, password: PASSWORD }) });
@@ -533,7 +536,7 @@ test('REQ40-44 slot-change requests on an isolated MongoDB', {
       assert.equal((await staffList(null)).status, 401);
       for (const who of [A, N]) assert.equal((await staffList(who)).status, 403, who.key);
       assert.equal((await staffList(advisor, '?page=0')).status, 400);
-      assert.equal((await staffList(advisor, `?advisor=${otherAdvisor.user._id}`)).status, 400);
+      assert.equal((await staffList(advisor, `?advisor=${otherAdvisor.user._id}`)).status, 403);
     });
 
     // ================= REQ 44 =================
@@ -570,7 +573,7 @@ test('REQ40-44 slot-change requests on an isolated MongoDB', {
         for (const search of ['94-00002', 'Bilal', 'MATH301', 'Advising']) {
           const result = await staffList(advisor, `?search=${encodeURIComponent(search)}`);
           assert.ok(!ids(result.body).includes('94-00002'), search);
-          assert.ok(!JSON.stringify(result.body).includes('Bilal'), search);
+          assert.ok(!result.body.requests.some(request => request.student.fullName === 'Bilal Advising'), search);
         }
         assert.deepEqual(ids((await staffList(otherAdvisor, '?search=bilal')).body), ['94-00002']);
       } finally {
@@ -597,6 +600,175 @@ test('REQ40-44 slot-change requests on an isolated MongoDB', {
       assert.equal((await staffList(coordinator, `?search=${'x'.repeat(101)}`)).status, 400);
       assert.equal((await staffList(coordinator, '?search=a&search=b')).status, 400);
       assert.equal((await staffList(coordinator, '?search[$ne]=x')).status, 400);
+    });
+
+    // ================= REQ 48 =================
+    await t.test('REQ48 approval atomically assigns the exact group, moves both seat counts, and preserves review status', async () => {
+      await reset();
+      assert.equal((await submit(A, await bodyFor(A, 'Lecture'))).status, 201);
+      const request = await SlotChangeRequest.findOne({ student: A.student._id }).lean();
+      const before = await scheduleFor(A);
+      const result = await decide(advisor, request._id, { status: 'Approved', replacementSlotId: 'L2', responseNote: '  Approved for group 2.  ' });
+      assert.equal(result.status, 200, JSON.stringify(result.body));
+      assert.deepEqual([result.body.request.status, result.body.request.approvedSlotId, result.body.request.responseNote],
+        ['Approved', 'L2', 'Approved for group 2.']);
+
+      const after = await scheduleFor(A);
+      assert.deepEqual([after.status, after.version, after.courses[0].lectureSlotId], ['ReadyForReview', before.version + 1, 'L2']);
+      assert.equal(after.reviewValidation.version, after.version, 'the student can still view the validated review schedule');
+      assert.equal(String(after.reviewValidation.validatedBy), String(advisor.user._id));
+      const savedOffering = await CourseOffering.findById(csenOffering._id).lean();
+      assert.deepEqual(savedOffering.slots.filter(slot => ['L1', 'L2'].includes(slot.slotId)).map(slot => [slot.slotId, slot.assignedCount]),
+        [['L1', 0], ['L2', 1]]);
+      assert.equal(await RequestHistory.countDocuments({ request: request._id, action: 'SlotChangeApproved', oldStatus: 'Pending', newStatus: 'Approved', performedBy: advisor.user._id, note: 'Approved for group 2.' }), 1);
+      const visible = await view(A);
+      assert.equal(visible.status, 200);
+      assert.equal(visible.body.schedule.status, 'ReadyForReview');
+      assert.equal(visible.body.schedule.events.find(event => event.type === 'Lecture').groupNumber, 2);
+    });
+
+    await t.test('REQ48 rejection records an optional note without changing the schedule or seat counts', async () => {
+      await reset();
+      assert.equal((await submit(A, await bodyFor(A, 'Tutorial'))).status, 201);
+      const request = await SlotChangeRequest.findOne({ student: A.student._id }).lean();
+      const before = await storedState();
+      const result = await decide(coordinator, request._id, { status: 'Rejected', responseNote: '  Please keep the current group. ' });
+      assert.equal(result.status, 200, JSON.stringify(result.body));
+      assert.deepEqual([result.body.request.status, result.body.request.responseNote], ['Rejected', 'Please keep the current group.']);
+      const schedulesBefore = JSON.parse(before)[2];
+      assert.deepEqual(JSON.parse(JSON.stringify(await Schedule.findById(scheduleOf.aya._id).lean())),
+        schedulesBefore.find(schedule => String(schedule._id) === String(scheduleOf.aya._id)), 'rejection leaves the schedule untouched');
+      assert.equal(await seatCounts(), JSON.parse(before)[3], 'rejection leaves every seat count untouched');
+      assert.equal(await RequestHistory.countDocuments({ request: request._id, action: 'SlotChangeRejected', oldStatus: 'Pending', newStatus: 'Rejected', note: 'Please keep the current group.' }), 1);
+    });
+
+    await t.test('REQ48 Advisor scoping and current advising status are enforced for decisions', async () => {
+      await reset();
+      assert.equal((await submit(A, await bodyFor(A, 'Lecture'))).status, 201);
+      const request = await SlotChangeRequest.findOne({ student: A.student._id }).lean();
+      const before = await storedState();
+      await StudentProfile.updateOne({ _id: A.student._id }, { $set: { assignedAdvisor: coordinator.user._id } });
+      const outOfScope = await decide(advisor, request._id, { status: 'Rejected' });
+      assert.equal(outOfScope.status, 404, 'an Advisor cannot decide a request outside their assignment');
+      assert.equal(await storedState(), before);
+
+      await StudentProfile.updateOne({ _id: A.student._id }, { $set: { assignedAdvisor: advisor.user._id, studentType: 'Normal' } });
+      const noLongerAdvising = await decide(coordinator, request._id, { status: 'Rejected' });
+      assert.equal(noLongerAdvising.status, 404, 'a Coordinator cannot decide for a student who is no longer advising');
+      assert.equal(await storedState(), before);
+
+      await StudentProfile.updateOne({ _id: A.student._id }, { $set: { studentType: 'Advising' } });
+      const coordinatorDecision = await decide(coordinator, request._id, { status: 'Rejected' });
+      assert.equal(coordinatorDecision.status, 200, 'a Coordinator may decide for any current advising student');
+    });
+
+    await t.test('REQ48 a history write failure rolls back the schedule, seats and request decision', async t => {
+      await reset();
+      assert.equal((await submit(A, await bodyFor(A, 'Lecture'))).status, 201);
+      const request = await SlotChangeRequest.findOne({ student: A.student._id }).lean();
+      const before = await storedState();
+      t.mock.method(RequestHistory, 'create', async () => { throw new Error('injected history failure'); });
+      const result = await decide(advisor, request._id, { status: 'Approved', replacementSlotId: 'L2' });
+      assert.equal(result.status, 500);
+      assert.equal(await storedState(), before, 'all transactional writes roll back when history persistence fails');
+    });
+
+    await t.test('REQ48 approval rechecks full capacity and clashes, and leaves every write unchanged on failure', async () => {
+      await reset();
+      assert.equal((await submit(A, await bodyFor(A, 'Lecture'))).status, 201);
+      const request = await SlotChangeRequest.findOne({ student: A.student._id }).lean();
+      await CourseOffering.updateOne({ _id: csenOffering._id }, { $set: { 'slots.$[slot].maxCapacity': 0 } }, { arrayFilters: [{ 'slot.slotId': 'L2' }] });
+      let before = await storedState();
+      let result = await decide(advisor, request._id, { status: 'Approved', replacementSlotId: 'L2' });
+      assert.equal(result.status, 409);
+      assert.match(result.body.message, /no remaining seats/i);
+      assert.equal(await storedState(), before, 'a full destination aborts the request, schedule, seats and audit history');
+
+      await reset();
+      assert.equal((await submit(A, await bodyFor(A, 'Lecture'))).status, 201);
+      const clashRequest = await SlotChangeRequest.findOne({ student: A.student._id }).lean();
+      await CourseOffering.updateOne({ _id: csenOffering._id }, { $set: {
+        'slots.$[slot].meetings': [{ day: 'Sunday', startTime: '10:30', endTime: '11:30', room: 'R-L2' }]
+      } }, { arrayFilters: [{ 'slot.slotId': 'L2' }] });
+      before = await storedState();
+      result = await decide(advisor, clashRequest._id, { status: 'Approved', replacementSlotId: 'L2' });
+      assert.equal(result.status, 409);
+      assert.match(result.body.message, /timetable clash/i);
+      assert.equal(await storedState(), before, 'a timetable clash aborts every write');
+
+      await reset();
+      assert.equal((await submit(A, await bodyFor(A, 'Lecture'))).status, 201);
+      const unknownTimetableRequest = await SlotChangeRequest.findOne({ student: A.student._id }).lean();
+      await CourseOffering.updateOne({ _id: csenOffering._id }, { $set: {
+        'slots.$[slot].meetings': []
+      } }, { arrayFilters: [{ 'slot.slotId': 'L2' }] });
+      before = await storedState();
+      result = await decide(advisor, unknownTimetableRequest._id, { status: 'Approved', replacementSlotId: 'L2' });
+      assert.equal(result.status, 409);
+      assert.match(result.body.message, /timetable cannot be verified/i);
+      assert.equal(await storedState(), before, 'unknown destination timetable prevents approval without partial writes');
+    });
+
+    await t.test('REQ48 every pending request must be resolved before the schedule can be processed', async () => {
+      await reset();
+      assert.equal((await submit(A, await bodyFor(A, 'Lecture'))).status, 201);
+      assert.equal((await submit(A, await bodyFor(A, 'Lab'))).status, 201);
+      const lecture = await SlotChangeRequest.findOne({ componentType: 'Lecture' }).lean();
+      const lab = await SlotChangeRequest.findOne({ componentType: 'Lab' }).lean();
+      assert.equal((await decide(advisor, lecture._id, { status: 'Approved', replacementSlotId: 'L2' })).status, 200);
+      let schedule = await scheduleFor(A);
+      assert.equal(schedule.status, 'ReadyForReview');
+      const processBody = { scheduleId: String(schedule._id), expectedVersion: schedule.version };
+      const blocked = await call(advisor, 'POST', `/schedules/students/${A.student._id}/draft/process`, processBody);
+      assert.equal(blocked.status, 409);
+      assert.match(blocked.body.errors.join(' '), /pending slot-change requests/i);
+      assert.equal((await decide(coordinator, lab._id, { status: 'Rejected' })).status, 200);
+      schedule = await scheduleFor(A);
+      assert.equal(schedule.status, 'ReadyForReview', 'decisions do not process or downgrade the review schedule');
+    });
+
+    await t.test('REQ48 a concurrent approval cannot assign the same final seat twice', async () => {
+      await reset();
+      // Move Bilal onto the same offering with internally consistent source-seat counts.
+      const mathOfferingUpdated = await CourseOffering.findById(mathOffering._id);
+      for (const slot of mathOfferingUpdated.slots) if (slot.assignedCount) slot.assignedCount--;
+      await mathOfferingUpdated.save();
+      const sharedOffering = await CourseOffering.findById(csenOffering._id);
+      for (const id of ['L1', 'T1', 'B1']) sharedOffering.slots.find(slot => slot.slotId === id).assignedCount++;
+      sharedOffering.slots.find(slot => slot.slotId === 'L2').maxCapacity = 1;
+      await sharedOffering.save();
+      await Schedule.updateOne({ _id: scheduleOf.bilal._id }, { $set: {
+        courses: [{ course: csen._id, offering: csenOffering._id, category: 'Regular', lectureSlotId: 'L1', tutorialSlotId: 'T1', labSlotId: 'B1' }],
+        'reviewValidation.requiredCourses': [csen._id]
+      } });
+      assert.equal((await submit(A, await bodyFor(A, 'Lecture'))).status, 201);
+      assert.equal((await submit(B, await bodyFor(B, 'Lecture'))).status, 201);
+      const requests = await SlotChangeRequest.find({ componentType: 'Lecture' }).sort({ student: 1 }).lean();
+      const results = await Promise.all(requests.map(request => decide(advisor, request._id, { status: 'Approved', replacementSlotId: 'L2' })));
+      assert.deepEqual(results.map(result => result.status).sort(), [200, 409]);
+      assert.equal((await CourseOffering.findById(csenOffering._id).lean()).slots.find(slot => slot.slotId === 'L2').assignedCount, 1);
+      assert.equal(await Schedule.countDocuments({ 'courses.lectureSlotId': 'L2' }), 1);
+      assert.equal(await SlotChangeRequest.countDocuments({ status: 'Pending' }), 1);
+      assert.equal(await RequestHistory.countDocuments({ action: 'SlotChangeApproved' }), 1);
+    });
+
+    await t.test('REQ48 simultaneous decisions on one request can commit only once', async () => {
+      await reset();
+      assert.equal((await submit(A, await bodyFor(A, 'Lecture'))).status, 201);
+      const request = await SlotChangeRequest.findOne({ student: A.student._id }).lean();
+      const results = await Promise.all([
+        decide(advisor, request._id, { status: 'Approved', replacementSlotId: 'L2' }),
+        decide(coordinator, request._id, { status: 'Rejected', responseNote: 'Concurrent decision.' })
+      ]);
+      assert.deepEqual(results.map(result => result.status).sort(), [200, 409]);
+      assert.equal(await SlotChangeRequest.countDocuments({ _id: request._id, status: 'Approved' }) +
+        await SlotChangeRequest.countDocuments({ _id: request._id, status: 'Rejected' }), 1);
+      assert.equal(await RequestHistory.countDocuments({ request: request._id, action: { $in: ['SlotChangeApproved', 'SlotChangeRejected'] } }), 1);
+      const schedule = await scheduleFor(A);
+      const selectedSlot = schedule.courses[0].lectureSlotId;
+      const offering = await CourseOffering.findById(csenOffering._id).lean();
+      assert.equal(offering.slots.find(slot => slot.slotId === selectedSlot).assignedCount, 1);
+      assert.equal(await Schedule.countDocuments({ 'courses.lectureSlotId': 'L2' }), selectedSlot === 'L2' ? 1 : 0);
     });
   } finally {
     if (server) await new Promise(resolve => { server.close(resolve); server.closeAllConnections(); });

@@ -16,6 +16,7 @@ const { slotChangeStatuses, slotChangeItem } = require('../services/slotChangeRe
 const { withdrawSlotChangeRequest } = require('../services/withdrawSlotChangeRequest');
 const { listSlotChangeRequestsForStaff } = require('../services/slotChangeReviewList');
 const { getSlotChangeComparison } = require('../services/slotChangeComparison');
+const { decideSlotChangeRequest } = require('../services/decideSlotChangeRequest');
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
 const validId = value => typeof value === 'string' && mongoose.isObjectIdOrHexString(value);
 const text = value => typeof value === 'string' && value.trim().length > 0 && value.trim().length <= 2000;
@@ -143,6 +144,12 @@ router.get('/slot-change-requests', handle(['Advisor', 'Coordinator'], async (re
 // student's current advising timetable. The service rechecks the request's staff visibility.
 router.get('/slot-change-requests/:requestId/comparison', handle(['Advisor', 'Coordinator'], async (req, res) => {
   res.json(await getSlotChangeComparison({ requestId: req.params.requestId, user: req.user }));
+}));
+
+// REQ 48: approve one exact replacement group or reject the request. Approval rechecks and commits
+// the schedule, both seat counts, request status and history within the same term-locked transaction.
+router.post('/slot-change-requests/:requestId/decision', handle(['Advisor', 'Coordinator'], async (req, res) => {
+  res.json(await decideSlotChangeRequest({ requestId: req.params.requestId, user: req.user, body: req.body }));
 }));
 
 router.post('/students/:id/mandatory-removals', handle(['Advisor'], async (req, res) => {

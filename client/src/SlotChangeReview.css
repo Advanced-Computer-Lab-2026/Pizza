@@ -23,3 +23,7 @@
 .slot-change-comparison-table th, .slot-change-comparison-table td { vertical-align: top; }
 .slot-change-comparison-table tr.is-current-slot th { box-shadow: inset 3px 0 var(--gold); }
 .slot-change-comparison-table ul { margin: 0; padding-left: 18px; }
+.slot-change-decision { display: grid; gap: 12px; margin-top: 20px; }
+.slot-change-decision label { display: grid; gap: 6px; max-width: 560px; font-weight: 600; }
+.slot-change-decision select, .slot-change-decision textarea { width: 100%; min-height: 42px; padding: 9px 10px; border: 1px solid var(--border, #d5d9e0); border-radius: 6px; font: inherit; }
+.slot-change-decision textarea { min-height: 96px; resize: vertical; }

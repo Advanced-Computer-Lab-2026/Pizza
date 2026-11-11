@@ -39,6 +39,15 @@ test('REQ47 reports unavailable schedule, unknown capacity and a removed current
   assert.equal(result.alternatives[0].timetableKnown, false);
 });
 
+test('REQ47 missing timetable data is unknown even when the student schedule is available', () => {
+  const offering = { _id: 'offering1', course: 'course1', term: 'term1', slots: [
+    { slotId: 'T1', type: 'Tutorial', groupNumber: 1, meetings: [], maxCapacity: 8, assignedCount: 0 }
+  ] };
+  const schedule = { term: 'term1', courses: [{ course: 'course1', offering: 'offering1' }] };
+  const result = slotComparison({ request, offering, schedule });
+  assert.equal(result.alternatives[0].timetableKnown, false);
+});
+
 test('REQ47 inconsistent seat counters are unknown and saved offerings from another term cannot be used for clash checks', () => {
   const offering = { _id: 'offering1', course: 'course1', term: 'term1', slots: [
     { slotId: 'T2', type: 'Tutorial', groupNumber: 2, meetings: [meeting('Sunday', '09:00', '10:00')], maxCapacity: 10, assignedCount: -1 }

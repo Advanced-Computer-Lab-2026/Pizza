@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
 import ActionButton from './ui/ActionButton';
+import { askToConfirm } from './ui/feedback';
 import {
   slotChangeStatusInfo, formatDateTime, termLabel, responderLabel, slotLabel
 } from './slotChangeRequestFormat';
@@ -20,6 +21,10 @@ export default function SlotChangeReviewList({ role, onError }) {
   const [selectedRequest, setSelectedRequest] = useState(null);
   const [comparisonResult, setComparisonResult] = useState(null);
   const [comparisonRevision, setComparisonRevision] = useState(0);
+  const [replacementSlotId, setReplacementSlotId] = useState('');
+  const [responseNote, setResponseNote] = useState('');
+  const [decisionBusy, setDecisionBusy] = useState(false);
+  const [decisionError, setDecisionError] = useState('');
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState(null);
   const filterKey = JSON.stringify(filters);
@@ -53,6 +58,33 @@ export default function SlotChangeReviewList({ role, onError }) {
   const comparison = comparisonResult?.key === comparisonKey ? comparisonResult.data : null;
   const comparisonError = comparisonResult?.key === comparisonKey ? comparisonResult.error : '';
   const comparisonLoading = Boolean(detailId && !comparison && !comparisonError);
+  const canApproveSlot = slot => Boolean(slot && !slot.isCurrent && slot.seatCountKnown && slot.remainingSeats > 0 &&
+    slot.timetableKnown && !slot.clashes.length);
+
+  async function decideRequest(status) {
+    if (status === 'Approved' && !canApproveSlot(comparison?.alternatives.find(slot => slot.slotId === replacementSlotId))) return;
+    const action = status === 'Approved' ? 'approve' : 'reject';
+    if (!await askToConfirm(`${action === 'approve' ? 'Approve this request for the selected replacement group?' : 'Reject this slot-change request?'}${responseNote.trim() ? ` Response note: ${responseNote.trim()}` : ''}`, {
+      title: `${status} slot-change request`, confirmLabel: `${status} request`, cancelLabel: 'Keep request'
+    })) return;
+    setDecisionBusy(true);
+    setDecisionError('');
+    try {
+      await api(`/schedules/slot-change-requests/${encodeURIComponent(detailId)}/decision`, {
+        method: 'POST', body: { status, ...(status === 'Approved' && { replacementSlotId }), responseNote: responseNote.trim()
+        }
+      });
+      setSelectedRequest(null);
+      setReplacementSlotId('');
+      setResponseNote('');
+      setRevision(value => value + 1);
+    } catch (error) {
+      setDecisionError(error.message);
+      if (error.status === 401) onError?.(error);
+    } finally {
+      setDecisionBusy(false);
+    }
+  }
 
   useEffect(() => {
     if (!detailId) return undefined;
@@ -124,7 +156,27 @@ export default function SlotChangeReviewList({ role, onError }) {
                 })}</tbody>
               </table>
             </div>
+            {detail.status === 'Pending' && <div className="slot-change-decision">
+              <label>Replacement group for approval<select value={replacementSlotId} onChange={event => setReplacementSlotId(event.target.value)} disabled={decisionBusy}>
+                <option value="">Choose an available group</option>
+                {comparison.alternatives.map(slot => <option key={slot.slotId} value={slot.slotId} disabled={!canApproveSlot(slot)}>
+                  Group {slot.groupNumber ?? slot.slotId} — {comparisonAvailability(slot)}
+                </option>)}
+              </select></label>
+              <label>Optional response note<textarea maxLength={2000} value={responseNote} onChange={event => setResponseNote(event.target.value)} disabled={decisionBusy} /></label>
+              {decisionError && <p className="alert error" role="alert">{decisionError}</p>}
+              <div className="draft-actions">
+                <ActionButton type="button" className="primary" disabled={decisionBusy || !canApproveSlot(comparison.alternatives.find(slot => slot.slotId === replacementSlotId))}
+                  onClick={() => decideRequest('Approved')}>{decisionBusy ? 'Saving…' : 'Approve request'}</ActionButton>
+                <ActionButton type="button" className="secondary" disabled={decisionBusy} onClick={() => decideRequest('Rejected')}>Reject request</ActionButton>
+              </div>
+            </div>}
           </>}
+          {comparisonError && detail.status === 'Pending' && <div className="slot-change-decision">
+            {decisionError && <p className="alert error" role="alert">{decisionError}</p>}
+            <label>Optional response note<textarea maxLength={2000} value={responseNote} onChange={event => setResponseNote(event.target.value)} disabled={decisionBusy} /></label>
+            <div className="draft-actions"><ActionButton type="button" className="secondary" disabled={decisionBusy} onClick={() => decideRequest('Rejected')}>Reject request</ActionButton></div>
+          </div>}
         </section>
       </article>
     </> : <>
@@ -194,6 +246,9 @@ export default function SlotChangeReviewList({ role, onError }) {
             {showAdvisor && <td>{advisorLabel(request.advisor)}{request.advisor?.email && <span className="cell-meta">{request.advisor.email}</span>}</td>}
             <td><ActionButton type="button" className="secondary" aria-label={`View details for ${studentName(request.student)} — ${courseLabel(request)}`} onClick={() => {
               setSelectedRequest(request);
+              setReplacementSlotId('');
+              setResponseNote('');
+              setDecisionError('');
               setComparisonRevision(value => value + 1);
             }}>View details</ActionButton></td>
           </tr>)}</tbody>
