@@ -83,7 +83,7 @@ const ExtraHourRequest = Request.discriminator('ExtraHour', new mongoose.Schema(
   items: [{
     course: { type: mongoose.Schema.Types.ObjectId, ref: 'Course' },
     hours: Number,
-    courseCredits: Number,
+    courseCredits: Number, alreadyScheduled: Boolean,
     courseCategory: { type: String, enum: ['New', 'Repeated'] },
     pricePerHour: Number,
     subtotal: Number

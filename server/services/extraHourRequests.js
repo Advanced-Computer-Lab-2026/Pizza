@@ -116,7 +116,7 @@ function quoteExtraRequest(ctx, options, input) {
     if (course.blockedReason) fail(`${course.courseCode}: ${course.blockedReason}`);
     if (item.hours !== course.credits) fail(`${course.courseCode} is a ${course.credits}-credit course. Request all ${course.credits} course hours; the allowance increase is calculated separately.`, 400);
     return { course: course.course, courseCode: course.courseCode, title: course.title,
-      hours: item.hours, courseCredits: course.credits, courseCategory: course.courseCategory, pricePerHour: course.pricePerHour,
+      alreadyScheduled: (ctx.schedule?.courses || []).some(entry => id(entry.course) === item.course), hours: item.hours, courseCredits: course.credits, courseCategory: course.courseCategory, pricePerHour: course.pricePerHour,
       subtotal: hundredths(item.hours * course.pricePerHour) / 100 };
   });
   const totalHours = sum(items.map(item => item.hours));

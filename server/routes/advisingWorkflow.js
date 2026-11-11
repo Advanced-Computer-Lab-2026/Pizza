@@ -233,6 +233,14 @@ router.post('/advising-requests/:id/decision', handle(['Coordinator'], async (re
 
 // REQ84–88: scoped lists/details, student-ID search, independent decision and
 // settlement filters, and atomic Coordinator decisions. Students see approvals only.
+router.post('/extra-hours-financial-records/:id/reverse', handle(['Coordinator', 'Administrator'], async (req, res) => {
+  const { requestId, reason } = req.body;
+  if (!validId(req.params.id) || !validId(requestId) || !text(reason)) fail('Select a financial record and enter a cancellation reason of up to 2,000 characters.');
+  const record = await require('../services/extraHourPayments').reverseSettlement({
+    requestId, recordId: req.params.id, actor: req.user._id, reason: reason.trim()
+  });
+  res.json({ status: record.status, date: record.refundedAt || record.cancelledAt });
+}));
 router.get('/extra-hours-financial-records', handle(['Administrator', 'Coordinator', 'Student'], async (req, res) => {
   res.json(await require('../services/financialRecords')(req.user));
 }));
