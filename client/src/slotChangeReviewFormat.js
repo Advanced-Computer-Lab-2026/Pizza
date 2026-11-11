@@ -35,6 +35,12 @@ export function advisorLabel(advisor) {
   return advisor?.fullName || 'No advisor assigned';
 }
 
+export function staffResponseText(request) {
+  if (request.status === 'Pending') return 'Awaiting a decision.';
+  if (request.status === 'Withdrawn') return 'Withdrawn before a decision.';
+  return request.response?.note || `No response note was provided with this ${request.status === 'Approved' ? 'approval' : 'rejection'}.`;
+}
+
 export function pageRange(data) {
   if (!data?.requests?.length) return '';
   const start = (data.page - 1) * data.pageSize + 1;

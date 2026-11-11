@@ -1,21 +1,23 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
 import ActionButton from './ui/ActionButton';
-import { slotChangeStatusInfo, formatDateTime } from './slotChangeRequestFormat';
 import {
-  scopeText, summaryText, studentName, studentMeta, courseLabel, currentGroupLabel, advisorLabel, pageRange,
+  slotChangeStatusInfo, formatDateTime, termLabel, responderLabel, slotLabel
+} from './slotChangeRequestFormat';
+import {
+  scopeText, summaryText, studentName, studentMeta, courseLabel, currentGroupLabel, advisorLabel, staffResponseText, pageRange,
   SEARCH_LIMIT, normalizeSearch, listPath, emptyTitle
 } from './slotChangeReviewFormat';
 import './SlotChangeReview.css';
 
 // REQ 43: Advisors see slot-change requests from their assigned advising students; Coordinators see all.
-// REQ 44: search by student ID, student name or course code. Read only; filtering and opening a
-// request are separate requirements (REQ 45-46).
+// REQ 44: search by student ID, student name or course code. REQ 46 opens a selected request read only.
 export default function SlotChangeReviewList({ role, onError }) {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [searchInput, setSearchInput] = useState('');
   const [filters, setFilters] = useState({ status: '', advisor: '', course: '', from: '', to: '' });
+  const [selectedRequest, setSelectedRequest] = useState(null);
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState(null);
   const filterKey = JSON.stringify(filters);
@@ -43,6 +45,7 @@ export default function SlotChangeReviewList({ role, onError }) {
   const updateFilter = (key, value) => { setFilters(current => ({ ...current, [key]: value })); setPage(1); };
   const clearFilters = () => { setFilters({ status: '', advisor: '', course: '', from: '', to: '' }); setPage(1); };
   const hasFilters = Object.values(filters).some(Boolean);
+  const detail = selectedRequest;
 
   return <section className="slot-change-review" aria-label="Slot-change requests list" aria-busy={loading}>
     <div className="slot-change-review-heading">
@@ -50,6 +53,27 @@ export default function SlotChangeReviewList({ role, onError }) {
       <ActionButton type="button" className="secondary" onClick={refresh} disabled={loading}>Refresh list</ActionButton>
     </div>
 
+    {detail ? <>
+      <ActionButton type="button" className="secondary" onClick={() => setSelectedRequest(null)}>← Back to results</ActionButton>
+      <article className="profile-card slot-change-request-detail" aria-label="Slot-change request details">
+        <h3>Request details</h3>
+        <dl className="details">
+          <div><dt>Student</dt><dd>{studentName(detail.student)}{detail.student?.studentId && ` (${detail.student.studentId})`}</dd></div>
+          <div><dt>Advisor</dt><dd>{advisorLabel(detail.advisor)}{detail.advisor?.email && <span className="cell-meta">{detail.advisor.email}</span>}</dd></div>
+          <div><dt>Status</dt><dd><span className={`badge ${slotChangeStatusInfo[detail.status]?.badge || 'badge-status-neutral'}`}>{detail.status}</span></dd></div>
+          <div><dt>Submitted</dt><dd>{formatDateTime(detail.submittedAt) || 'Not recorded'}</dd></div>
+          <div><dt>Term</dt><dd>{termLabel(detail.term)}</dd></div>
+          <div><dt>Course</dt><dd>{courseLabel(detail)}</dd></div>
+          <div><dt>Component</dt><dd>{detail.componentType || 'Not recorded'}</dd></div>
+          <div><dt>Current group</dt><dd>{slotLabel(detail.currentSlot) || 'Not recorded'}</dd></div>
+          {detail.status === 'Approved' && <div><dt>Replacement group</dt><dd>{slotLabel(detail.replacementSlot) || 'Not recorded'}</dd></div>}
+          <div><dt>Preference note</dt><dd>{detail.preferenceNote || 'None provided'}</dd></div>
+          <div><dt>Response</dt><dd>{staffResponseText(detail)}</dd></div>
+          {detail.response?.responderRole && <div><dt>Responded by</dt><dd>{responderLabel(detail.response)}</dd></div>}
+          {detail.response?.respondedAt && <div><dt>Responded</dt><dd>{formatDateTime(detail.response.respondedAt)}</dd></div>}
+        </dl>
+      </article>
+    </> : <>
     <form className="advising-search slot-change-review-search" role="search" onSubmit={event => { event.preventDefault(); applySearch(searchInput); }}>
       <label htmlFor="slot-change-search-input">Search slot-change requests</label>
       <div className="advising-search-row">
@@ -104,6 +128,7 @@ export default function SlotChangeReviewList({ role, onError }) {
             <th scope="col">Status</th>
             <th scope="col">Submitted</th>
             {showAdvisor && <th scope="col">Advisor</th>}
+            <th scope="col">Details</th>
           </tr></thead>
           <tbody>{requests.map(request => <tr key={request.id} className={request.status === 'Pending' ? 'is-pending' : undefined}>
             <td><strong>{studentName(request.student)}</strong><span className="cell-meta">{studentMeta(request.student)}</span></td>
@@ -113,6 +138,7 @@ export default function SlotChangeReviewList({ role, onError }) {
             <td><span className={`badge ${slotChangeStatusInfo[request.status]?.badge || 'badge-status-neutral'}`}>{request.status}</span></td>
             <td>{formatDateTime(request.submittedAt) || 'Not recorded'}</td>
             {showAdvisor && <td>{advisorLabel(request.advisor)}{request.advisor?.email && <span className="cell-meta">{request.advisor.email}</span>}</td>}
+            <td><ActionButton type="button" className="secondary" aria-label={`View details for ${studentName(request.student)} — ${courseLabel(request)}`} onClick={() => setSelectedRequest(request)}>View details</ActionButton></td>
           </tr>)}</tbody>
         </table>
       </div>
@@ -123,5 +149,6 @@ export default function SlotChangeReviewList({ role, onError }) {
       <span>Page {page}</span>
       <ActionButton type="button" className="secondary" disabled={!data.hasMore} onClick={() => setPage(value => value + 1)}>Next page</ActionButton>
     </div>}
+    </>}
   </section>;
 }

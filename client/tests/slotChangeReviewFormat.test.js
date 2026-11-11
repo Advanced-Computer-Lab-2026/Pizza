@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  scopeText, summaryText, studentName, studentMeta, courseLabel, currentGroupLabel, advisorLabel, pageRange
+  scopeText, summaryText, studentName, studentMeta, courseLabel, currentGroupLabel, advisorLabel, staffResponseText, pageRange
 } from '../src/slotChangeReviewFormat.js';
 
 // REQ 43 display helpers for the staff slot-change request list.
@@ -34,6 +34,13 @@ test('REQ43 student, course, group and advisor labels never invent missing data'
 test('REQ43 the page range reflects the current page', () => {
   assert.equal(pageRange({ page: 2, pageSize: 25, total: 30, requests: new Array(5).fill({}) }), 'Showing 26–30 of 30');
   assert.equal(pageRange({ page: 1, pageSize: 25, total: 0, requests: [] }), '');
+});
+
+test('REQ46 staff detail response text matches each request status', () => {
+  assert.equal(staffResponseText({ status: 'Pending' }), 'Awaiting a decision.');
+  assert.equal(staffResponseText({ status: 'Withdrawn' }), 'Withdrawn before a decision.');
+  assert.equal(staffResponseText({ status: 'Approved', response: { note: 'Move to group 2.' } }), 'Move to group 2.');
+  assert.equal(staffResponseText({ status: 'Rejected' }), 'No response note was provided with this rejection.');
 });
 
 // REQ 44 search helpers.
