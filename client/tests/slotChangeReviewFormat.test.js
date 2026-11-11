@@ -72,6 +72,12 @@ test('REQ45 list URL combines status, advisor, course and date filters with sear
     `/schedules/slot-change-requests?page=2&search=MATH+103&status=Pending&advisor=${'a'.repeat(24)}&course=${'b'.repeat(24)}&from=2026-10-01&to=2026-10-31`);
 });
 
+test('REQ45 the selected MATH103 course ID is preserved in the list query', () => {
+  const selectedCourseId = '64f000000000000000000103';
+  const query = new URL(listPath({ course: selectedCourseId }), 'http://localhost').searchParams;
+  assert.equal(query.get('course'), selectedCourseId);
+});
+
 test('REQ44 the empty state says whether nothing matched or nothing exists', () => {
   assert.equal(emptyTitle({ page: 1, search: 'nobody' }), 'No matching slot-change requests');
   assert.equal(emptyTitle({ page: 1, search: '' }), 'No slot-change requests yet');

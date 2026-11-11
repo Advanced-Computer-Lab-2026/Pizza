@@ -55,6 +55,7 @@ test('REQ40-48 slot-change requests on an isolated MongoDB', {
     const course = (code, title) => Course.create({ courseCode: code, title, credits: 4, courseType: 'Core', major: 'MET', recommendedSemester: 3, offeringSeason: 'Winter' });
     const csen = await course('CSEN301', 'Data Structures and Algorithms');
     const math = await course('MATH301', 'Mathematics III');
+    const math103 = await Course.create({ courseCode: 'MATH103', title: 'Maths', credits: 8, courseType: 'Core', major: 'MET', recommendedSemester: 1, offeringSeason: 'Winter' });
     const slot = (slotId, type, groupNumber, day, startTime, endTime, assignedCount) => ({ slotId, type, groupNumber, maxCapacity: 30, assignedCount,
       meetings: [{ day, startTime, endTime, room: `R-${slotId}` }] });
     const csenOffering = await CourseOffering.create({ course: csen._id, term: term._id, section: 'A', isPublished: true, eligibleGroups: [{ major: 'CS', semester: 3 }], slots: [
@@ -64,6 +65,10 @@ test('REQ40-48 slot-change requests on an isolated MongoDB', {
     ] });
     const mathOffering = await CourseOffering.create({ course: math._id, term: term._id, section: 'A', isPublished: true, eligibleGroups: [{ major: 'CS', semester: 3 }], slots: [
       slot('M-L1', 'Lecture', 1, 'Tuesday', '08:30', '10:00', 1), slot('M-T1', 'Tutorial', 1, 'Tuesday', '10:15', '11:45', 1)
+    ] });
+    const math103Offering = await CourseOffering.create({ course: math103._id, term: term._id, section: 'A', isPublished: true, eligibleGroups: [{ major: 'CS', semester: 3 }], slots: [
+      slot('M103-L1', 'Lecture', 1, 'Tuesday', '08:30', '10:00', 3), slot('M103-L2', 'Lecture', 2, 'Wednesday', '08:30', '10:00', 0),
+      slot('M103-T1', 'Tutorial', 1, 'Tuesday', '10:15', '11:45', 3), slot('M103-T2', 'Tutorial', 2, 'Wednesday', '10:15', '11:45', 0)
     ] });
 
     async function person(key, name, role, profile) {
@@ -600,6 +605,52 @@ test('REQ40-48 slot-change requests on an isolated MongoDB', {
       assert.equal((await staffList(coordinator, `?search=${'x'.repeat(101)}`)).status, 400);
       assert.equal((await staffList(coordinator, '?search=a&search=b')).status, 400);
       assert.equal((await staffList(coordinator, '?search[$ne]=x')).status, 400);
+    });
+
+    // ================= REQ 45 =================
+    await t.test('REQ45 course filter matches MATH103 requests and composes with the other filters', async () => {
+      await reset();
+      await StudentProfile.updateOne({ _id: B.student._id }, { $set: { assignedAdvisor: otherAdvisor.user._id } });
+      try {
+        const mathRequest = (who, componentType, status, submittedAt) => decided(who, {
+          course: math103._id, offering: math103Offering._id, componentType,
+          fromSlotId: componentType === 'Lecture' ? 'M103-L1' : 'M103-T1', status, submittedAt,
+          ...(status === 'Rejected' && { resolvedBy: advisor.user._id, resolvedAt: submittedAt, responseNote: 'Keep the current group.' })
+        });
+        await mathRequest(A, 'Lecture', 'Pending', new Date('2026-10-05T12:00:00.000Z'));
+        await mathRequest(A, 'Tutorial', 'Rejected', new Date('2026-10-06T12:00:00.000Z'));
+        await mathRequest(B, 'Lecture', 'Pending', new Date('2026-10-06T13:00:00.000Z'));
+        await decided(A, { course: csen._id, offering: csenOffering._id, componentType: 'Lecture', fromSlotId: 'L1', status: 'Pending',
+          submittedAt: new Date('2026-10-06T14:00:00.000Z') });
+
+        const courseId = String(math103._id);
+        const courseResults = await staffList(coordinator, `?course=${courseId}`);
+        assert.equal(courseResults.status, 200);
+        assert.equal(courseResults.body.total, 3, 'selecting MATH103 returns all three matching requests');
+        assert.ok(courseResults.body.requests.every(request => request.course.courseCode === 'MATH103'), 'requests for CSEN301 are excluded');
+        assert.ok(courseResults.body.filters.courses.some(course => String(course._id) === courseId), 'the dropdown option uses the Course _id');
+
+        const pendingResults = await staffList(coordinator, `?course=${courseId}&status=Pending`);
+        assert.deepEqual([pendingResults.body.total, pendingResults.body.requests.length], [2, 2]);
+
+        const advisorResults = await staffList(coordinator, `?course=${courseId}&advisor=${advisor.user._id}`);
+        assert.deepEqual(advisorResults.body.requests.map(request => request.student.studentId).sort(), ['94-00001', '94-00001']);
+        const otherAdvisorResults = await staffList(coordinator, `?course=${courseId}&advisor=${otherAdvisor.user._id}`);
+        assert.deepEqual(otherAdvisorResults.body.requests.map(request => request.student.studentId), ['94-00002']);
+
+        const searchResults = await staffList(coordinator, `?course=${courseId}&search=Bilal`);
+        assert.deepEqual(searchResults.body.requests.map(request => request.student.studentId), ['94-00002']);
+
+        const dateResults = await staffList(coordinator, `?course=${courseId}&from=2026-10-06&to=2026-10-06`);
+        assert.equal(dateResults.body.total, 2, 'date bounds include all and only MATH103 requests submitted that day');
+
+        const combined = await staffList(coordinator, new URLSearchParams({ course: courseId, status: 'Rejected', advisor: String(advisor.user._id),
+          search: 'Aya', from: '2026-10-06', to: '2026-10-06' }).toString().replace(/^/, '?'));
+        assert.deepEqual([combined.body.total, combined.body.requests.length, combined.body.requests[0]?.course.courseCode,
+          combined.body.requests[0]?.status], [1, 1, 'MATH103', 'Rejected'], 'course, status, advisor, search and dates intersect');
+      } finally {
+        await StudentProfile.updateOne({ _id: B.student._id }, { $set: { assignedAdvisor: advisor.user._id } });
+      }
     });
 
     // ================= REQ 48 =================

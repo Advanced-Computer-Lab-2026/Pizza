@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const StudentProfile = require('../models/StudentProfile');
 const User = require('../models/User');
 const Course = require('../models/Course');
@@ -104,7 +105,8 @@ async function listSlotChangeRequestsForStaff({ user, query }) {
     filteredStudents = await StudentProfile.find({ _id: { $in: students }, assignedAdvisor: advisor }).distinct('_id');
   }
   const match = { requestType: 'SlotChange', status: status || { $in: slotChangeStatuses }, student: { $in: filteredStudents },
-    ...(course && { course }),
+    // Aggregation pipelines are not schema-cast by Mongoose; match the stored ObjectId directly.
+    ...(course && { course: new mongoose.Types.ObjectId(course) }),
     ...((from || to) && { submittedAt: { ...(from && { $gte: from }), ...(to && { $lt: new Date(to.getTime() + 86400000) }) } }),
     ...(search && await searchCondition(search, students)) };
 
