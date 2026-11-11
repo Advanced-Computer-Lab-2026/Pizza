@@ -12,10 +12,10 @@ const createApp = require('../app');
 // pending-first order, paging) is covered by slot-change-request.integration.test.js.
 
 test('REQ43 accepts only a page option within bounds', () => {
-  assert.deepEqual(parseOptions({}), { page: 1, search: '' });
+  assert.equal(parseOptions({}).page, 1);
   assert.equal(parseOptions({ page: '3' }).page, 3);
   for (const query of [{ page: '0' }, { page: '-1' }, { page: '1.5' }, { page: 'x' }, { page: '10001' }, { page: ['1', '2'] },
-    { student: 'someone' }, { advisor: 'a'.repeat(24) }]) {
+    { student: 'someone' }, { unsupported: 'value' }]) {
     assert.throws(() => parseOptions(query), { status: 400 }, JSON.stringify(query));
   }
 });
@@ -26,6 +26,21 @@ test('REQ44 search text is trimmed, whitespace-collapsed and bounded', () => {
   assert.equal(parseOptions({ search: 'x'.repeat(100) }).search.length, 100);
   assert.throws(() => parseOptions({ search: 'x'.repeat(101) }), { status: 400, message: 'Search is limited to 100 characters.' });
   for (const search of [['a', 'b'], { $regex: '.*' }]) assert.throws(() => parseOptions({ search }), { status: 400 });
+});
+
+test('REQ45 parses status, advisor, course and inclusive submission-date filters', () => {
+  const query = { status: 'Approved', advisor: 'a'.repeat(24), course: 'b'.repeat(24), from: '2026-10-01', to: '2026-10-31' };
+  const parsed = parseOptions(query);
+  assert.equal(parsed.status, 'Approved');
+  assert.equal(parsed.advisor, query.advisor);
+  assert.equal(parsed.course, query.course);
+  assert.equal(parsed.from.toISOString(), '2026-10-01T00:00:00.000Z');
+  assert.equal(parsed.to.toISOString(), '2026-10-31T00:00:00.000Z');
+  for (const invalid of [
+    { status: 'Completed' }, { advisor: 'not-an-id' }, { course: 'not-an-id' },
+    { from: '2026-02-30' }, { to: '2026/10/01' }, { from: '2026-11-01', to: '2026-10-31' }
+  ]) assert.throws(() => parseOptions(invalid), { status: 400 }, JSON.stringify(invalid));
+  assert.deepEqual(parseOptions({}), { page: 1, search: '', status: '', advisor: '', course: '', from: null, to: null });
 });
 
 test('REQ43 a list row shows the student, request, current group and the assigned advisor', () => {

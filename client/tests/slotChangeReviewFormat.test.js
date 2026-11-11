@@ -52,6 +52,11 @@ test('REQ44 the list URL carries the page and only a non-empty search', () => {
   assert.equal(listPath({ search: 'a&b=c' }), '/schedules/slot-change-requests?page=1&search=a%26b%3Dc', 'search text is encoded');
 });
 
+test('REQ45 list URL combines status, advisor, course and date filters with search', () => {
+  assert.equal(listPath({ page: 2, search: 'MATH 103', status: 'Pending', advisor: 'a'.repeat(24), course: 'b'.repeat(24), from: '2026-10-01', to: '2026-10-31' }),
+    `/schedules/slot-change-requests?page=2&search=MATH+103&status=Pending&advisor=${'a'.repeat(24)}&course=${'b'.repeat(24)}&from=2026-10-01&to=2026-10-31`);
+});
+
 test('REQ44 the empty state says whether nothing matched or nothing exists', () => {
   assert.equal(emptyTitle({ page: 1, search: 'nobody' }), 'No matching slot-change requests');
   assert.equal(emptyTitle({ page: 1, search: '' }), 'No slot-change requests yet');

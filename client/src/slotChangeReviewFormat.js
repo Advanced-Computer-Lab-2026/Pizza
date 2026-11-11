@@ -45,10 +45,11 @@ export function pageRange(data) {
 export const SEARCH_LIMIT = 100;
 export const normalizeSearch = value => String(value ?? '').trim().replace(/\s+/g, ' ').slice(0, SEARCH_LIMIT);
 
-export function listPath({ page = 1, search = '' } = {}) {
+export function listPath({ page = 1, search = '', status = '', advisor = '', course = '', from = '', to = '' } = {}) {
   const params = new URLSearchParams({ page: String(page) });
   const text = normalizeSearch(search);
   if (text) params.set('search', text);
+  for (const [key, value] of Object.entries({ status, advisor, course, from, to })) if (value) params.set(key, value);
   return `/schedules/slot-change-requests?${params}`;
 }
 

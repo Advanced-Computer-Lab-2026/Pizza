@@ -15,15 +15,17 @@ export default function SlotChangeReviewList({ role, onError }) {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [searchInput, setSearchInput] = useState('');
+  const [filters, setFilters] = useState({ status: '', advisor: '', course: '', from: '', to: '' });
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState(null);
-  const requestKey = `${page}:${search}:${revision}`;
+  const filterKey = JSON.stringify(filters);
+  const requestKey = `${page}:${search}:${filterKey}:${revision}`;
   // A new search always starts on the first page.
   const applySearch = value => { setSearch(normalizeSearch(value)); setPage(1); };
 
   useEffect(() => {
     let active = true;
-    api(listPath({ page, search })).then(data => {
+    api(listPath({ page, search, ...filters })).then(data => {
       if (active) setResult({ key: requestKey, data, error: '' });
     }).catch(err => {
       if (!active) return;
@@ -31,13 +33,16 @@ export default function SlotChangeReviewList({ role, onError }) {
       if (err.status === 401) onError?.(err);
     });
     return () => { active = false; };
-  }, [page, search, requestKey, onError]);
+  }, [page, search, filters, filterKey, requestKey, onError]);
 
   const refresh = useCallback(() => setRevision(value => value + 1), []);
   const loading = result?.key !== requestKey;
   const data = result?.data;
   const requests = data?.requests || [];
   const showAdvisor = role === 'Coordinator';
+  const updateFilter = (key, value) => { setFilters(current => ({ ...current, [key]: value })); setPage(1); };
+  const clearFilters = () => { setFilters({ status: '', advisor: '', course: '', from: '', to: '' }); setPage(1); };
+  const hasFilters = Object.values(filters).some(Boolean);
 
   return <section className="slot-change-review" aria-label="Slot-change requests list" aria-busy={loading}>
     <div className="slot-change-review-heading">
@@ -59,6 +64,21 @@ export default function SlotChangeReviewList({ role, onError }) {
           onClick={() => { setSearchInput(''); applySearch(''); }}>Clear search</ActionButton>}
       </div>
     </form>
+
+    <div className="slot-change-review-filters" aria-label="Filter slot-change requests">
+      <label>Status<select value={filters.status} onChange={event => updateFilter('status', event.target.value)}>
+        <option value="">All statuses</option>{Object.keys(slotChangeStatusInfo).map(status => <option key={status}>{status}</option>)}
+      </select></label>
+      <label>Advisor<select value={filters.advisor} onChange={event => updateFilter('advisor', event.target.value)}>
+        <option value="">All advisors</option>{(data?.filters?.advisors || []).map(advisor => <option key={advisor._id} value={advisor._id}>{advisor.fullName}</option>)}
+      </select></label>
+      <label>Course<select value={filters.course} onChange={event => updateFilter('course', event.target.value)}>
+        <option value="">All courses</option>{(data?.filters?.courses || []).map(course => <option key={course._id} value={course._id}>{course.courseCode} — {course.title}</option>)}
+      </select></label>
+      <label>Submitted from<input type="date" value={filters.from} onChange={event => updateFilter('from', event.target.value)} /></label>
+      <label>Submitted to<input type="date" value={filters.to} onChange={event => updateFilter('to', event.target.value)} /></label>
+      {hasFilters && <ActionButton type="button" className="secondary" onClick={clearFilters} disabled={loading}>Clear filters</ActionButton>}
+    </div>
 
     {loading && <p role="status">Loading slot-change requests…</p>}
     {!loading && result?.error && <div className="alert error" role="alert">{result.error}{' '}
