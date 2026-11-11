@@ -15,6 +15,7 @@ const { populateForView, resolveCalendar, slotChangeBlocker, assignedSlots } = r
 const { slotChangeStatuses, slotChangeItem } = require('../services/slotChangeRequestHistory');
 const { withdrawSlotChangeRequest } = require('../services/withdrawSlotChangeRequest');
 const { listSlotChangeRequestsForStaff } = require('../services/slotChangeReviewList');
+const { getSlotChangeComparison } = require('../services/slotChangeComparison');
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
 const validId = value => typeof value === 'string' && mongoose.isObjectIdOrHexString(value);
 const text = value => typeof value === 'string' && value.trim().length > 0 && value.trim().length <= 2000;
@@ -136,6 +137,12 @@ router.post('/me/slot-changes/:requestId/withdraw', handle(['Student'], async (r
 // REQ 43: Advisors see slot-change requests from their assigned advising students; Coordinators see all.
 router.get('/slot-change-requests', handle(['Advisor', 'Coordinator'], async (req, res) => {
   res.json(await listSlotChangeRequestsForStaff({ user: req.user, query: req.query }));
+}));
+
+// REQ 47: compare the requested slot with same-component alternatives using live seats and the
+// student's current advising timetable. The service rechecks the request's staff visibility.
+router.get('/slot-change-requests/:requestId/comparison', handle(['Advisor', 'Coordinator'], async (req, res) => {
+  res.json(await getSlotChangeComparison({ requestId: req.params.requestId, user: req.user }));
 }));
 
 router.post('/students/:id/mandatory-removals', handle(['Advisor'], async (req, res) => {

@@ -41,6 +41,16 @@ export function staffResponseText(request) {
   return request.response?.note || `No response note was provided with this ${request.status === 'Approved' ? 'approval' : 'rejection'}.`;
 }
 
+export function comparisonAvailability(slot) {
+  if (slot.isCurrent) return 'Current group';
+  const status = [];
+  if (!slot.seatCountKnown) status.push('Seat availability unknown');
+  else if (slot.remainingSeats === 0) status.push('Full');
+  if (slot.clashes?.length) status.push('Timetable clash');
+  if (!slot.timetableKnown) status.push('Clash check incomplete');
+  return status.length ? status.join(' · ') : 'Available';
+}
+
 export function pageRange(data) {
   if (!data?.requests?.length) return '';
   const start = (data.page - 1) * data.pageSize + 1;

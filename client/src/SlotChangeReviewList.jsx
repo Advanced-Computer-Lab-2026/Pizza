@@ -5,7 +5,7 @@ import {
   slotChangeStatusInfo, formatDateTime, termLabel, responderLabel, slotLabel
 } from './slotChangeRequestFormat';
 import {
-  scopeText, summaryText, studentName, studentMeta, courseLabel, currentGroupLabel, advisorLabel, staffResponseText, pageRange,
+  scopeText, summaryText, studentName, studentMeta, courseLabel, currentGroupLabel, advisorLabel, staffResponseText, comparisonAvailability, pageRange,
   SEARCH_LIMIT, normalizeSearch, listPath, emptyTitle
 } from './slotChangeReviewFormat';
 import './SlotChangeReview.css';
@@ -18,6 +18,8 @@ export default function SlotChangeReviewList({ role, onError }) {
   const [searchInput, setSearchInput] = useState('');
   const [filters, setFilters] = useState({ status: '', advisor: '', course: '', from: '', to: '' });
   const [selectedRequest, setSelectedRequest] = useState(null);
+  const [comparisonResult, setComparisonResult] = useState(null);
+  const [comparisonRevision, setComparisonRevision] = useState(0);
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState(null);
   const filterKey = JSON.stringify(filters);
@@ -46,11 +48,30 @@ export default function SlotChangeReviewList({ role, onError }) {
   const clearFilters = () => { setFilters({ status: '', advisor: '', course: '', from: '', to: '' }); setPage(1); };
   const hasFilters = Object.values(filters).some(Boolean);
   const detail = selectedRequest;
+  const detailId = detail?.id;
+  const comparisonKey = `${detailId || ''}:${comparisonRevision}`;
+  const comparison = comparisonResult?.key === comparisonKey ? comparisonResult.data : null;
+  const comparisonError = comparisonResult?.key === comparisonKey ? comparisonResult.error : '';
+  const comparisonLoading = Boolean(detailId && !comparison && !comparisonError);
+
+  useEffect(() => {
+    if (!detailId) return undefined;
+    let active = true;
+    api(`/schedules/slot-change-requests/${encodeURIComponent(detailId)}/comparison`).then(data => {
+      if (active) setComparisonResult({ key: comparisonKey, data, error: '' });
+    }).catch(error => {
+      if (!active) return;
+      setComparisonResult({ key: comparisonKey, data: null, error: error.message });
+      if (error.status === 401) onError?.(error);
+    });
+    return () => { active = false; };
+  }, [detailId, comparisonKey, onError]);
 
   return <section className="slot-change-review" aria-label="Slot-change requests list" aria-busy={loading}>
     <div className="slot-change-review-heading">
       <p className="muted">{scopeText(role)}</p>
-      <ActionButton type="button" className="secondary" onClick={refresh} disabled={loading}>Refresh list</ActionButton>
+      <ActionButton type="button" className="secondary" onClick={() => detail ? setComparisonRevision(value => value + 1) : refresh()}
+        disabled={loading || comparisonLoading}>{detail ? 'Refresh comparison' : 'Refresh list'}</ActionButton>
     </div>
 
     {detail ? <>
@@ -65,13 +86,46 @@ export default function SlotChangeReviewList({ role, onError }) {
           <div><dt>Term</dt><dd>{termLabel(detail.term)}</dd></div>
           <div><dt>Course</dt><dd>{courseLabel(detail)}</dd></div>
           <div><dt>Component</dt><dd>{detail.componentType || 'Not recorded'}</dd></div>
-          <div><dt>Current group</dt><dd>{slotLabel(detail.currentSlot) || 'Not recorded'}</dd></div>
+          <div><dt>Group when submitted</dt><dd>{slotLabel(detail.currentSlot) || 'Not recorded'}</dd></div>
           {detail.status === 'Approved' && <div><dt>Replacement group</dt><dd>{slotLabel(detail.replacementSlot) || 'Not recorded'}</dd></div>}
           <div><dt>Preference note</dt><dd>{detail.preferenceNote || 'None provided'}</dd></div>
           <div><dt>Response</dt><dd>{staffResponseText(detail)}</dd></div>
           {detail.response?.responderRole && <div><dt>Responded by</dt><dd>{responderLabel(detail.response)}</dd></div>}
           {detail.response?.respondedAt && <div><dt>Responded</dt><dd>{formatDateTime(detail.response.respondedAt)}</dd></div>}
         </dl>
+        <section className="slot-change-comparison" aria-label="Current slot and alternatives" aria-busy={comparisonLoading}>
+          <h4>Current slot and available alternatives</h4>
+          {detailId && !comparison && !comparisonError && <p role="status">Checking current seats and timetable clashes…</p>}
+          {comparisonError && <div className="alert error" role="alert">{comparisonError}
+            <ActionButton type="button" className="secondary" onClick={() => setComparisonRevision(value => value + 1)}>Try again</ActionButton>
+          </div>}
+          {comparison && <>
+            {!comparison.scheduleAvailable && <p className="muted">No current advising timetable was found. Group clashes could not be checked.</p>}
+            {comparison.scheduleAvailable && !comparison.alternatives.some(slot => slot.isCurrent) && <p className="muted">The student's current group could not be matched to this offering.</p>}
+            {comparison.alternatives.length === 0 && <p className="muted">No groups for this component are available in the offering.</p>}
+            <div className="advising-students-scroll" tabIndex={0} role="region" aria-label="Current slot and alternatives comparison">
+              <table className="slot-change-comparison-table">
+                <thead><tr><th scope="col">Group</th><th scope="col">Availability</th><th scope="col">Meetings</th><th scope="col">Seats</th><th scope="col">Timetable clashes</th></tr></thead>
+                <tbody>{comparison.alternatives.map(slot => {
+                  const seatText = slot.seatCountKnown
+                    ? `${slot.assignedCount} assigned of ${slot.maxCapacity}; ${slot.remainingSeats} remaining`
+                    : 'Seat availability unavailable';
+                  return <tr key={slot.slotId} className={slot.isCurrent ? 'is-current-slot' : undefined}>
+                    <th scope="row">Group {slot.groupNumber ?? slot.slotId}{slot.isCurrent && <span className="cell-meta">Current group</span>}</th>
+                    <td>{comparisonAvailability(slot)}</td>
+                    <td>{slot.meetings.length ? slot.meetings.map(meeting => `${meeting.day} ${meeting.startTime}–${meeting.endTime}, ${meeting.room}`).join(' · ') : 'Meeting details unavailable'}</td>
+                    <td>{seatText}{!slot.isCurrent && slot.seatCountKnown && slot.remainingSeats === 0 && <span className="cell-meta">Full</span>}</td>
+                    <td>{slot.clashes.length
+                      ? <><ul>{slot.clashes.map((clash, index) => <li key={`${clash.day}-${clash.startTime}-${index}`}>
+                        {clash.day} {clash.startTime}–{clash.endTime} overlaps {clash.courseCode} {clash.componentType} group {clash.groupNumber} ({clash.otherStartTime}–{clash.otherEndTime})
+                      </li>)}</ul>{!slot.timetableKnown && <span className="cell-meta">Some timetable entries could not be checked.</span>}</>
+                      : slot.timetableKnown ? 'No clash' : 'Unable to check'}</td>
+                  </tr>;
+                })}</tbody>
+              </table>
+            </div>
+          </>}
+        </section>
       </article>
     </> : <>
     <form className="advising-search slot-change-review-search" role="search" onSubmit={event => { event.preventDefault(); applySearch(searchInput); }}>
@@ -138,7 +192,10 @@ export default function SlotChangeReviewList({ role, onError }) {
             <td><span className={`badge ${slotChangeStatusInfo[request.status]?.badge || 'badge-status-neutral'}`}>{request.status}</span></td>
             <td>{formatDateTime(request.submittedAt) || 'Not recorded'}</td>
             {showAdvisor && <td>{advisorLabel(request.advisor)}{request.advisor?.email && <span className="cell-meta">{request.advisor.email}</span>}</td>}
-            <td><ActionButton type="button" className="secondary" aria-label={`View details for ${studentName(request.student)} — ${courseLabel(request)}`} onClick={() => setSelectedRequest(request)}>View details</ActionButton></td>
+            <td><ActionButton type="button" className="secondary" aria-label={`View details for ${studentName(request.student)} — ${courseLabel(request)}`} onClick={() => {
+              setSelectedRequest(request);
+              setComparisonRevision(value => value + 1);
+            }}>View details</ActionButton></td>
           </tr>)}</tbody>
         </table>
       </div>

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  scopeText, summaryText, studentName, studentMeta, courseLabel, currentGroupLabel, advisorLabel, staffResponseText, pageRange
+  scopeText, summaryText, studentName, studentMeta, courseLabel, currentGroupLabel, advisorLabel, staffResponseText, comparisonAvailability, pageRange
 } from '../src/slotChangeReviewFormat.js';
 
 // REQ 43 display helpers for the staff slot-change request list.
@@ -41,6 +41,14 @@ test('REQ46 staff detail response text matches each request status', () => {
   assert.equal(staffResponseText({ status: 'Withdrawn' }), 'Withdrawn before a decision.');
   assert.equal(staffResponseText({ status: 'Approved', response: { note: 'Move to group 2.' } }), 'Move to group 2.');
   assert.equal(staffResponseText({ status: 'Rejected' }), 'No response note was provided with this rejection.');
+});
+
+test('REQ47 group availability requires both seats and a successful clash check', () => {
+  assert.equal(comparisonAvailability({ isCurrent: true }), 'Current group');
+  assert.equal(comparisonAvailability({ seatCountKnown: true, remainingSeats: 0, timetableKnown: true, clashes: [] }), 'Full');
+  assert.equal(comparisonAvailability({ seatCountKnown: true, remainingSeats: 3, timetableKnown: true, clashes: [{ day: 'Sunday' }] }), 'Timetable clash');
+  assert.equal(comparisonAvailability({ seatCountKnown: true, remainingSeats: 3, timetableKnown: false }), 'Clash check incomplete');
+  assert.equal(comparisonAvailability({ seatCountKnown: true, remainingSeats: 3, timetableKnown: true, clashes: [] }), 'Available');
 });
 
 // REQ 44 search helpers.

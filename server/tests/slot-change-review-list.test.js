@@ -76,8 +76,8 @@ async function app(t, role, loggedIn = true) {
   t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
   return {
     profiles,
-    get: async (query = '') => {
-      const response = await fetch(`http://127.0.0.1:${server.address().port}/api/schedules/slot-change-requests${query}`, {
+    get: async (query = '', path = '/slot-change-requests') => {
+      const response = await fetch(`http://127.0.0.1:${server.address().port}/api/schedules${path}${query}`, {
         headers: { 'X-Requested-With': 'GUC-Portal', Cookie: 'guc_session=' + 'a'.repeat(64) }
       });
       return { status: response.status, body: await response.json() };
@@ -92,6 +92,19 @@ test('REQ43 route rejects signed-out users, students and administrators before r
     assert.equal((await other.get()).status, 403, role);
     assert.equal(other.profiles.mock.callCount(), 0);
   }
+});
+
+test('REQ47 comparison route restricts access to Advisors and Coordinators and validates IDs', async t => {
+  const path = '/slot-change-requests/not-an-id/comparison';
+  assert.equal((await (await app(t, 'Advisor', false)).get('', path)).status, 401);
+  for (const role of ['Student', 'Administrator']) {
+    const other = await app(t, role);
+    assert.equal((await other.get('', path)).status, 403, role);
+    assert.equal(other.profiles.mock.callCount(), 0);
+  }
+  const advisor = await app(t, 'Advisor');
+  assert.equal((await advisor.get('', path)).status, 400);
+  assert.equal(advisor.profiles.mock.callCount(), 0, 'invalid request IDs are rejected before profile lookup');
 });
 
 test('REQ43 route rejects invalid list options before reading any request', async t => {
