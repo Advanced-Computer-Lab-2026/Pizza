@@ -7,6 +7,7 @@ const pages = [
   { tab: 'schedulingPreferences', label: 'Scheduling preferences', icon: 'clock', advisingOnly: true },
   { tab: 'advisingStudents', label: 'Advising students', icon: 'people', roles: ['Advisor'] },
   { tab: 'students', label: 'Students', icon: 'people', roles: staff },
+  { tab: 'financialRecords', label: 'Extra-hours financial records', studentLabel: 'My extra-hours financial history', icon: 'wallet', roles: staff, includeAdvising: true },
   { tab: 'scheduleActivity', label: 'Schedule activity history', icon: 'clock', roles: staff },
   { tab: 'standardSchedules', label: 'Standard schedules', icon: 'grid', roles: ['Coordinator'] },
   { tab: 'courses', label: 'Course catalogue', icon: 'book', roles: ['Administrator'] },
@@ -20,7 +21,7 @@ export function navigationFor(profile) {
   if (!profile) return [];
   return pages.filter(page => page.requestPage ? ['Advisor', 'Coordinator'].includes(profile.role) || (profile.role === 'Student' && profile.student?.studentType === 'Advising') : page.advisingOnly
     ? profile.role === 'Student' && profile.student?.studentType === 'Advising'
-    : page.roles.includes(profile.role)
+    : page.roles.includes(profile.role) || (page.includeAdvising && profile.role === 'Student' && profile.student?.studentType === 'Advising')
   ).map(page => ({ ...page, label: profile.role === 'Student' && page.studentLabel ? page.studentLabel : page.label }));
 }
 

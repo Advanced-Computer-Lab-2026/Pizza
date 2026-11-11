@@ -15,7 +15,7 @@ const fail = (message, status = 400) => { throw Object.assign(new Error(message)
 const decisions = ['Pending', 'Approved', 'Rejected'];
 const settlementStates = ['NotApproved', 'AwaitingPaymentChoice', 'Processing', 'Paid', 'Deferred', 'Failed', 'Cancelled', 'Refunded'];
 const approvedStatuses = ['Approved', 'AwaitingPayment', 'Paid', 'Deferred', 'Refunded', 'Cancelled'];
-const decisionOf = request => request.status === 'Pending' ? 'Pending' : request.status === 'Rejected' ? 'Rejected' :
+const decisionOf = request => request.status === 'Withdrawn' ? 'Withdrawn' : request.status === 'Pending' ? 'Pending' : request.status === 'Rejected' ? 'Rejected' :
   approvedStatuses.includes(request.status) ? 'Approved' : request.decision || 'Pending';
 function settlementOf(request, payment = null) {
   if (['Paid', 'Deferred', 'Refunded', 'Cancelled'].includes(request.status)) return request.status;
@@ -65,7 +65,7 @@ function pipelineFor(filter, query) {
       { $match: { $expr: { $eq: ['$request', '$$requestId'] } } }, { $sort: { createdAt: -1, _id: -1 } }, { $limit: 1 }, { $project: { status: 1 } }
     ] } },
     { $set: { coordinatorDecision: { $switch: { branches: [
-      { case: { $eq: ['$status', 'Pending'] }, then: 'Pending' }, { case: { $eq: ['$status', 'Rejected'] }, then: 'Rejected' },
+      { case: { $eq: ['$status', 'Withdrawn'] }, then: 'Withdrawn' }, { case: { $eq: ['$status', 'Pending'] }, then: 'Pending' }, { case: { $eq: ['$status', 'Rejected'] }, then: 'Rejected' },
       { case: { $in: ['$status', approvedStatuses] }, then: 'Approved' }
     ], default: { $ifNull: ['$decision', 'Pending'] } } } } },
     { $set: { settlementStage: { $switch: { branches: [

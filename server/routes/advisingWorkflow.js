@@ -233,6 +233,32 @@ router.post('/advising-requests/:id/decision', handle(['Coordinator'], async (re
 
 // REQ84–88: scoped lists/details, student-ID search, independent decision and
 // settlement filters, and atomic Coordinator decisions. Students see approvals only.
+router.get('/extra-hours-financial-records', handle(['Administrator', 'Coordinator', 'Student'], async (req, res) => {
+  res.json(await require('../services/financialRecords')(req.user));
+}));
+router.get('/extra-hours-requests/:id/history', handle(['Coordinator', 'Advisor', 'Student'], async (req, res) => {
+  if (!validId(req.params.id)) fail('Invalid request ID.');
+  const scope = { _id: req.params.id };
+  if (req.user.role === 'Advisor') scope.submittedBy = req.user._id;
+  if (req.user.role === 'Student') {
+    const student = await Student.findOne({ user: req.user._id, studentType: 'Advising' }).select('_id').lean();
+    if (!student) fail('Only advising students have extra-hours requests.', 403);
+    scope.student = student._id;
+  }
+  if (!await ExtraHourRequest.exists(scope)) fail('Request not found.', 404);
+  res.json(await History.find({ request: req.params.id }).select('action newStatus note createdAt performedBy')
+    .populate('performedBy', 'fullName').sort({ createdAt: 1, _id: 1 }).lean());
+}));
+router.post('/extra-hours-requests/:id/withdraw', handle(['Advisor'], async (req, res) => {
+  if (!validId(req.params.id)) fail('Invalid request ID.');
+  await transaction(async session => {
+    const request = await ExtraHourRequest.findOneAndUpdate({ _id: req.params.id, submittedBy: req.user._id, status: 'Pending' },
+      { $set: { status: 'Withdrawn' }, $inc: { __v: 1 } }, { session, returnDocument: 'after', runValidators: true });
+    if (!request) fail('Only your pending extra-hours requests can be withdrawn.', 409);
+    await audit(request, req.user._id, 'Pending', session);
+  });
+  res.json({ message: 'Request withdrawn.' });
+}));
 router.get('/extra-hours-requests', handle(['Coordinator', 'Advisor', 'Student'], async (req, res) => {
   res.json(await listExtraHours({ user: req.user, query: req.query }));
 }));

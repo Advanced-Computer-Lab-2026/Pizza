@@ -44,6 +44,22 @@ export default function ExtraHoursRequests({ role, onBack, onError }) {
   const request = data?.request;
   const quote = data?.review?.quote;
   const display = quote || request;
+  const [history, setHistory] = useState(null);
+  useEffect(() => {
+    if (!selected) return;
+    let active = true;
+    api('/schedules/extra-hours-requests/' + encodeURIComponent(selected) + '/history')
+      .then(rows => active && setHistory({ key: detailKey, rows }))
+      .catch(error => active && setHistory({ key: detailKey, error: error.message }));
+    return () => { active = false; };
+  }, [selected, detailKey]);
+  async function withdraw() {
+    if (!await askToConfirm('Withdraw this pending extra-hours request?', { title: 'Withdraw request' })) return;
+    setBusy(true); setActionError('');
+    try { await api('/schedules/extra-hours-requests/' + selected + '/withdraw', { method: 'POST', body: {} }); }
+    catch (error) { setActionError(error.message); }
+    finally { setBusy(false); setRevision(value => value + 1); }
+  }
   async function decide(status) {
     if (!note.trim() || !request || busy) return;
     if (!await askToConfirm(`${status === 'Approved' ? `Approve this request at ${egp(quote?.totalCost ?? request.totalCost)}? The hours remain inactive until settlement.` : 'Reject this extra-hours request?'} Your response note is stored with the decision.`, { title: `${status === 'Approved' ? 'Approve' : 'Reject'} extra-hours request` })) return;
@@ -109,7 +125,12 @@ export default function ExtraHoursRequests({ role, onBack, onError }) {
       {data.review?.canApprove && <p className="alert" role="status">Current checks passed: GPA/probation, graduation evidence, course eligibility, full course hours, cumulative allowance and pricing.</p>}
       {!!data.review?.issues?.length && <div className="alert error" role="alert"><strong>Approval is blocked</strong><ul>{data.review.issues.map(issue => <li key={issue}>{issue}</li>)}</ul></div>}
       <h4>Coordinator decision</h4>
-      <p>{request.responseNote || 'Awaiting a Coordinator decision.'}</p>
+      <p>{request.responseNote || (request.status === 'Withdrawn' ? 'Withdrawn before review.' : request.resolvedAt ? request.coordinatorDecision : 'Awaiting a Coordinator decision.')}</p>
+      <h4>Decision and settlement history</h4>
+      {history?.key !== detailKey ? <p>Loading history…</p> : history.error ? <p role="alert">{history.error}</p> :
+        <ol>{history.rows.map(event => <li key={event._id}>{date(event.createdAt)} · {event.action.replace(/^ExtraHour/, '').replace(/([a-z])([A-Z])/g, '$1 $2')}
+          {event.newStatus && ' · ' + (labels[event.newStatus] || event.newStatus)}{event.performedBy?.fullName && ' · ' + event.performedBy.fullName}{event.note && ' · ' + event.note}</li>)}</ol>}
+      {role === 'Advisor' && request.status === 'Pending' && <ActionButton className="secondary" disabled={busy} onClick={withdraw}>Withdraw request</ActionButton>}
       {request.resolvedAt && <p className="muted">{request.resolvedBy?.fullName || 'Coordinator'} · {date(request.resolvedAt)}</p>}
       {role === 'Coordinator' && request.coordinatorDecision === 'Pending' && <div className="extra-hours-decision">
         <label>Response note<textarea required maxLength={2000} rows={3} value={note} disabled={busy} onChange={event => setNote(event.target.value)} aria-describedby="extra-hours-decision-help"/></label>
