@@ -73,6 +73,17 @@
 .extra-hours-decision > label { display: grid; gap: 8px; margin-top: 16px; }
 .extra-hours-review-page .extra-hours-table td { white-space: normal; min-width: 90px; }
 .extra-hours-review-page .extra-hours-table .action-button { white-space: nowrap; }
+.extra-hours-settlement { margin-top: 24px; padding-top: 10px; border-top: 1px solid var(--line); }
+.advising-requests fieldset.settlement-choices { max-height: none; display: grid; gap: 12px; border: 1px solid var(--line); border-radius: 8px; padding: 14px; margin: 16px 0; }
+.settlement-choices legend { padding: 0 6px; font-size: 13px; font-weight: 700; }
+.settlement-choices label { display: flex; align-items: flex-start; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.settlement-choices label:has(input:checked) { border-color: var(--crimson); background: var(--paper); }
+.settlement-choices input[type=radio] { width: 18px; height: 18px; flex: none; margin-top: 3px; accent-color: var(--crimson); }
+.settlement-confirmation { border: 1px solid var(--line); border-radius: 8px; margin-top: 16px; padding: 16px; }
+.settlement-confirmation dd, .payment-attempts { overflow-wrap: anywhere; }
+.payment-attempts { margin-top: 16px; font-size: 12px; }
+.payment-attempts summary { cursor: pointer; font-weight: 650; padding: 10px 0; }
+.payment-attempts li { margin-bottom: 12px; }
 .advising-requests .advising-filters { padding: 0; border: 0; margin: 0; }
 .advising-requests > h2 { margin: 20px 0; }
 .advising-requests > label { display: block; margin: 16px 0; }

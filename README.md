@@ -1,5 +1,14 @@
 # Pizza
 
+## Extra-hours settlement (requirements 90–94)
+
+Advising students open an approved request under **Advising requests → Payment and
+settlement** to pay from a sufficient wallet balance, use Stripe test Checkout,
+or confirm next-installment deferral. Successful settlement activates approved
+eligibility and provides a downloadable receipt or outstanding-charge confirmation.
+See the [requirements 90–94 setup and testing guide](docs/requirements-90-94.md)
+for Stripe credentials/webhooks, existing student data and the manual test sequence.
+
 ## Extra-hours review (requirements 84–88)
 
 Under **Advising requests → Extra hours**, Coordinators search by student ID,

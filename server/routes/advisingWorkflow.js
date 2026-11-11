@@ -264,15 +264,8 @@ router.post('/students/:id/extra-hours', handle(['Advisor'], async (req, res) =>
   }); res.status(201).json({ ...result.toObject(), message: 'Extra-hours request submitted. Track the Coordinator’s decision in Advising requests.' });
 }));
 router.post('/advising-requests/:id/settle', handle(['Student'], async (req, res) => {
-  if (!validId(req.params.id) || !['Wallet', 'Deferred'].includes(req.body.method)) fail('Select wallet payment or next-installment deferral.');
-  const student = await Student.findOne({ user: req.user._id, studentType: 'Advising' });
-  const request = student && await ExtraHourRequest.findOne({ _id: req.params.id, student: student._id });
-  if (!request) fail('Request not found.', 404);
-  const payments = require('../services/extraHourPayments');
   try {
-    if (req.body.method === 'Wallet') await payments.payFromWallet({ requestId: request._id, actor: req.user._id, paymentReference: `extra-wallet-${request._id}` });
-    else await payments.deferToInstallment({ requestId: request._id, actor: req.user._id, installmentReference: `next-${request.term}`, deferredChargeReference: `extra-deferred-${request._id}` });
-  } catch (e) { fail(e.message, 409); }
-  res.json({ message: 'Settlement recorded.' });
+    res.json(await require('../services/extraHourSettlement').settle({ user: req.user, requestId: req.params.id, body: req.body }));
+  } catch (error) { fail(error.status ? error.message : 'Settlement could not complete. Refresh its status before retrying.', error.status || 409); }
 }));
 module.exports = router;

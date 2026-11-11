@@ -3,6 +3,8 @@ import { api } from './api';
 import ActionButton from './ui/ActionButton';
 import { askToConfirm } from './ui/feedback';
 import { egp } from './extraHoursRequest';
+import ExtraHoursSettlement from './ExtraHoursSettlement';
+import { paymentReturnRequest } from './paymentSettlement';
 
 const empty = { search: '', advisor: '', decision: '', settlementOption: '', settlementStatus: '' };
 const labels = { NotApproved: 'Not approved', AwaitingPaymentChoice: 'Awaiting payment choice', Processing: 'Payment processing',
@@ -13,7 +15,7 @@ export default function ExtraHoursRequests({ role, onBack, onError }) {
   const [filters, setFilters] = useState(empty);
   const [query, setQuery] = useState(empty);
   const [page, setPage] = useState(1);
-  const [selected, setSelected] = useState('');
+  const [selected, setSelected] = useState(() => role === 'Student' ? paymentReturnRequest() : '');
   const [listResult, setListResult] = useState(null);
   const [detailResult, setDetailResult] = useState(null);
   const [revision, setRevision] = useState(0);
@@ -58,14 +60,10 @@ export default function ExtraHoursRequests({ role, onBack, onError }) {
       if (error.status === 409) setRevision(value => value + 1);
     } finally { setBusy(false); }
   }
-  async function settle(method) {
-    if (!await askToConfirm(`Confirm ${method === 'Wallet' ? 'wallet payment' : 'next-installment deferral'} of ${egp(request.totalCost)}?`, { title: 'Confirm settlement' })) return;
-    setBusy(true); setActionError('');
-    try { await api(`/schedules/advising-requests/${request._id}/settle`, { method: 'POST', body: { method } }); setRevision(value => value + 1); }
-    catch (error) { setActionError(error.message); if (error.status === 401) onError?.(error); }
-    finally { setBusy(false); }
-  }
-  const open = id => { setSelected(id); setNote(''); setActionError(''); };
+  const open = id => {
+    setSelected(id); setNote(''); setActionError('');
+    if (!id && paymentReturnRequest()) { const url = new URL(window.location.href); ['payment_request', 'payment_return', 'payment_cancel'].forEach(key => url.searchParams.delete(key)); window.history.replaceState({}, '', url); }
+  };
   return <section className="extra-hours-review-page" aria-label={role === 'Student' ? 'My approved extra-hours requests' : 'Extra-hours request review'} aria-busy={busy || !result}>
     <div className="schedule-heading"><ActionButton type="button" className="secondary" disabled={busy} onClick={() => selected ? open('') : onBack?.()}>
       ← {selected ? 'Back to results' : 'Back to home'}</ActionButton>
@@ -119,10 +117,7 @@ export default function ExtraHoursRequests({ role, onBack, onError }) {
         <div className="draft-actions"><ActionButton type="button" className="primary" disabled={busy || !note.trim() || !data.review?.canApprove} onClick={() => decide('Approved')}>Approve request</ActionButton>
           <ActionButton type="button" className="secondary" disabled={busy || !note.trim()} onClick={() => decide('Rejected')}>Reject request</ActionButton></div>
       </div>}
-      {role === 'Student' && ['Approved', 'AwaitingPayment'].includes(request.status) && request.settlementStage !== 'Processing' && <div className="draft-actions">
-        <ActionButton type="button" className="primary" disabled={busy} onClick={() => settle('Wallet')}>Pay from wallet</ActionButton>
-        <ActionButton type="button" className="secondary" disabled={busy} onClick={() => settle('Deferred')}>Defer to next installment</ActionButton>
-      </div>}
+      {role === 'Student' && <ExtraHoursSettlement key={request._id} requestId={request._id} requestStatus={request.status} onError={onError} onBusyChange={setBusy} onChanged={() => setRevision(value => value + 1)}/>}
     </article>}
     {!selected && <>
       <form className="profile-card" aria-label="Filter extra-hours requests" onSubmit={event => { event.preventDefault(); setQuery({ ...filters }); setPage(1); setRevision(value => value + 1); }}>

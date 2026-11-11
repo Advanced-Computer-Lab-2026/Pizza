@@ -88,7 +88,7 @@ async function payFromWallet({ requestId, paymentReference, actor }) {
   });
 }
 
-async function deferToInstallment({ requestId, installmentReference, deferredChargeReference, actor }) {
+async function deferToInstallment({ requestId, installmentReference, deferredChargeReference, installmentLabel, installmentDueDate, actor }) {
   requireReference(installmentReference);
   requireReference(deferredChargeReference);
   return transaction(async session => {
@@ -103,7 +103,7 @@ async function deferToInstallment({ requestId, installmentReference, deferredCha
     const oldStatus = request.status;
     const [charge] = await DeferredCharge.create([{
       student: request.student, request: request._id, amount: money(request.totalCost),
-      installmentReference, deferredChargeReference, confirmedAt: new Date()
+      installmentReference, deferredChargeReference, confirmedAt: new Date(), installmentLabel, installmentDueDate
     }], { session });
     request.status = 'Deferred';
     request.settlementStatus = 'Settled';
@@ -123,7 +123,7 @@ async function beginGatewayPayment({ requestId, paymentReference, actor }) {
     const oldStatus = request.status;
     const [payment] = await Payment.create([{
       student: request.student, request: request._id, amount: money(request.totalCost),
-      method: 'Gateway', paymentReference, status: 'Pending'
+      method: 'Gateway', paymentReference, status: 'Pending', provider: 'Stripe'
     }], { session });
     request.status = 'AwaitingPayment';
     request.settlementStatus = 'Processing';

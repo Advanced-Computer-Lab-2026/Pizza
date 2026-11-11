@@ -112,7 +112,7 @@ function App() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [tab, setTab] = useState('home');
+  const [tab, setTab] = useState(() => /^[a-f\d]{24}$/i.test(new URLSearchParams(window.location.search).get('payment_request') || '') ? 'advisingRequests' : 'home');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     if (window.matchMedia('(max-width: 800px)').matches) return true;
     try { return localStorage.getItem('guc:sidebar-collapsed') === 'true'; } catch { return false; }
@@ -268,7 +268,7 @@ function App() {
     event.preventDefault(); setBusy(true); setError(''); setNotice('');
     try {
       const data = await api('/auth/login', { method: 'POST', body: { email, password } });
-      setProfile(data.user); setPassword(''); setTab('home');
+      setProfile(data.user); setPassword(''); setTab(/^[a-f\d]{24}$/i.test(new URLSearchParams(window.location.search).get('payment_request') || '') ? 'advisingRequests' : 'home');
       const details = await api('/me');
       setProfile(details.profile);
       await loadNotifications();
