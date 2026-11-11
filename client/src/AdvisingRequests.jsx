@@ -4,6 +4,7 @@ import { api } from './api';
 import ActionButton from './ui/ActionButton';
 import { askToConfirm } from './ui/feedback';
 import SlotChangeReviewList from './SlotChangeReviewList';
+import ExtraHoursRequests from './ExtraHoursRequests';
 
 const empty = { search: '', advisor: '', status: '', from: '', to: '' };
 export default function AdvisingRequests({ role, onBack, onError }) {
@@ -20,7 +21,7 @@ export default function AdvisingRequests({ role, onBack, onError }) {
   const [loading, setLoading] = useState(true);
   const [revision, setRevision] = useState(0);
   useEffect(() => {
-    if (type === 'SlotChange') return undefined;
+    if (type !== 'MandatoryRemoval') return undefined;
     let active = true;
     const params = new URLSearchParams({ type, page, ...Object.fromEntries(Object.entries(query).filter(([, v]) => v)) });
     api(`/schedules/advising-requests?${params}`).then(result => { if (active) { setData(result); setError(''); setLoading(false); } }).catch(err => {
@@ -37,8 +38,8 @@ export default function AdvisingRequests({ role, onBack, onError }) {
       setSelected(null); setNote(''); setLoading(true); setRevision(r => r + 1);
     } catch (err) { setError(err.message); if (err.status === 401) onError?.(err); } finally { setBusy(false); }
   }
-  return <section className="advising-requests" aria-label="Advising requests" aria-busy={busy || (type !== 'SlotChange' && loading)}>
-    <ActionButton className="secondary" disabled={busy} onClick={() => selected ? setSelected(null) : onBack()}>← {selected ? 'Back to results' : 'Back to home'}</ActionButton>
+  return <section className="advising-requests" aria-label="Advising requests" aria-busy={busy || (type === 'MandatoryRemoval' && loading)}>
+    {type !== 'ExtraHour' && <ActionButton className="secondary" disabled={busy} onClick={() => selected ? setSelected(null) : onBack()}>← {selected ? 'Back to results' : 'Back to home'}</ActionButton>}
     <h2>{type === 'SlotChange' ? 'Slot-change requests' : type === 'MandatoryRemoval' ? 'Mandatory-course removal requests' : 'Extra-hours requests'}</h2>
     {error && <p className="alert error" role="alert">{error}</p>}
     {selected ? <section className="profile-card"><h3>Request details</h3><dl className="details">
@@ -55,7 +56,7 @@ export default function AdvisingRequests({ role, onBack, onError }) {
       {role === 'Student' && ['Approved', 'AwaitingPayment'].includes(selected.status) && <div className="draft-actions"><ActionButton className="primary" disabled={busy} onClick={() => action('Wallet')}>Pay from wallet</ActionButton><ActionButton className="secondary" disabled={busy} onClick={() => action('Deferred')}>Defer to next installment</ActionButton></div>}
     </section> : <>
       {role !== 'Student' && <label>Request type<select value={type} onChange={e => { setType(e.target.value); setPage(1); setLoading(true); }}><option value="SlotChange">Slot-change requests</option><option value="MandatoryRemoval">Mandatory-course removal</option><option value="ExtraHour">Extra hours</option></select></label>}
-      {type === 'SlotChange' ? <SlotChangeReviewList role={role} onError={onError} /> : <>
+      {type === 'ExtraHour' ? <ExtraHoursRequests role={role} onBack={onBack} onError={onError}/> : type === 'SlotChange' ? <SlotChangeReviewList role={role} onError={onError} /> : <>
       <form className="profile-card" onSubmit={e => { e.preventDefault(); setPage(1); setQuery({ ...filters }); setLoading(true); }}><div className="advising-filters">
         <label>Search<input type="search" maxLength={100} placeholder="Student ID, course code, advisor name or email" value={filters.search} onChange={e => setFilters({ ...filters, search: e.target.value })}/></label>
         {role === 'Coordinator' && <label>Advisor<select value={filters.advisor} onChange={e => setFilters({ ...filters, advisor: e.target.value })}><option value="">All advisors</option>{data?.advisors.map(a => <option key={a._id} value={a._id}>{a.fullName} · {a.email}</option>)}</select></label>}

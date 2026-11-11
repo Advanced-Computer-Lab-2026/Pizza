@@ -1,5 +1,22 @@
 # Pizza
 
+## Extra-hours review (requirements 84–88)
+
+Under **Advising requests → Extra hours**, Coordinators search by student ID,
+combine Advisor/decision/settlement filters, inspect costs and eligibility, and
+approve or reject with a note. Students view their own approved requests.
+Approval does not activate hours or courses before settlement. See the
+[requirements 84–88 walkthrough](docs/requirements-84-88.md) for existing accounts
+and the complete manual test sequence.
+
+## Extra-hours requests (requirement 83)
+
+Advisors use **Advising students → Edit draft schedule → Request academic approval
+→ Request extra hours** to specify per-course hours and review itemized pricing
+before submission. The server enforces probation, cumulative increases, graduation
+plan dates and the 34-hour maximum. See the [requirement 83 walkthrough](docs/requirement-83.md)
+for dependency notes, UI behavior, test accounts and verification commands.
+
 ## Advising slot assignments (requirements 75–78)
 
 Advisors and Coordinators open an advising student's **Edit draft schedule** page

@@ -36,11 +36,51 @@
 .advising-approval-forms form > label { display: grid; gap: 8px; }
 .advising-approval-forms fieldset { min-width: 0; border: 1px solid var(--line); border-radius: 8px; max-height: 280px; overflow: auto; }
 .advising-approval-forms input[type=checkbox] { width: 18px; height: 18px; flex-shrink: 0; }
+.extra-hours-request { padding-top: 8px; }
+.extra-hours-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 16px 0; }
+.extra-hours-metrics > div { padding: 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); }
+.extra-hours-metrics dt { font-size: 12px; color: var(--muted); }
+.extra-hours-metrics dd { margin: 6px 0 0; font-size: 16px; font-weight: 700; }
+.extra-hours-policy { padding: 12px 14px; border-left: 3px solid var(--gold); background: var(--gold-soft); font-size: 12px; line-height: 1.7; }
+.extra-hours-companions, .extra-hours-course-choice { display: flex !important; align-items: flex-start; gap: 10px; }
+.extra-hours-request small { display: block; margin-top: 5px; font-size: 12px; line-height: 1.6; color: var(--muted); }
+.advising-approval-forms fieldset.extra-hours-courses { padding: 12px; max-height: 420px; }
+.extra-hours-courses legend { font-size: 13px; font-weight: 650; padding: 0 6px; }
+.extra-hours-course { padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
+.extra-hours-course + .extra-hours-course { margin-top: 10px; }
+.extra-hours-course.is-selected { border-color: var(--crimson); background: var(--paper); }
+.extra-hours-course-choice { margin: 0; cursor: pointer; font-size: 13px; }
+.extra-hours-course-input { display: grid; gap: 6px; max-width: 260px; margin-top: 12px; font-size: 12px; }
+.extra-hours-course-input input { width: 100%; min-width: 0; }
+.extra-hours-estimate { margin: 0; font-size: 14px; }
+.extra-hours-review h4 { margin: 20px 0 12px; font-size: 16px; }
+.extra-hours-review > .extra-hours-estimate { margin-bottom: 12px; }
+.extra-hours-scroll-hint { display: none; font-size: 12px; }
+.extra-hours-table { max-width: 100%; overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
+.extra-hours-table table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.extra-hours-table th, .extra-hours-table td { padding: 12px; text-align: left; border-bottom: 1px solid var(--line); }
+.extra-hours-table th { background: var(--paper); }
+.extra-hours-table tfoot td { font-weight: 700; }
+.extra-hours-table tfoot th, .extra-hours-table tfoot td { border-bottom: 0; }
+.extra-hours-table :is(td, th):nth-child(n+3) { white-space: nowrap; }
+.extra-hours-request :is(input, button, summary):focus-visible, .extra-hours-table:focus-visible { outline: 2px solid var(--crimson); outline-offset: 3px; }
+.extra-hours-request [tabindex="-1"]:focus { outline: none; }
+.extra-hours-review-page { min-width: 0; }
+.extra-hours-review-page > .profile-card { margin: 16px 0; }
+.extra-hours-review-page small { display: block; margin-top: 5px; color: var(--muted); font-size: 12px; line-height: 1.6; }
+.extra-hours-detail h4 { margin: 24px 0 12px; font-size: 15px; }
+.extra-hours-detail .details { margin: 16px 0; }
+.extra-hours-decision > label { display: grid; gap: 8px; margin-top: 16px; }
+.extra-hours-review-page .extra-hours-table td { white-space: normal; min-width: 90px; }
+.extra-hours-review-page .extra-hours-table .action-button { white-space: nowrap; }
 .advising-requests .advising-filters { padding: 0; border: 0; margin: 0; }
 .advising-requests > h2 { margin: 20px 0; }
 .advising-requests > label { display: block; margin: 16px 0; }
 .advising-requests .draft-actions { margin-top: 16px; padding-top: 16px; }
 @media (max-width: 600px) {
+  .extra-hours-scroll-hint { display: block; }
+  .extra-hours-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .extra-hours-request .draft-actions { flex-wrap: wrap; }
   .advising-draft-schedule .profile-card,
   .advising-requests .profile-card { padding: 16px; }
   .advising-draft-schedule .preference-row { flex-wrap: wrap; gap: 8px; }

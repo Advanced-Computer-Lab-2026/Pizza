@@ -31,6 +31,7 @@ function calculate(student, history, catalogue, requests = [], schedule = null) 
   records.filter(r => r.resultStatus === 'Failed' && !passed.has(id(r.course))).forEach(r => { const key = id(r.term); if (!seasons.has(key)) seasons.set(key, new Set()); seasons.get(key).add(id(r.course)); });
   if ([...seasons.values()].some(s => s.size > 2)) reasons.add('MultipleFailures');
   const approved = requests.filter(r => r.requestType === 'ExtraHour' && ['Approved', 'AwaitingPayment', 'Paid', 'Deferred'].includes(r.status));
+  const active = approved.filter(r => ['Paid', 'Deferred'].includes(r.status));
   let workflowStatus = schedule?.status || 'Not Started';
   if (!['Processed', 'Reopened'].includes(schedule?.status)) {
     if (requests.some(r => ['MandatoryRemoval', 'ExtraHour', 'SlotChange'].includes(r.requestType) && r.status === 'Pending')) workflowStatus = 'PendingApproval';
@@ -38,9 +39,9 @@ function calculate(student, history, catalogue, requests = [], schedule = null) 
   }
   return { allowed, standard, probation, reasons: [...reasons], bachelorEligible, mandatory, passed: [...passed], failed: [...failed],
     selectedCourses: (schedule?.courses || []).map(e => id(e.course)),
-    approvedCompanionCourses: probation ? [] : approved.filter(r => r.bachelorCompanions).flatMap(r => (r.items || []).map(i => id(i.course))),
-    completedHours: history?.totalHoursCompleted || 0, approvedHours: probation ? 0 : approved.reduce((n, r) => n + (r.totalHours || 0), 0),
-    approvedCourses: probation ? [] : approved.flatMap(r => (r.items || []).map(i => id(i.course))), workflowStatus,
+    approvedCompanionCourses: probation ? [] : active.filter(r => r.bachelorCompanions).flatMap(r => (r.items || []).map(i => id(i.course))),
+    completedHours: history?.totalHoursCompleted || 0, approvedHours: probation ? 0 : active.reduce((n, r) => n + (r.additionalHours ?? r.totalHours ?? 0), 0),
+    approvedCourses: probation ? [] : active.flatMap(r => (r.items || []).map(i => id(i.course))), workflowStatus,
     bachelorExplanation: bachelorEligible ? 'English including RPW complete; at most two failed semester 1–6 courses remain.' : 'Complete all English including RPW and semester 1–6 courses (up to two failed courses allowed). Missing curriculum or history cannot establish eligibility.' };
 }
 async function loadRules(student, term, schedule, session = null) {
@@ -79,9 +80,16 @@ function checkSelectionRules({ rules, entries, previous = [], bachelorSeason, re
     report('Restricted course pairs cannot be selected together. Request an eligible mandatory-course deferral.');
   }
   const approvedRequests = rules.requests.filter(r => r.requestType === 'ExtraHour' &&
-    ['Approved', 'AwaitingPayment', 'Paid', 'Deferred'].includes(r.status));
-  const applicableHours = rules.probation ? 0 : approvedRequests.reduce((sum, request) => sum +
-    (request.items || []).filter(item => selected.has(id(item.course))).reduce((n, item) => n + item.hours, 0), 0);
+    ['Paid', 'Deferred'].includes(r.status));
+  const applicableHours = rules.probation ? 0 : approvedRequests.reduce((sum, request) => {
+    if (request.additionalHours !== undefined) return sum + ((request.items || []).every(item => selected.has(id(item.course))) ? request.additionalHours : 0);
+    return sum + (request.items || []).filter(item => selected.has(id(item.course))).reduce((n, item) => n + item.hours, 0);
+  }, 0);
+  const unsettledCourses = rules.requests.filter(r => r.requestType === 'ExtraHour' && ['Approved', 'AwaitingPayment'].includes(r.status))
+    .flatMap(r => (r.items || []).map(item => id(item.course)));
+  if (entries.some(entry => unsettledCourses.includes(id(entry.course)) && !previous.some(old => id(old.course) === id(entry.course)))) {
+    report('Complete payment or installment deferral before adding Coordinator-approved extra-hours courses.');
+  }
   const hours = entries.reduce((sum, e) => sum + courseFor(e).credits, 0);
   const limit = rules.probation ? rules.allowed : Math.min(34, rules.allowed + applicableHours);
   if (hours > limit) {

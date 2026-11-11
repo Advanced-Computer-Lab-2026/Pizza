@@ -83,13 +83,28 @@ const ExtraHourRequest = Request.discriminator('ExtraHour', new mongoose.Schema(
   items: [{
     course: { type: mongoose.Schema.Types.ObjectId, ref: 'Course' },
     hours: Number,
+    courseCredits: Number,
     courseCategory: { type: String, enum: ['New', 'Repeated'] },
     pricePerHour: Number,
     subtotal: Number
   }],
   bachelorCompanions: { type: Boolean, default: false },
   totalHours: Number,
+  additionalHours: Number,
+  decision: { type: String, enum: ['Pending', 'Approved', 'Rejected'], default: 'Pending' },
   totalCost: Number,
+  // REQ 83: server-calculated eligibility and pricing at submission/approval.
+  eligibility: {
+    type: new mongoose.Schema({
+      standardHours: Number, allowedHours: Number, committedHours: Number,
+      maximumTotalHours: Number, projectedTotalHours: Number, withinOneYear: Boolean,
+      baseHours: Number,
+      gpa: Number, probation: Boolean, eligibleCourses: Boolean, fullCourseHours: Boolean,
+      graduationPlan: { type: mongoose.Schema.Types.ObjectId, ref: 'GraduationPlan' },
+      expectedCompletion: Date, checkedAt: Date
+    }, { _id: false }),
+    default: undefined
+  },
   settlementOption: { type: String, enum: ['Wallet', 'Gateway', 'Deferred'] },
   settlementStatus: { type: String, enum: ['Pending', 'Processing', 'Settled', 'Refunded', 'Cancelled'] },
   settlementPayment: { type: mongoose.Schema.Types.ObjectId, ref: 'PaymentTransaction' },
