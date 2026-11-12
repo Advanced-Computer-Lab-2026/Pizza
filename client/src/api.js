@@ -60,7 +60,7 @@ export async function api(path, { method = 'GET', body } = {}) {
         await new Promise(resolve => setTimeout(resolve, attempt === 0 ? 250 : 750));
       }
     }
-    if (changingData && !path.includes('/validate')) {
+    if (changingData && !path.includes('/validate') && !path.endsWith('/preview')) {
       const fallback = path === '/auth/login' ? 'You are signed in. Welcome to your academic workspace.'
         : path === '/auth/logout' ? 'You have been signed out.'
         : method.toUpperCase() === 'DELETE' ? 'The selected record was removed.'

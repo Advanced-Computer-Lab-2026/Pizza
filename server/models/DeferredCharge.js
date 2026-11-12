@@ -13,6 +13,8 @@ const DeferredChargeSchema = new mongoose.Schema({
   },
   amount: { type: Number, required: true, min: 0.01 },
   installmentReference: { type: String, required: true },
+  installmentLabel: String,
+  installmentDueDate: Date,
   deferredChargeReference: { type: String, unique: true, sparse: true },
   status: {
     type: String,

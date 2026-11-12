@@ -263,6 +263,13 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
   const app = express();
   app.disable('x-powered-by');
   app.use(cors({ origin, credentials: true }));
+  // Stripe signs raw bytes. This exact endpoint precedes JSON parsing and the
+  // browser-origin guard; its HMAC verification replaces browser authentication.
+  app.post('/api/payments/stripe/webhook', express.raw({ type: 'application/json', limit: '256kb' }), async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try { res.json(await require('./services/extraHourSettlement').handleStripeEvent(req.body, req.get('Stripe-Signature'))); }
+    catch (error) { res.status(error.status || 500).json({ message: error.status ? error.message : 'Stripe event could not be processed. Retry delivery.' }); }
+  });
   app.use(express.json({ limit: '2mb' }));
   app.use('/api', (req, res, next) => {
     res.set('Cache-Control', 'no-store');

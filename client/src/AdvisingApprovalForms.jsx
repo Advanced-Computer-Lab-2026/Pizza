@@ -1,15 +1,13 @@
 import { useState } from 'react';
 import { api } from './api';
 import ActionButton from './ui/ActionButton';
+import ExtraHoursRequestForm from './ExtraHoursRequestForm';
 
 const labels = { FirstMakeup: 'First-makeup eligibility', SecondMakeup: 'Second-makeup eligibility', Completed157Hours: 'Completed more than 157 hours', RestrictedPair: 'Restricted CS, Math or Physics pair' };
-export default function AdvisingApprovalForms({ studentId, rules, offerings, onChanged }) {
+export default function AdvisingApprovalForms({ studentId, rules, onChanged }) {
   const [course, setCourse] = useState('');
   const [reasonCode, setReasonCode] = useState('');
   const [reason, setReason] = useState('');
-  const [courses, setCourses] = useState([]);
-  const [hours, setHours] = useState('');
-  const [bachelor, setBachelor] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(null);
   async function submit(event, path, body) {
@@ -27,12 +25,6 @@ export default function AdvisingApprovalForms({ studentId, rules, offerings, onC
       <label>Reason<textarea required maxLength={2000} value={reason} disabled={busy} onChange={e => setReason(e.target.value)}/></label>
       <ActionButton className="primary" disabled={busy || !reasonCode || !reason.trim()} type="submit">Submit removal request</ActionButton>
     </form></details>
-    <details><summary>Request extra hours</summary>{rules.probation ? <p>Probation students cannot receive extra hours.</p> : <form onSubmit={e => submit(e, 'extra-hours', { courses, hours: Number(hours), bachelorCompanions: bachelor })}>
-      <p className="muted">New-course hours cost EGP 800; repeated-course hours cost EGP 1,000. Coordinator approval is followed by the student’s wallet payment or installment deferral.</p>
-      <label><input type="checkbox" checked={bachelor} disabled={busy || !rules.bachelorEligible} onChange={e => setBachelor(e.target.checked)}/> Bachelor-project companion courses (all companion hours require approval)</label>
-      <fieldset disabled={busy}><legend>Courses requiring extra hours</legend>{offerings.filter(o => !/bachelor.*project/i.test(o.course.title)).map(o => <label className="preference-row" key={o._id}><input type="checkbox" checked={courses.includes(o.course._id)} onChange={e => setCourses(c => e.target.checked ? [...c, o.course._id] : c.filter(id => id !== o.course._id))}/>{o.course.courseCode} · {o.course.title} · {o.course.credits} hours</label>)}</fieldset>
-      <label>Requested hours<input required type="number" min="0.5" max="34" step="0.5" value={hours} onChange={e => setHours(e.target.value)} disabled={busy}/></label>
-      <ActionButton className="primary" type="submit" disabled={busy || !courses.length || !hours}>Submit extra-hours request</ActionButton>
-    </form>}</details>
+    <details><summary>Request extra hours</summary><ExtraHoursRequestForm key={studentId} studentId={studentId} onChanged={onChanged}/></details>
   </section>;
 }

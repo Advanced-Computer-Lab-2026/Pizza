@@ -1,5 +1,31 @@
 # Pizza
 
+## Extra-hours settlement (requirements 90–94)
+
+Advising students open an approved request under **Advising requests → Payment and
+settlement** to pay from a sufficient wallet balance, use Stripe test Checkout,
+or confirm next-installment deferral. Successful settlement activates approved
+eligibility and provides a downloadable receipt or outstanding-charge confirmation.
+See the [requirements 90–94 setup and testing guide](docs/requirements-90-94.md)
+for Stripe credentials/webhooks, existing student data and the manual test sequence.
+
+## Extra-hours review (requirements 84–88)
+
+Under **Advising requests → Extra hours**, Coordinators search by student ID,
+combine Advisor/decision/settlement filters, inspect costs and eligibility, and
+approve or reject with a note. Students view their own approved requests.
+Approval does not activate hours or courses before settlement. See the
+[requirements 84–88 walkthrough](docs/requirements-84-88.md) for existing accounts
+and the complete manual test sequence.
+
+## Extra-hours requests (requirement 83)
+
+Advisors use **Advising students → Edit draft schedule → Request academic approval
+→ Request extra hours** to specify per-course hours and review itemized pricing
+before submission. The server enforces probation, cumulative increases, graduation
+plan dates and the 34-hour maximum. See the [requirement 83 walkthrough](docs/requirement-83.md)
+for dependency notes, UI behavior, test accounts and verification commands.
+
 ## Advising slot assignments (requirements 75–78)
 
 Advisors and Coordinators open an advising student's **Edit draft schedule** page

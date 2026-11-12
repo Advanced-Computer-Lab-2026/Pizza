@@ -1,5 +1,6 @@
 import AdvisingRequests from './AdvisingRequests';
 import AdvisingSummary from './AdvisingSummary';
+import FinancialRecords from './FinancialRecords';
 import ScheduleActivityHistory from './ScheduleActivityHistory';
 import ActionButton from './ui/ActionButton';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -26,6 +27,7 @@ import './design.css';
 import './workspace.css';
 
 const pageTitles = {
+  financialRecords: 'Extra-hours financial records',
   scheduleActivity: 'Schedule activity history',
   home: 'Home',
   profile: 'My profile', weeklySchedule: 'Weekly schedule', wallet: 'My wallet',
@@ -112,7 +114,7 @@ function App() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [tab, setTab] = useState('home');
+  const [tab, setTab] = useState(() => /^[a-f\d]{24}$/i.test(new URLSearchParams(window.location.search).get('payment_request') || '') ? 'advisingRequests' : 'home');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     if (window.matchMedia('(max-width: 800px)').matches) return true;
     try { return localStorage.getItem('guc:sidebar-collapsed') === 'true'; } catch { return false; }
@@ -268,7 +270,7 @@ function App() {
     event.preventDefault(); setBusy(true); setError(''); setNotice('');
     try {
       const data = await api('/auth/login', { method: 'POST', body: { email, password } });
-      setProfile(data.user); setPassword(''); setTab('home');
+      setProfile(data.user); setPassword(''); setTab(/^[a-f\d]{24}$/i.test(new URLSearchParams(window.location.search).get('payment_request') || '') ? 'advisingRequests' : 'home');
       const details = await api('/me');
       setProfile(details.profile);
       await loadNotifications();
@@ -1016,7 +1018,7 @@ function App() {
         {notice && <p className="alert success" role="status">{notice}</p>}
         {error && <p className="alert error" role="alert">{error}</p>}
 
-        {tab === 'advisingRequests' ? <AdvisingRequests role={profile.role} onError={handleError} onBack={() => setTab('home')}/> : tab === 'wallet' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <WalletView key={profile.id} onError={handleError} /> : tab === 'academicHistory' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <AcademicHistory key={profile.id} path="/academic-history/me" onError={handleError} /> : tab === 'schedulingPreferences' && profile.role === 'Student' && profile.student?.studentType === 'Advising'? <SchedulingPreferences draftOwner={profile.id} key={profile.id} onError={handleError} /> : tab === 'advisingStudents' && profile.role === 'Advisor' ? <AdvisingStudentsView
+        {tab === 'financialRecords' && canAccessPage(profile, tab) ? <FinancialRecords role={profile.role} onBack={() => setTab('home')}/> : tab === 'advisingRequests' ? <AdvisingRequests role={profile.role} onError={handleError} onBack={() => setTab('home')}/> : tab === 'wallet' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <WalletView key={profile.id} onError={handleError} /> : tab === 'academicHistory' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <AcademicHistory key={profile.id} path="/academic-history/me" onError={handleError} /> : tab === 'schedulingPreferences' && profile.role === 'Student' && profile.student?.studentType === 'Advising'? <SchedulingPreferences draftOwner={profile.id} key={profile.id} onError={handleError} /> : tab === 'advisingStudents' && profile.role === 'Advisor' ? <AdvisingStudentsView
   key={profile.id}
   advisorId={profile.id}
   onError={handleError}

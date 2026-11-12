@@ -6,8 +6,7 @@ const User = require('../models/User');
 const { Request, MandatoryRemovalRequest, ExtraHourRequest, SlotChangeRequest } = require('../models/Request');
 const History = require('../models/RequestHistory');
 const currentTerm = require('../utils/currentTerm');
-const { loadRules, id, isHumanity, isProject } = require('../services/advisingRules');
-const { matchesAdvisingGroup } = require('../services/advisingOfferingEligibility');
+const { loadRules, id } = require('../services/advisingRules');
 const transaction = require('../services/transactions');
 const lock = require('../services/schedulingLock');
 const seats = require('../services/draftSeats');
@@ -17,6 +16,8 @@ const { withdrawSlotChangeRequest } = require('../services/withdrawSlotChangeReq
 const { listSlotChangeRequestsForStaff } = require('../services/slotChangeReviewList');
 const { getSlotChangeComparison } = require('../services/slotChangeComparison');
 const { decideSlotChangeRequest } = require('../services/decideSlotChangeRequest');
+const { extraHourOptions, parseExtraRequest, quoteExtraRequest } = require('../services/extraHourRequests');
+const { listExtraHours, getExtraHourDetail, decideExtraHours } = require('../services/extraHourReview');
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
 const validId = value => typeof value === 'string' && mongoose.isObjectIdOrHexString(value);
 const text = value => typeof value === 'string' && value.trim().length > 0 && value.trim().length <= 2000;
@@ -169,6 +170,14 @@ router.post('/students/:id/mandatory-removals', handle(['Advisor'], async (req, 
 // Both request lists use bounded pagination and literal searches, preserving filters on return from details.
 router.get('/advising-requests', handle(['Advisor', 'Coordinator', 'Student'], async (req, res) => {
   const q = req.query;
+  if (q.type === 'ExtraHour') {
+    const { type: _type, status, ...query } = q;
+    if (status) {
+      if (['Pending', 'Approved', 'Rejected'].includes(status)) query.decision = status;
+      else query.settlementStatus = status === 'AwaitingPayment' ? 'AwaitingPaymentChoice' : status;
+    }
+    return res.json(await listExtraHours({ user: req.user, query }));
+  }
   if (Object.keys(q).some(k => !['type', 'search', 'advisor', 'status', 'from', 'to', 'page'].includes(k)) || Object.values(q).some(v => typeof v !== 'string')) fail('Invalid request filters.');
   if (!['MandatoryRemoval', 'ExtraHour'].includes(q.type)) fail('Select a request type.');
   const filter = { requestType: q.type };
@@ -199,6 +208,8 @@ router.get('/advising-requests', handle(['Advisor', 'Coordinator', 'Student'], a
 
 router.post('/advising-requests/:id/decision', handle(['Coordinator'], async (req, res) => {
   if (!validId(req.params.id) || !['Approved', 'Rejected'].includes(req.body.status) || !text(req.body.responseNote)) fail('Choose approve or reject and provide a response note.');
+  const candidate = await Request.findById(req.params.id).lean();
+  if (candidate?.requestType === 'ExtraHour') return res.json(await decideExtraHours({ requestId: req.params.id, user: req.user, body: req.body }));
   await transaction(async session => {
     const request = await Request.findById(req.params.id).session(session);
     if (!request || !['MandatoryRemoval', 'ExtraHour'].includes(request.requestType)) fail('Request not found.', 404);
@@ -214,59 +225,81 @@ router.post('/advising-requests/:id/decision', handle(['Coordinator'], async (re
         await ctx.schedule.save({ session });
       }
     }
-    if (req.body.status === 'Approved' && request.requestType === 'ExtraHour') await validateExtra(ctx, request.items.map(i => id(i.course)), request.totalHours, request.bachelorCompanions);
     request.status = req.body.status; request.responseNote = req.body.responseNote.trim(); request.resolvedAt = new Date(); request.resolvedBy = req.user._id;
     await request.save({ session }); await audit(request, req.user._id, 'Pending', session);
   });
   res.json({ message: 'Decision saved.' });
 }));
 
-async function validateExtra(ctx, courseIds, totalHours, bachelor) {
-  const { rules } = ctx;
-  if (rules.probation) fail('Probation students cannot receive extra hours.', 409);
-  if (!Array.isArray(courseIds) || !courseIds.length || new Set(courseIds).size !== courseIds.length || courseIds.some(c => !validId(c))) fail('Select distinct courses.');
-  const courses = courseIds.map(c => rules.catalogue.find(item => id(item) === c));
-  if (courses.some(c => !c || rules.passed.includes(id(c)))) fail('Select uncompleted courses.');
-  if (courses.some(c => (c.prerequisites || []).some(p => !rules.passed.includes(id(p))) || (c.recommendedSemester && c.recommendedSemester > ctx.student.currentSemester) || (c.offeringSeason && c.offeringSeason !== ctx.term.season))) fail('An extra-hours course is not eligible in this semester or season.', 409);
-  const offerings = await require('../models/CourseOffering').find({ term: ctx.term._id, isPublished: true, course: { $in: courseIds } }).session(ctx.session).lean();
-  if (courses.some(c => !offerings.some(o => id(o.course) === id(c) && matchesAdvisingGroup(o, c, ctx.student)))) fail('Every requested course needs an eligible published offering.', 409);
-  if (!Number.isFinite(totalHours) || totalHours <= 0 || totalHours > courses.reduce((n, c) => n + c.credits, 0)) fail('Enter valid requested hours.');
-  if (courseIds.some(c => rules.approvedCourses.includes(c))) fail('Extra hours for one of these courses are already approved.', 409);
-  if (bachelor) {
-    if (!rules.bachelorEligible || courses.length > 4 || courses.filter(isHumanity).length > 2 || courses.filter(c => !isHumanity(c)).length > 2 || courses.some(c => isProject(c) || (!isHumanity(c) && c.courseType !== 'Core')) || totalHours !== courses.reduce((n, c) => n + c.credits, 0)) fail('Bachelor companions must be at most two core courses and two humanities; all their hours require approval.');
-  } else {
-    const accepted = await require('../models/GraduationPlan').exists({ student: ctx.student._id, status: 'Accepted' }).session(ctx.session);
-    const max = accepted ? 34 - rules.allowed : Math.min(3, 34 - rules.allowed);
-    if (totalHours + rules.approvedHours > max) fail('Extra hours exceed the permitted increase (three hours unless an accepted graduation plan establishes graduation within one year).', 409);
+// REQ84–88: scoped lists/details, student-ID search, independent decision and
+// settlement filters, and atomic Coordinator decisions. Students see approvals only.
+router.post('/extra-hours-financial-records/:id/reverse', handle(['Coordinator', 'Administrator'], async (req, res) => {
+  const { requestId, reason } = req.body;
+  if (!validId(req.params.id) || !validId(requestId) || !text(reason)) fail('Select a financial record and enter a cancellation reason of up to 2,000 characters.');
+  const record = await require('../services/extraHourPayments').reverseSettlement({
+    requestId, recordId: req.params.id, actor: req.user._id, reason: reason.trim()
+  });
+  res.json({ status: record.status, date: record.refundedAt || record.cancelledAt });
+}));
+router.get('/extra-hours-financial-records', handle(['Administrator', 'Coordinator', 'Student'], async (req, res) => {
+  res.json(await require('../services/financialRecords')(req.user));
+}));
+router.get('/extra-hours-requests/:id/history', handle(['Coordinator', 'Advisor', 'Student'], async (req, res) => {
+  if (!validId(req.params.id)) fail('Invalid request ID.');
+  const scope = { _id: req.params.id };
+  if (req.user.role === 'Advisor') scope.submittedBy = req.user._id;
+  if (req.user.role === 'Student') {
+    const student = await Student.findOne({ user: req.user._id, studentType: 'Advising' }).select('_id').lean();
+    if (!student) fail('Only advising students have extra-hours requests.', 403);
+    scope.student = student._id;
   }
-  return courses;
-}
+  if (!await ExtraHourRequest.exists(scope)) fail('Request not found.', 404);
+  res.json(await History.find({ request: req.params.id }).select('action newStatus note createdAt performedBy')
+    .populate('performedBy', 'fullName').sort({ createdAt: 1, _id: 1 }).lean());
+}));
+router.post('/extra-hours-requests/:id/withdraw', handle(['Advisor'], async (req, res) => {
+  if (!validId(req.params.id)) fail('Invalid request ID.');
+  await transaction(async session => {
+    const request = await ExtraHourRequest.findOneAndUpdate({ _id: req.params.id, submittedBy: req.user._id, status: 'Pending' },
+      { $set: { status: 'Withdrawn' }, $inc: { __v: 1 } }, { session, returnDocument: 'after', runValidators: true });
+    if (!request) fail('Only your pending extra-hours requests can be withdrawn.', 409);
+    await audit(request, req.user._id, 'Pending', session);
+  });
+  res.json({ message: 'Request withdrawn.' });
+}));
+router.get('/extra-hours-requests', handle(['Coordinator', 'Advisor', 'Student'], async (req, res) => {
+  res.json(await listExtraHours({ user: req.user, query: req.query }));
+}));
+router.get('/extra-hours-requests/:id', handle(['Coordinator', 'Advisor', 'Student'], async (req, res) => {
+  res.json(await getExtraHourDetail({ requestId: req.params.id, user: req.user }));
+}));
+router.post('/extra-hours-requests/:id/decision', handle(['Coordinator'], async (req, res) => {
+  res.json(await decideExtraHours({ requestId: req.params.id, user: req.user, body: req.body }));
+}));
+
+// REQ 83: read-only eligibility/options and a server-priced preview. Submission
+// repeats every check under the shared term lock before writing request + history.
+router.get('/students/:id/extra-hours/options', handle(['Advisor'], async (req, res) => {
+  res.json(await extraHourOptions(await context(req.params.id)));
+}));
+router.post('/students/:id/extra-hours/preview', handle(['Advisor'], async (req, res) => {
+  const ctx = await context(req.params.id);
+  const input = parseExtraRequest(req.body, ctx.rules.catalogue);
+  res.json(quoteExtraRequest(ctx, await extraHourOptions(ctx), input));
+}));
 router.post('/students/:id/extra-hours', handle(['Advisor'], async (req, res) => {
   const result = await transaction(async session => {
     const ctx = await context(req.params.id, session); editable(ctx);
-    const courses = await validateExtra(ctx, req.body.courses, req.body.hours, req.body.bachelorCompanions === true);
-    if (ctx.rules.requests.some(r => r.requestType === 'ExtraHour' && r.status === 'Pending')) fail('Resolve the existing extra-hours request first.', 409);
-    let remaining = req.body.hours;
-    const items = courses.map(c => { const hours = Math.min(remaining, c.credits); remaining -= hours;
-      const repeated = (ctx.rules.history?.records || []).some(r => id(r.course) === id(c));
-      const pricePerHour = repeated ? 1000 : 800;
-      return { course: c._id, hours, courseCategory: repeated ? 'Repeated' : 'New', pricePerHour, subtotal: hours * pricePerHour }; });
-    if (items.some(i => i.hours <= 0)) fail('Requested hours must include a positive allocation for every selected course.');
+    const input = parseExtraRequest(req.body, ctx.rules.catalogue);
+    const quote = quoteExtraRequest(ctx, await extraHourOptions(ctx), input);
     const [request] = await ExtraHourRequest.create([{ student: ctx.student._id, term: ctx.term._id, submittedBy: req.user._id, advisor: req.user._id,
-      items, totalHours: req.body.hours, totalCost: items.reduce((n, i) => n + i.subtotal, 0), bachelorCompanions: req.body.bachelorCompanions === true, settlementStatus: 'Pending' }], { session });
+      ...quote, settlementStatus: 'Pending' }], { session });
     await audit(request, req.user._id, null, session); return request;
-  }); res.status(201).json(result);
+  }); res.status(201).json({ ...result.toObject(), message: 'Extra-hours request submitted. Track the Coordinator’s decision in Advising requests.' });
 }));
 router.post('/advising-requests/:id/settle', handle(['Student'], async (req, res) => {
-  if (!validId(req.params.id) || !['Wallet', 'Deferred'].includes(req.body.method)) fail('Select wallet payment or next-installment deferral.');
-  const student = await Student.findOne({ user: req.user._id, studentType: 'Advising' });
-  const request = student && await ExtraHourRequest.findOne({ _id: req.params.id, student: student._id });
-  if (!request) fail('Request not found.', 404);
-  const payments = require('../services/extraHourPayments');
   try {
-    if (req.body.method === 'Wallet') await payments.payFromWallet({ requestId: request._id, actor: req.user._id, paymentReference: `extra-wallet-${request._id}` });
-    else await payments.deferToInstallment({ requestId: request._id, actor: req.user._id, installmentReference: `next-${request.term}`, deferredChargeReference: `extra-deferred-${request._id}` });
-  } catch (e) { fail(e.message, 409); }
-  res.json({ message: 'Settlement recorded.' });
+    res.json(await require('../services/extraHourSettlement').settle({ user: req.user, requestId: req.params.id, body: req.body }));
+  } catch (error) { fail(error.status ? error.message : 'Settlement could not complete. Refresh its status before retrying.', error.status || 409); }
 }));
 module.exports = router;

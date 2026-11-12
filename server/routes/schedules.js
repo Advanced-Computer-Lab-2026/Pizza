@@ -20,6 +20,7 @@ const {
 } = require('../services/completeWholeSwapRequest');
 const { withdrawWholeSwapRequest } = require('../services/withdrawWholeSwapRequest');
 const router = express.Router();
+router.use(require('./extraHourSettlement'));
 router.use(require('./advisingWorkflow'));
 router.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 const Course = require('../models/Course');

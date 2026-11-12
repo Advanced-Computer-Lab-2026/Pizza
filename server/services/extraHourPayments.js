@@ -5,6 +5,8 @@ const DeferredCharge = require('../models/DeferredCharge');
 const Wallet = require('../models/Wallet');
 const WalletTransaction = require('../models/WalletTransaction');
 const RequestHistory = require('../models/RequestHistory');
+const Schedule = require('../models/Schedule');
+const draftSeats = require('./draftSeats');
 const transaction = require('./transactions');
 const lockTerms = require('./schedulingLock');
 
@@ -53,8 +55,8 @@ async function changeWallet(request, payment, credit, session) {
   // Rounding occurs inside the atomic update; repeated decimal arithmetic cannot
   // leave an otherwise sufficient wallet a fraction of a piaster short.
   const wallet = await Wallet.findOneAndUpdate(query, [{ $set: {
-    balance: { $round: [{ $add: ['$balance', credit ? amount : -amount] }, 2] }
-  } }], { session, new: true, updatePipeline: true });
+    balance: { $round: [{ $add: [{ $ifNull: ['$balance', 0] }, credit ? amount : -amount] }, 2] }
+  } }], { session, new: true, upsert: credit, updatePipeline: true });
   if (!wallet) throw new Error(credit ? 'EGP wallet is missing' : 'Insufficient EGP wallet balance');
   await WalletTransaction.create([{
     wallet: wallet._id, student: request.student, type: credit ? 'Credit' : 'Debit',
@@ -88,7 +90,7 @@ async function payFromWallet({ requestId, paymentReference, actor }) {
   });
 }
 
-async function deferToInstallment({ requestId, installmentReference, deferredChargeReference, actor }) {
+async function deferToInstallment({ requestId, installmentReference, deferredChargeReference, installmentLabel, installmentDueDate, actor }) {
   requireReference(installmentReference);
   requireReference(deferredChargeReference);
   return transaction(async session => {
@@ -103,7 +105,7 @@ async function deferToInstallment({ requestId, installmentReference, deferredCha
     const oldStatus = request.status;
     const [charge] = await DeferredCharge.create([{
       student: request.student, request: request._id, amount: money(request.totalCost),
-      installmentReference, deferredChargeReference, confirmedAt: new Date()
+      installmentReference, deferredChargeReference, confirmedAt: new Date(), installmentLabel, installmentDueDate
     }], { session });
     request.status = 'Deferred';
     request.settlementStatus = 'Settled';
@@ -123,7 +125,7 @@ async function beginGatewayPayment({ requestId, paymentReference, actor }) {
     const oldStatus = request.status;
     const [payment] = await Payment.create([{
       student: request.student, request: request._id, amount: money(request.totalCost),
-      method: 'Gateway', paymentReference, status: 'Pending'
+      method: 'Gateway', paymentReference, status: 'Pending', provider: 'Stripe'
     }], { session });
     request.status = 'AwaitingPayment';
     request.settlementStatus = 'Processing';
@@ -166,39 +168,55 @@ async function finishGatewayPayment({ paymentId, status, gatewayReference, amoun
   });
 }
 
-// Call only after the Coordinator/Administrator has established cancellation
-// eligibility. The reason and actor are retained with the financial reversal.
-async function reverseSettlement({ requestId, actor, reason }) {
-  requireReference(reason);
-  if (!mongoose.isValidObjectId(actor)) throw new Error('An authorized actor is required');
+const conflict = message => { throw Object.assign(new Error(message), { status: 409 }); };
+
+async function revokeScheduleAdditions(request, actor, session) {
+  const schedule = await Schedule.findOne({ student: request.student, term: request.term }).session(session);
+  if (!schedule) return;
+  const courses = new Set(request.items.filter(item => !item.alreadyScheduled).map(item => String(item.course)));
+  const remaining = schedule.courses.filter(entry => !courses.has(String(entry.course)));
+  if (remaining.length === schedule.courses.length) return;
+  if (schedule.status === 'Processed') conflict('This charge has already been applied to a processed schedule.');
+  await draftSeats(schedule.courses, remaining, session);
+  schedule.courses = remaining;
+  schedule.reviewValidation = undefined;
+  schedule.status = schedule.status === 'Reopened' ? 'Reopened' : 'Draft';
+  schedule.version += 1;
+  schedule.lastUpdatedBy = actor;
+  await schedule.save({ session });
+}
+
+async function reverseSettlement({ requestId, recordId, actor, reason }) {
   return transaction(async session => {
     const request = await ExtraHourRequest.findById(requestId).session(session);
-    if (!request) throw new Error('Unknown extra-hours request');
-    if (['Refunded', 'Cancelled'].includes(request.settlementStatus)) return request;
-    if (request.settlementStatus !== 'Settled') throw new Error('No settled charge to reverse');
+    if (!request) throw Object.assign(new Error('Extra-hours request not found.'), { status: 404 });
     await lockTerms([request.term], session);
-    const oldStatus = request.status;
-    if (request.settlementOption === 'Deferred') {
-      const charge = await DeferredCharge.findOne({ request: request._id, status: 'Pending' }).session(session);
-      if (!charge) throw new Error('Deferred charge is not outstanding');
-      charge.status = 'Cancelled';
-      charge.cancelledAt = new Date();
-      await charge.save({ session });
-      request.status = 'Cancelled';
-      request.settlementStatus = 'Cancelled';
-    } else {
-      const payment = await Payment.findOne({ request: request._id, status: 'Successful' }).session(session);
-      if (!payment) throw new Error('No successful payment to refund');
-      await changeWallet(request, payment, true, session);
-      payment.status = 'Refunded';
-      payment.refundedAt = new Date();
-      await payment.save({ session });
-      request.status = 'Refunded';
-      request.settlementStatus = 'Refunded';
+    const deferred = request.settlementOption === 'Deferred';
+    const model = deferred ? DeferredCharge : Payment;
+    const record = await model.findOne({ _id: recordId, request: request._id, student: request.student }).session(session);
+    if (!record) conflict('This financial record does not match the request.');
+    const terminal = deferred ? 'Cancelled' : 'Refunded';
+    if (request.settlementStatus === terminal && record.status === terminal) return record;
+    if (!['Cancelled', deferred ? 'Deferred' : 'Paid'].includes(request.status) ||
+        (request.settlementStatus && request.settlementStatus !== 'Settled') ||
+        record.status !== (deferred ? 'Pending' : 'Successful')) {
+      conflict('Only a settled payment or an outstanding deferred charge can be reversed.');
     }
+    const oldStatus = request.status;
+    await revokeScheduleAdditions(request, actor, session);
+    if (deferred) {
+      record.cancelledAt = new Date();
+    } else {
+      await changeWallet(request, record, true, session);
+      record.refundedAt = new Date();
+    }
+    record.status = terminal;
+    await record.save({ session });
+    request.status = terminal;
+    request.settlementStatus = terminal;
     await request.save({ session });
     await history(request, oldStatus, actor, 'FinancialReversal', session, reason);
-    return request;
+    return record;
   });
 }
 
