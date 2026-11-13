@@ -21,6 +21,10 @@ const { listExtraHours, getExtraHourDetail, decideExtraHours } = require('../ser
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
 const validId = value => typeof value === 'string' && mongoose.isObjectIdOrHexString(value);
 const text = value => typeof value === 'string' && value.trim().length > 0 && value.trim().length <= 2000;
+const {
+  createInAppNotification,
+  notifyActiveCoordinators
+} = require('../services/notificationService');
 const handle = (roles, fn) => async (req, res) => {
   res.set('Cache-Control', 'no-store');
   try {
@@ -42,11 +46,13 @@ async function context(studentId, session = null) {
 function editable(ctx, { allowReview = false } = {}) {
   if (ctx.term.advisingDeadline && new Date() > new Date(ctx.term.advisingDeadline)) fail('The advising deadline has passed.', 409);
   if (ctx.schedule && !['Draft', 'Reopened'].includes(ctx.schedule.status) &&
-      !(allowReview && ctx.schedule.status === 'ReadyForReview')) fail('Only an unprocessed draft can be changed.', 409);
+    !(allowReview && ctx.schedule.status === 'ReadyForReview')) fail('Only an unprocessed draft can be changed.', 409);
 }
 async function audit(request, actor, oldStatus, session) {
-  await History.create([{ request: request._id, action: request.requestType + request.status,
-    oldStatus, newStatus: request.status, performedBy: actor, note: request.responseNote || request.reason }], { session });
+  await History.create([{
+    request: request._id, action: request.requestType + request.status,
+    oldStatus, newStatus: request.status, performedBy: actor, note: request.responseNote || request.reason
+  }], { session });
 }
 function removalCases(rules, courseId) {
   const records = (rules.history?.records || []).filter(r => id(r.course) === courseId);
@@ -76,7 +82,7 @@ router.post('/me/slot-changes', handle(['Student'], async (req, res) => {
   if (Object.keys(req.body).some(key => !slotChangeFields.includes(key))) fail('Enter valid slot-change request details.');
   if (!componentTypes.includes(componentType)) fail('Select a valid component type: Lecture, Tutorial or Lab.');
   if (!validId(scheduleId) || !Number.isSafeInteger(expectedVersion) || expectedVersion < 1 ||
-      !validId(course) || !validId(offering) || !text(fromSlotId)) {
+    !validId(course) || !validId(offering) || !text(fromSlotId)) {
     fail('Select one assigned course group from your schedule.');
   }
   if (typeof preferenceNote !== 'string' || preferenceNote.trim().length > 2000) fail('The preference note must be text of up to 2,000 characters.');
@@ -97,8 +103,10 @@ router.post('/me/slot-changes', handle(['Student'], async (req, res) => {
       slot.course === course.toLowerCase() && slot.type === componentType && slot.slotId === fromSlotId);
     if (!slot) fail('The selected course group is not assigned in your current schedule.', 409);
     // One pending request per course component; the term lock above serializes concurrent submissions.
-    if (await SlotChangeRequest.exists({ student: student._id, term: term._id, course: slot.course,
-      componentType: slot.type, status: 'Pending' }).session(session)) {
+    if (await SlotChangeRequest.exists({
+      student: student._id, term: term._id, course: slot.course,
+      componentType: slot.type, status: 'Pending'
+    }).session(session)) {
       fail(`You already have a pending change request for the ${slot.courseCode} ${slot.type.toLowerCase()}.`, 409);
     }
     const note = preferenceNote.trim();
@@ -107,13 +115,39 @@ router.post('/me/slot-changes', handle(['Student'], async (req, res) => {
       fromSlotId: slot.slotId, ...(note && { preferenceNote: note }), submittedBy: req.user._id, status: 'Pending'
     }], { session });
     await audit(request, req.user._id, undefined, session);
-    return { request, slot };
+    return {
+      request,
+      slot,
+      studentAdvisor: student.assignedAdvisor
+    };
   });
   const { request, slot } = result;
+
+  const notification = {
+    type: 'SlotChangeSubmitted',
+    title: 'New slot-change request',
+    message: `A student submitted a slot-change request for ${slot.courseCode} (${slot.type}).`,
+    relatedEntityType: 'SlotChangeRequest',
+    relatedEntityId: request._id
+  };
+
+  // Notify the student's assigned advisor.
+  if (result.studentAdvisor) {
+    await createInAppNotification({
+      ...notification,
+      recipient: result.studentAdvisor
+    });
+  }
+
+  // Notify active coordinators.
+  await notifyActiveCoordinators(notification);
+
   res.status(201).json({
     message: 'Slot-change request submitted. Your assigned group stays in place while it is pending.',
-    request: { id: String(request._id), status: request.status, courseCode: slot.courseCode, componentType: slot.type,
-      fromSlotId: slot.slotId, groupNumber: slot.groupNumber, preferenceNote: request.preferenceNote || '', submittedAt: request.submittedAt }
+    request: {
+      id: String(request._id), status: request.status, courseCode: slot.courseCode, componentType: slot.type,
+      fromSlotId: slot.slotId, groupNumber: slot.groupNumber, preferenceNote: request.preferenceNote || '', submittedAt: request.submittedAt
+    }
   });
 }));
 
@@ -160,8 +194,10 @@ router.post('/students/:id/mandatory-removals', handle(['Advisor'], async (req, 
     if (!ctx.rules.mandatory.includes(req.body.course)) fail('This course is no longer mandatory.', 409);
     if (!removalCases(ctx.rules, req.body.course).includes(req.body.reasonCode)) fail('The selected removal case is not supported by the academic record.', 409);
     if (ctx.rules.requests.some(r => r.requestType === 'MandatoryRemoval' && id(r.course) === req.body.course && r.status === 'Pending')) fail('A removal request is already pending.', 409);
-    const [request] = await MandatoryRemovalRequest.create([{ student: ctx.student._id, term: ctx.term._id, course: req.body.course,
-      submittedBy: req.user._id, requestedBy: req.user._id, reason: req.body.reason.trim(), reasonCode: req.body.reasonCode }], { session });
+    const [request] = await MandatoryRemovalRequest.create([{
+      student: ctx.student._id, term: ctx.term._id, course: req.body.course,
+      submittedBy: req.user._id, requestedBy: req.user._id, reason: req.body.reason.trim(), reasonCode: req.body.reasonCode
+    }], { session });
     await audit(request, req.user._id, null, session); return request;
   });
   res.status(201).json(result);
@@ -292,8 +328,10 @@ router.post('/students/:id/extra-hours', handle(['Advisor'], async (req, res) =>
     const ctx = await context(req.params.id, session); editable(ctx);
     const input = parseExtraRequest(req.body, ctx.rules.catalogue);
     const quote = quoteExtraRequest(ctx, await extraHourOptions(ctx), input);
-    const [request] = await ExtraHourRequest.create([{ student: ctx.student._id, term: ctx.term._id, submittedBy: req.user._id, advisor: req.user._id,
-      ...quote, settlementStatus: 'Pending' }], { session });
+    const [request] = await ExtraHourRequest.create([{
+      student: ctx.student._id, term: ctx.term._id, submittedBy: req.user._id, advisor: req.user._id,
+      ...quote, settlementStatus: 'Pending'
+    }], { session });
     await audit(request, req.user._id, null, session); return request;
   }); res.status(201).json({ ...result.toObject(), message: 'Extra-hours request submitted. Track the Coordinator’s decision in Advising requests.' });
 }));
