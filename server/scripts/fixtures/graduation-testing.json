@@ -1,0 +1,43 @@
+{
+  "description": "Synthetic development fixtures for requirements 103–109 and 115. Dates, teaching meetings and condensed transcripts are test data, not an official university calendar or timetable.",
+  "advisorEmail": "sarah.smith@guc.edu.eg",
+  "coordinatorEmail": "coordinator@guc.edu.eg",
+  "administratorEmail": "admin@guc.edu.eg",
+  "otherAdvisorEmail": "hassan.ali@guc.edu.eg",
+  "terms": [
+    {
+      "year": 2027, "season": "Spring", "termCode": "S2027",
+      "termStart": "2027-02-01", "termEnd": "2027-06-10",
+      "teachingStart": "2027-02-07", "teachingEnd": "2027-05-27",
+      "advisingDeadline": "2027-01-28", "swapDeadline": "2027-02-14"
+    },
+    {
+      "year": 2027, "season": "Summer", "termCode": "SU2027",
+      "termStart": "2027-06-15", "termEnd": "2027-08-15",
+      "teachingStart": "2027-06-20", "teachingEnd": "2027-08-05",
+      "advisingDeadline": "2027-06-12", "swapDeadline": "2027-06-24"
+    },
+    {
+      "year": 2027, "season": "Winter", "termCode": "W2027",
+      "termStart": "2027-09-01", "termEnd": "2027-12-31",
+      "teachingStart": "2027-09-05", "teachingEnd": "2027-12-23",
+      "advisingDeadline": "2027-08-28", "swapDeadline": "2027-09-12"
+    }
+  ],
+  "offerings": [
+    { "courseCode": "AS102", "season": "Winter", "day": "Monday", "room": "C7.401", "startTime": "09:00", "endTime": "11:00", "capacity": 5 },
+    { "courseCode": "bat101", "season": "Winter", "day": "Tuesday", "room": "C7.402", "startTime": "09:00", "endTime": "11:00", "capacity": 5 },
+    { "courseCode": "CSEN502", "season": "Winter", "day": "Wednesday", "room": "C7.403", "startTime": "09:00", "endTime": "11:00", "capacity": 5 },
+    { "courseCode": "CSEN1003", "season": "Spring", "day": "Monday", "room": "C7.404", "startTime": "09:00", "endTime": "11:00", "capacity": 5 }
+  ],
+  "students": [
+    {
+      "key": "plan", "fullName": "Adam Nasser", "email": "adam.nasser@student.guc.edu.eg", "studentId": "64-10013",
+      "remaining": ["AS102", "bat101", "CSEN1003"], "failed": "AS102"
+    },
+    {
+      "key": "exit", "fullName": "Lina Samir", "email": "lina.samir@student.guc.edu.eg", "studentId": "64-10014",
+      "remaining": ["CSEN502", "CSEN1003"], "failed": "CSEN1003"
+    }
+  ]
+}
