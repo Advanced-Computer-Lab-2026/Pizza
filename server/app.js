@@ -7,6 +7,15 @@ const { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } = requ
 const schedulingPreferenceRoutes = require('./routes/schedulingPreferences');
 const User = require('./models/User');
 const AuthSession = require('./models/AuthSession');
+const GoogleOAuthState = require('./models/GoogleOAuthState');
+const CalendarIntegration = require('./models/CalendarIntegration');
+const {
+  createGoogleOAuthClient,
+  createAuthorizationUrl,
+  getGoogleAccountInfo
+} = require('./services/googleCalendar');
+const { encryptToken } = require('./services/tokenEncryption');
+const { syncGoogleCalendar } = require('./services/googleCalendarSync');
 const AuthRateLimit = require('./models/AuthRateLimit');
 const StudentProfile = require('./models/StudentProfile');
 const AcademicTerm = require('./models/AcademicTerm');
@@ -1532,6 +1541,199 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
     }
   });
 
+  // REQ 116: securely start Google Calendar OAuth.
+  app.post('/api/calendar/google/connect', authenticated, authorize(['Student']), async (req, res) => {
+    try {
+      const sessionToken = readToken(req);
+
+      if (!sessionToken) {
+        return res.status(401).json({ message: 'Please log in to continue.' });
+      }
+
+      const session = await AuthSession.findOne({
+        tokenHash: tokenHash(sessionToken),
+        user: req.user._id,
+        authVersion: req.user.authVersion || 0,
+        expiresAt: { $gt: new Date() }
+      });
+
+
+      if (!session) {
+        return res.status(401).json({ message: 'Your session is no longer valid. Please log in again.' });
+      }
+
+      const state = randomBytes(32).toString('hex');
+
+      await GoogleOAuthState.create({
+        stateHash: createHash('sha256').update(state).digest('hex'),
+        user: req.user._id,
+        sessionTokenHash: session.tokenHash,
+        authVersion: session.authVersion,
+        expiresAt: new Date(Date.now() + 10 * 60 * 1000)
+      });
+
+      const url = createAuthorizationUrl(state);
+
+      return res.json({ url });
+    } catch (error) {
+      console.error('Google Calendar connection start failed:', error.name);
+      return res.status(500).json({
+        message: 'Could not start Google Calendar connection.'
+      });
+    }
+  });
+
+  // REQ 116: complete Google Calendar OAuth securely.
+  app.get('/api/calendar/google/callback', async (req, res) => {
+    const redirectResult = status => {
+      const destination = new URL('/', origin);
+      destination.searchParams.set('google_calendar', status);
+      return res.redirect(303, destination.toString());
+    };
+
+    try {
+      const state = req.query.state;
+
+      if (typeof state !== 'string' || !/^[a-f0-9]{64}$/.test(state)) {
+        return redirectResult('error');
+      }
+
+      // Atomically consume the state so it cannot be reused.
+      const stateHash = createHash('sha256').update(state).digest('hex');
+
+      const oauthState = await GoogleOAuthState.findOneAndDelete({
+        stateHash,
+        expiresAt: { $gt: new Date() }
+      });
+
+      if (!oauthState) {
+        return redirectResult('error');
+      }
+
+      // Validate the original login session without relying on its cookie
+      // being sent by Google's cross-site redirect.
+      const session = await AuthSession.findOne({
+        tokenHash: oauthState.sessionTokenHash,
+        user: oauthState.user,
+        authVersion: oauthState.authVersion,
+        expiresAt: { $gt: new Date() }
+      });
+
+      const user = session &&
+        await User.findById(oauthState.user).select('+authVersion');
+
+      if (
+        !user ||
+        user.role !== 'Student' ||
+        user.accountStatus !== 'Active' ||
+        !validRoleEmail(user) ||
+        (user.authVersion || 0) !== session.authVersion
+      ) {
+        return redirectResult('error');
+      }
+
+      if (req.query.error || typeof req.query.code !== 'string') {
+        return redirectResult('error');
+      }
+
+      const oauth2Client = createGoogleOAuthClient();
+      const { tokens } = await oauth2Client.getToken(req.query.code);
+
+      if (!tokens.access_token) {
+        throw new Error('Google did not return an access token.');
+      }
+
+      oauth2Client.setCredentials(tokens);
+
+      const googleAccount = await getGoogleAccountInfo(oauth2Client);
+
+      const existingIntegration = await CalendarIntegration.findOne({
+        user: user._id
+      }).select('+refreshToken');
+
+      // Google may omit a refresh token when reconnecting.
+      const refreshToken = tokens.refresh_token
+        ? encryptToken(tokens.refresh_token)
+        : existingIntegration?.refreshToken;
+
+      if (!refreshToken) {
+        throw new Error('Google did not provide a refresh token.');
+      }
+
+      await CalendarIntegration.findOneAndUpdate(
+        { user: user._id },
+        {
+          $set: {
+            provider: 'Google',
+            providerAccountId: googleAccount.id,
+            calendarId: 'primary',
+            accessToken: encryptToken(tokens.access_token),
+            refreshToken,
+            expiresAt: tokens.expiry_date
+              ? new Date(tokens.expiry_date)
+              : undefined,
+            connectedAt: new Date()
+          }
+        },
+        {
+          upsert: true,
+          new: true,
+          runValidators: true,
+          setDefaultsOnInsert: true
+        }
+      );
+
+      return redirectResult('connected');
+    } catch (error) {
+      console.error('Google Calendar callback failed:', error);
+      return redirectResult('error');
+    }
+  });
+
+  // REQ 116: check whether the student has connected Google Calendar.
+  app.get('/api/calendar/google/status', authenticated, authorize(['Student']), async (req, res) => {
+    try {
+      const integration = await CalendarIntegration.findOne({
+        user: req.user._id,
+        provider: 'Google'
+      });
+
+      return res.json({
+        connected: Boolean(integration),
+        connectedAt: integration?.connectedAt || null,
+        lastSyncAt: integration?.lastSyncAt || null
+      });
+    } catch (error) {
+      console.error('Google Calendar status check failed:', error.name);
+      return res.status(500).json({
+        message: 'Could not retrieve Google Calendar connection status.'
+      });
+    }
+  });
+
+  // REQ 116: synchronize the student's assigned schedule with Google Calendar.
+app.post(
+  '/api/calendar/google/sync',
+  authenticated,
+  authorize(['Student']),
+  async (req, res) => {
+    try {
+      const result = await syncGoogleCalendar(req.user._id);
+      return res.json(result);
+    } catch (error) {
+      console.error('Google Calendar synchronization failed:', error);
+
+      return res.status(error.status || 500).json({
+        message: error.status
+          ? error.message
+          : 'Could not synchronize Google Calendar. Please try again.'
+      });
+    }
+  }
+);
+
+
+
   // REQ 22: creation and form choices are restricted to administrators.
   app.use('/api/course-offerings', authenticated, authorize(['Administrator']), courseOfferingRoutes);
   app.use('/api/schedules', authenticated, authorize(['Student', 'Advisor', 'Coordinator', 'Administrator']), scheduleRoutes);
@@ -1541,11 +1743,11 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
   // REQ 54: advising students view their own history; Advisors and Coordinators view any advising student.
   app.use('/api/academic-history', authenticated, authorize(['Student', 'Advisor', 'Coordinator']), academicHistoryRoutes);
   app.use(
-  '/api/academic-standing',
-  authenticated,
-  authorize(['Coordinator', 'Administrator']),
-  academicStandingRoutes
-);
+    '/api/academic-standing',
+    authenticated,
+    authorize(['Coordinator', 'Administrator']),
+    academicStandingRoutes
+  );
   app.use('/api/schedule-templates', authenticated, authorize(['Coordinator']), scheduleTemplateRoutes);
   app.use('/api/scheduling-preferences', authenticated, authorize(['Student']), schedulingPreferenceRoutes);
 

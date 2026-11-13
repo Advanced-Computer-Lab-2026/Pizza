@@ -1,4 +1,5 @@
 import ActionButton from './ui/ActionButton';
+import GoogleCalendarConnect from './GoogleCalendarConnect';
 import { useEffect, useState } from 'react';
 import { api } from './api';
 import { showToast } from './ui/feedback';
@@ -97,6 +98,7 @@ export default function WeeklySchedule({ role, studentId = '', onError, onBack }
           <ul>{schedule.issues.map(issue => <li key={issue}>{issue}</li>)}</ul>
         </div>}
         <p className="muted">{schedule.issues.length ? 'Days without assigned meetings' : 'Days off'}: {schedule.daysOff.length ? schedule.daysOff.join(', ') : 'None'}. Times are campus local time.</p>
+        {role === 'Student' && <GoogleCalendarConnect />}
         <WeeklyCalendar schedule={schedule} />
         <RegisteredCourses registration={schedule.registeredCourses} />
         {schedule.slotChange?.options.length > 0 && <SlotChangeForm key={requestKey}
