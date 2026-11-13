@@ -1,4 +1,5 @@
 const express = require('express');
+const academicStandingRoutes = require('./routes/academicStanding');
 const cors = require('cors');
 const mongoose = require('mongoose');
 const { parse } = require('csv-parse/sync');
@@ -25,6 +26,7 @@ const { getCurrentTerm } = require('./utils/currentTerm');
 const { studentWorkflowStages, studentListItem } = require('./services/studentDirectory');
 const sendResetEmail = require('./services/resetEmail');
 const { generateAdvisorPassword, nameFromEmail, sendAdvisingSystemEmail } = require('./services/advisingEmail');
+const { createInAppNotification } = require('./services/notificationService');
 
 const tokenHash = token => createHash('sha256').update(token).digest('hex');
 const normalizeEmail = value => typeof value === 'string' ? value.trim().toLowerCase() : '';
@@ -274,7 +276,7 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
   app.use('/api', (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) &&
-        (req.get('X-Requested-With') !== 'GUC-Portal' || (req.get('Origin') && req.get('Origin') !== origin))) {
+      (req.get('X-Requested-With') !== 'GUC-Portal' || (req.get('Origin') && req.get('Origin') !== origin))) {
       return res.status(403).json({ message: 'Request origin could not be verified.' });
     }
     next();
@@ -360,16 +362,24 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
     if (!validEmail(email)) return res.status(400).json({ message: 'Enter a valid GUC email.' });
     const code = String(randomInt(0, 1000000)).padStart(6, '0');
     const hash = otpHash(email, code);
-    const user = await User.findOneAndUpdate({ email, accountStatus: 'Active', $or: [
-      { passwordResetSentAt: { $exists: false } }, { passwordResetSentAt: { $lt: new Date(Date.now() - 60000) } }
-    ] }, { $set: { passwordResetToken: hash, passwordResetExpires: new Date(Date.now() + 600000),
-      passwordResetAttempts: 0, passwordResetSentAt: new Date() } }, { returnDocument: 'after' });
+    const user = await User.findOneAndUpdate({
+      email, accountStatus: 'Active', $or: [
+        { passwordResetSentAt: { $exists: false } }, { passwordResetSentAt: { $lt: new Date(Date.now() - 60000) } }
+      ]
+    }, {
+      $set: {
+        passwordResetToken: hash, passwordResetExpires: new Date(Date.now() + 600000),
+        passwordResetAttempts: 0, passwordResetSentAt: new Date()
+      }
+    }, { returnDocument: 'after' });
     if (user && validRoleEmail(user)) {
       try { await sendEmail({ email: user.email, code }); }
       catch {
-        await User.updateOne({ _id: user._id, passwordResetToken: hash }, { $unset: {
-          passwordResetToken: '', passwordResetExpires: '', passwordResetSentAt: ''
-        } });
+        await User.updateOne({ _id: user._id, passwordResetToken: hash }, {
+          $unset: {
+            passwordResetToken: '', passwordResetExpires: '', passwordResetSentAt: ''
+          }
+        });
         console.error('Password reset email delivery failed. Check SMTP configuration.');
       }
     }
@@ -382,17 +392,21 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
       return res.status(400).json({ message: 'Enter your GUC email, six-digit code and a password of 12–128 characters.' });
     }
     const invalid = () => res.status(400).json({ message: 'The code is invalid, expired or has too many failed attempts.' });
-    const user = await User.findOneAndUpdate({ email, accountStatus: 'Active', passwordResetExpires: { $gt: new Date() },
+    const user = await User.findOneAndUpdate({
+      email, accountStatus: 'Active', passwordResetExpires: { $gt: new Date() },
       passwordResetToken: { $exists: true }, passwordResetAttempts: { $lt: 5 }
     }, { $inc: { passwordResetAttempts: 1 } }, { returnDocument: 'after' }).select('+passwordResetToken');
     if (!user || !validRoleEmail(user)) return invalid();
     const expected = Buffer.from(user.passwordResetToken, 'hex'), supplied = Buffer.from(otpHash(email, code), 'hex');
     if (expected.length !== supplied.length || !timingSafeEqual(expected, supplied)) return invalid();
     const hashedPassword = await hashPassword(password);
-    const result = await User.updateOne({ _id: user._id, accountStatus: 'Active', passwordResetToken: user.passwordResetToken,
+    const result = await User.updateOne({
+      _id: user._id, accountStatus: 'Active', passwordResetToken: user.passwordResetToken,
       passwordResetExpires: { $gt: new Date() }, passwordResetAttempts: { $lte: 5 }
-    }, { $set: { password: hashedPassword }, $inc: { authVersion: 1 },
-      $unset: { passwordResetToken: '', passwordResetExpires: '', passwordResetSentAt: '', passwordResetAttempts: '' } });
+    }, {
+      $set: { password: hashedPassword }, $inc: { authVersion: 1 },
+      $unset: { passwordResetToken: '', passwordResetExpires: '', passwordResetSentAt: '', passwordResetAttempts: '' }
+    });
     if (!result.modifiedCount) return invalid();
     clearCookie(res);
     res.json({ message: 'Password reset. Log in with your new password.' });
@@ -430,8 +444,10 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
       .sort({ _id: -1 }).limit(21).select('title message type isRead readAt createdAt').lean();
     const hasMore = notifications.length > 20;
     const items = notifications.slice(0, 20);
-    res.json({ notifications: items, nextCursor: hasMore ? String(items.at(-1)._id) : null,
-      unreadCount: await Notification.countDocuments({ ...filter, isRead: false }) });
+    res.json({
+      notifications: items, nextCursor: hasMore ? String(items.at(-1)._id) : null,
+      unreadCount: await Notification.countDocuments({ ...filter, isRead: false })
+    });
   });
 
   const escapeFilterRegex = value => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -586,7 +602,7 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
       ];
 
       if (Object.keys(userMatch).length > 0) {
-        pipeline.push({ $match: { $and: [ { 'user.accountStatus': accountStatus }, { $or: searchOr } ] } });
+        pipeline.push({ $match: { $and: [{ 'user.accountStatus': accountStatus }, { $or: searchOr }] } });
       } else {
         pipeline.push({ $match: { $or: searchOr } });
       }
@@ -685,15 +701,33 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
       const closed = await AdvisorAssignmentHistory.updateMany({ student: student._id, removedAt: null }, { $set: { removedAt: now } }, { session });
       // Retain a legacy assignment even when it predates assignment auditing.
       if (previous && !closed.matchedCount) {
-        await AdvisorAssignmentHistory.create([{ student: student._id, advisor: previous,
-          assignedAt: now, assignmentStartUnknown: true, removedAt: now }], { session });
+        await AdvisorAssignmentHistory.create([{
+          student: student._id, advisor: previous,
+          assignedAt: now, assignmentStartUnknown: true, removedAt: now
+        }], { session });
       }
       student.assignedAdvisor = advisor._id;
       student.lastUpdate = now;
       await student.save({ session });
       await AdvisorAssignmentHistory.create([{ student: student._id, advisor: advisor._id, assignedAt: now, assignedBy: req.user._id }], { session });
-      return { assignedAdvisor, message: previous ? 'Advisor reassigned successfully.' : 'Advisor assigned successfully.' };
+      return {
+        assignedAdvisor,
+        changed: true,
+        studentId: student._id,
+        message: previous ? 'Advisor reassigned successfully.' : 'Advisor assigned successfully.'
+      };
     });
+    if (result.changed) {
+      await createInAppNotification({
+        recipient: result.assignedAdvisor._id,
+        type: 'AdvisorAssigned',
+        title: 'New student assigned',
+        message: `Student ID ${result.studentId} has been assigned to you. Open your advising dashboard to view the assignment.`,
+        relatedEntityType: 'StudentProfile',
+        relatedEntityId: result.studentId
+      });
+    }
+
     res.status(result.status || 200).json(result);
   });
 
@@ -931,8 +965,8 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
     if (!notification) return res.status(404).json({ message: 'Notification not found.' });
     res.json({ notification });
   });
-  
-    // REQ 16 - Create Academic Term
+
+  // REQ 16 - Create Academic Term
   app.post('/api/academic-terms', authenticated, authorize(['Administrator']), async (req, res) => {
     try {
       const {
@@ -997,7 +1031,7 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
     }
   });
 
-    // REQ 17/Academic Terms - View Academic Terms
+  // REQ 17/Academic Terms - View Academic Terms
   app.get('/api/academic-terms', authenticated, authorize(['Administrator']), async (req, res) => {
     try {
       const terms = await AcademicTerm.find()
@@ -1012,7 +1046,7 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
     }
   });
 
-    
+
   app.patch('/api/academic-terms/:id', authenticated, authorize(['Administrator']), async (req, res) => {
     try {
       if (!mongoose.isObjectIdOrHexString(req.params.id)) {
@@ -1097,7 +1131,7 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
     }
   });
 
-  
+
   app.post('/api/courses', authenticated, authorize(['Administrator']), async (req, res) => {
     try {
       const {
@@ -1165,7 +1199,7 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
     }
   });
 
-    
+
   app.get('/api/courses', authenticated, authorize(['Administrator']), async (req, res) => {
     try {
       const courses = await Course.find()
@@ -1181,7 +1215,7 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
     }
   });
 
-    
+
   app.get('/api/courses/:id', authenticated, authorize(['Administrator']), async (req, res) => {
     try {
       if (!mongoose.isObjectIdOrHexString(req.params.id)) {
@@ -1208,7 +1242,7 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
     }
   });
 
-    // REQ 20 - Update Course
+  // REQ 20 - Update Course
   app.patch('/api/courses/:id', authenticated, authorize(['Administrator']), async (req, res) => {
     try {
       if (!mongoose.isObjectIdOrHexString(req.params.id)) {
@@ -1304,7 +1338,7 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
     }
   });
 
-    // REQ 21 - Delete Course
+  // REQ 21 - Delete Course
   app.delete('/api/courses/:id', authenticated, authorize(['Administrator']), async (req, res) => {
     try {
       if (!mongoose.isObjectIdOrHexString(req.params.id)) {
@@ -1332,7 +1366,7 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
     }
   });
 
-    // REQ 128 - Validate Course CSV
+  // REQ 128 - Validate Course CSV
   app.post('/api/courses/import/validate', authenticated, authorize(['Administrator']), (req, res) => {
     try {
       const csvText = req.body?.csv;
@@ -1364,7 +1398,7 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
     }
   });
 
-    // REQ 128 - Import Courses from CSV
+  // REQ 128 - Import Courses from CSV
   app.post('/api/courses/import', authenticated, authorize(['Administrator']), async (req, res) => {
     try {
       const csvText = req.body?.csv;
@@ -1506,8 +1540,14 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
   app.use('/api/advising-students', authenticated, authorize(['Advisor']), advisingStudentRoutes);
   // REQ 54: advising students view their own history; Advisors and Coordinators view any advising student.
   app.use('/api/academic-history', authenticated, authorize(['Student', 'Advisor', 'Coordinator']), academicHistoryRoutes);
+  app.use(
+  '/api/academic-standing',
+  authenticated,
+  authorize(['Coordinator', 'Administrator']),
+  academicStandingRoutes
+);
   app.use('/api/schedule-templates', authenticated, authorize(['Coordinator']), scheduleTemplateRoutes);
-  app.use('/api/scheduling-preferences',authenticated,authorize(['Student']),schedulingPreferenceRoutes);
+  app.use('/api/scheduling-preferences', authenticated, authorize(['Student']), schedulingPreferenceRoutes);
 
   app.use('/api', (req, res) => res.status(404).json({ message: 'Endpoint not found.' }));
   app.use((error, req, res, next) => {
