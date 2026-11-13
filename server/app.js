@@ -1750,6 +1750,9 @@ app.post(
   );
   app.use('/api/schedule-templates', authenticated, authorize(['Coordinator']), scheduleTemplateRoutes);
   app.use('/api/scheduling-preferences', authenticated, authorize(['Student']), schedulingPreferenceRoutes);
+  app.use('/api/graduation-plans', authenticated, authorize(['Advisor']), require('./routes/graduationPlans'));
+  app.use('/api/exit-exams', authenticated, authorize(['Advisor', 'Coordinator']), require('./routes/exitExams'));
+  app.use('/api/my-exit-exams', authenticated, authorize(['Student']), require('./routes/studentExitExams'));
 
   app.use('/api', (req, res) => res.status(404).json({ message: 'Endpoint not found.' }));
   app.use((error, req, res, next) => {

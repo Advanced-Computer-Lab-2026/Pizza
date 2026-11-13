@@ -1,0 +1,7 @@
+.exit-exams { display: grid; gap: 1rem; min-width: 0; }
+.exit-exam-form { display: grid; gap: 1rem; }
+.exit-exam-form textarea { width: 100%; min-height: 7rem; resize: vertical; }
+.exit-exam-actions { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
+.exit-exams-scroll { overflow-x: auto; }
+.exit-exam-note { white-space: pre-wrap; overflow-wrap: anywhere; }
+.exit-exam-checks { margin-block: 0; }

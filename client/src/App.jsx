@@ -1,4 +1,6 @@
 import AdvisingRequests from './AdvisingRequests';
+import ExitExamRequests from './ExitExamRequests';
+import StudentExitExamRequests from './StudentExitExamRequests';
 import AdvisingSummary from './AdvisingSummary';
 import FinancialRecords from './FinancialRecords';
 import ScheduleActivityHistory from './ScheduleActivityHistory';
@@ -27,6 +29,8 @@ import './design.css';
 import './workspace.css';
 
 const pageTitles = {
+  myExitExams: 'My exit-exam requests',
+  exitExams: 'Exit-exam requests',
   financialRecords: 'Extra-hours financial records',
   scheduleActivity: 'Schedule activity history',
   home: 'Home',
@@ -39,6 +43,8 @@ const pageTitles = {
 };
 
 const pageDescriptions = {
+  myExitExams: 'View the status and Coordinator response for exit-exam requests submitted for you.',
+  exitExams: 'Track exit-exam requests and review Coordinator decisions.',
   scheduleActivity: 'Processing and reopening actions for all advising students, newest first.',
   home: 'Your academic workspace, with the tools and next steps for your role.',
   profile: 'Your university account and academic information.',
@@ -1049,7 +1055,9 @@ function App() {
         {notice && <p className="alert success" role="status">{notice}</p>}
         {error && <p className="alert error" role="alert">{error}</p>}
 
-        {tab === 'financialRecords' && canAccessPage(profile, tab) ? <FinancialRecords role={profile.role} onBack={() => setTab('home')} /> : tab === 'advisingRequests' ? <AdvisingRequests role={profile.role} onError={handleError} onBack={() => setTab('home')} /> : tab === 'wallet' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <WalletView key={profile.id} onError={handleError} /> : tab === 'academicHistory' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <AcademicHistory key={profile.id} path="/academic-history/me" onError={handleError} /> : tab === 'schedulingPreferences' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <SchedulingPreferences draftOwner={profile.id} key={profile.id} onError={handleError} /> : tab === 'advisingStudents' && profile.role === 'Advisor' ? <AdvisingStudentsView
+        {tab === 'myExitExams' && canAccessPage(profile, tab) ? <StudentExitExamRequests key={profile.id} onError={handleError} onBack={() => setTab('home')} /> :
+          tab === 'exitExams' && canAccessPage(profile, tab) ? <ExitExamRequests key={profile.id} role={profile.role} onError={handleError} onBack={() => setTab('home')} /> :
+          tab === 'financialRecords' && canAccessPage(profile, tab) ? <FinancialRecords role={profile.role} onBack={() => setTab('home')} /> : tab === 'advisingRequests' ? <AdvisingRequests role={profile.role} onError={handleError} onBack={() => setTab('home')} /> : tab === 'wallet' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <WalletView key={profile.id} onError={handleError} /> : tab === 'academicHistory' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <AcademicHistory key={profile.id} path="/academic-history/me" onError={handleError} /> : tab === 'schedulingPreferences' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <SchedulingPreferences draftOwner={profile.id} key={profile.id} onError={handleError} /> : tab === 'advisingStudents' && profile.role === 'Advisor' ? <AdvisingStudentsView
           key={profile.id}
           advisorId={profile.id}
           onError={handleError}
