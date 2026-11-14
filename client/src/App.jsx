@@ -1,6 +1,9 @@
 import AdvisingRequests from './AdvisingRequests';
 import ExitExamRequests from './ExitExamRequests';
+import SubmittedGraduationPlans from './SubmittedGraduationPlans';
 import StudentExitExamRequests from './StudentExitExamRequests';
+import MyGraduationPlan from './MyGraduationPlan';
+import PendingWorkDashboard from './PendingWorkDashboard';
 import AdvisingSummary from './AdvisingSummary';
 import FinancialRecords from './FinancialRecords';
 import ScheduleActivityHistory from './ScheduleActivityHistory';
@@ -30,9 +33,12 @@ import './workspace.css';
 
 const pageTitles = {
   myExitExams: 'My exit-exam requests',
+  myGraduationPlan: 'My graduation plan',
   exitExams: 'Exit-exam requests',
+  submittedGraduationPlans: 'Graduation plans',
   financialRecords: 'Extra-hours financial records',
   scheduleActivity: 'Schedule activity history',
+  pendingWorkDashboard: 'Pending work',
   home: 'Home',
   profile: 'My profile', weeklySchedule: 'Weekly schedule', wallet: 'My wallet',
   academicHistory: 'My academic history', schedulingPreferences: 'Scheduling preferences',
@@ -44,8 +50,11 @@ const pageTitles = {
 
 const pageDescriptions = {
   myExitExams: 'View the status and Coordinator response for exit-exam requests submitted for you.',
+  myGraduationPlan: 'View your graduation plan after it has been accepted by the Coordinator.',
   exitExams: 'Track exit-exam requests and review Coordinator decisions.',
+  submittedGraduationPlans: 'View submitted graduation plans and their current status.',
   scheduleActivity: 'Processing and reopening actions for all advising students, newest first.',
+  pendingWorkDashboard: 'Review student workflow status, blockers, and requests awaiting action.',
   home: 'Your academic workspace, with the tools and next steps for your role.',
   profile: 'Your university account and academic information.',
   weeklySchedule: 'Your current term, weekly meetings and available days off.',
@@ -1056,6 +1065,9 @@ function App() {
         {error && <p className="alert error" role="alert">{error}</p>}
 
         {tab === 'myExitExams' && canAccessPage(profile, tab) ? <StudentExitExamRequests key={profile.id} onError={handleError} onBack={() => setTab('home')} /> :
+          tab === 'pendingWorkDashboard' && canAccessPage(profile, tab) ? <PendingWorkDashboard /> :
+          tab === 'myGraduationPlan' && canAccessPage(profile, tab) ? <MyGraduationPlan key={profile.id} onError={handleError} onBack={() => setTab('home')} /> :
+          tab === 'submittedGraduationPlans' && canAccessPage(profile, tab) ? <SubmittedGraduationPlans key={profile.id} role={profile.role} onError={handleError} /> :
           tab === 'exitExams' && canAccessPage(profile, tab) ? <ExitExamRequests key={profile.id} role={profile.role} onError={handleError} onBack={() => setTab('home')} /> :
           tab === 'financialRecords' && canAccessPage(profile, tab) ? <FinancialRecords role={profile.role} onBack={() => setTab('home')} /> : tab === 'advisingRequests' ? <AdvisingRequests role={profile.role} onError={handleError} onBack={() => setTab('home')} /> : tab === 'wallet' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <WalletView key={profile.id} onError={handleError} /> : tab === 'academicHistory' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <AcademicHistory key={profile.id} path="/academic-history/me" onError={handleError} /> : tab === 'schedulingPreferences' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <SchedulingPreferences draftOwner={profile.id} key={profile.id} onError={handleError} /> : tab === 'advisingStudents' && profile.role === 'Advisor' ? <AdvisingStudentsView
           key={profile.id}

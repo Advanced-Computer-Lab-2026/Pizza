@@ -238,6 +238,30 @@ test('107: an explicitly placed approved exam is linked and does not require a t
   assert.equal(result.status, 200); assert.equal(api.state.plans[0].exitExamRequest, ids.exam);
   assert.equal(result.body.totals[2].hours, 0);
 });
+test('rejected-plan decision history survives Advisor correction and resubmission', async t => {
+  const api = await endpoint(t);
+  const decidedAt = new Date('2026-03-02T10:00:00.000Z');
+  const history = [{ status: 'Rejected', responseNote: 'Place the remaining course in a valid term.', decidedBy: ids.other, decidedAt }];
+  Object.assign(api.state.plans[0], { responseNote: history[0].responseNote, decidedBy: ids.other, decidedAt,
+    decisionHistory: history, __v: 3 });
+
+  const edited = await api.request(planPath, 'PUT', { terms: termsInput(), expectedVersion: 3 });
+  assert.equal(edited.status, 200);
+  assert.deepEqual(api.state.plans[0].decisionHistory, history);
+  assert.equal(api.state.plans[0].responseNote, history[0].responseNote);
+  assert.equal(api.state.plans[0].decidedBy, ids.other);
+  assert.equal(api.state.plans[0].decidedAt.toISOString(), decidedAt.toISOString());
+
+  const submitted = await api.request(planPath + '/submit', 'POST', { expectedVersion: 4 });
+  assert.equal(submitted.status, 200);
+  assert.equal(api.state.plans[0].status, 'Submitted');
+  assert.equal(api.state.plans[0].isPrivateDraft, false);
+  assert.deepEqual(api.state.plans[0].decisionHistory, history);
+  assert.equal(api.state.plans[0].responseNote, history[0].responseNote);
+  assert.equal(api.state.plans[0].decidedBy, ids.other);
+  assert.equal(api.state.plans[0].decidedAt.toISOString(), decidedAt.toISOString());
+  assert.deepEqual(submitted.body.plan.decisionHistory.map(entry => entry.status), ['Rejected']);
+});
 test('107: a plan using regular placements does not retain an obsolete exit-exam link', async t => {
   const api = await endpoint(t); api.state.plans[0].exitExamRequest = ids.exam;
   assert.equal((await api.request(planPath + '/submit', 'POST', { expectedVersion: 0 })).status, 200);

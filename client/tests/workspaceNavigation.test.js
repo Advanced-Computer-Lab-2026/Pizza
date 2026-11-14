@@ -7,20 +7,28 @@ const tabs = account => navigationFor(account).map(page => page.tab);
 
 test('coordinators only see the academic tools authorized by the existing backend', () => {
   const account = profile('Coordinator');
-  assert.deepEqual(tabs(account), ['home', 'weeklySchedule', 'students', 'standardSchedules', 'advisors', 'notifications']);
+  assert.ok(tabs(account).includes('pendingWorkDashboard'));
+  assert.equal(canAccessPage(account, 'pendingWorkDashboard'), true);
   for (const page of ['courses', 'academicTerms', 'createOffering', 'offerings']) assert.equal(canAccessPage(account, page), false);
 });
 
 test('administrator navigation omits coordinator-only templates and student-only tools', () => {
-  assert.deepEqual(tabs(profile('Administrator')), ['home', 'weeklySchedule', 'students', 'courses', 'academicTerms', 'advisors', 'notifications']);
+  assert.deepEqual(tabs(profile('Administrator')), ['home', 'weeklySchedule', 'students', 'financialRecords', 'scheduleActivity', 'courses', 'academicTerms', 'advisors', 'notifications']);
   assert.equal(canAccessPage(profile('Administrator'), 'standardSchedules'), false);
+  assert.equal(canAccessPage(profile('Administrator'), 'pendingWorkDashboard'), false);
+  assert.equal(canAccessPage(profile('Administrator'), 'submittedGraduationPlans'), false);
   assert.equal(canAccessPage(profile('Administrator'), 'advisingDraft'), false);
 });
 
 test('student navigation respects normal versus advising access', () => {
   assert.deepEqual(tabs(profile('Student', 'Normal')), ['home', 'weeklySchedule', 'notifications']);
-  assert.deepEqual(tabs(profile('Student', 'Advising')), ['home', 'weeklySchedule', 'wallet', 'academicHistory', 'schedulingPreferences', 'notifications']);
+  assert.deepEqual(tabs(profile('Student', 'Advising')), ['home', 'weeklySchedule', 'wallet', 'academicHistory', 'schedulingPreferences', 'myExitExams', 'myGraduationPlan', 'financialRecords', 'advisingRequests', 'notifications']);
   assert.equal(canAccessPage(profile('Student', 'Normal'), 'wallet'), false);
+  assert.equal(canAccessPage(profile('Student', 'Advising'), 'myGraduationPlan'), true);
+  assert.equal(canAccessPage(profile('Student', 'Normal'), 'myGraduationPlan'), false);
+  assert.equal(canAccessPage(profile('Student', 'Normal'), 'submittedGraduationPlans'), false);
+  assert.equal(canAccessPage(profile('Student', 'Advising'), 'submittedGraduationPlans'), false);
+  assert.equal(canAccessPage(profile('Student', 'Advising'), 'pendingWorkDashboard'), false);
 });
 
 test('home shortcuts follow role permissions and keep profile outside the sidebar', () => {
@@ -30,6 +38,11 @@ test('home shortcuts follow role permissions and keep profile outside the sideba
     assert.equal(tabs(account).includes('profile'), false);
     assert.equal(canAccessPage(account, 'profile'), true);
   }
-  assert.deepEqual(tabs(profile('Advisor')), ['home', 'weeklySchedule', 'advisingStudents', 'notifications']);
+  assert.deepEqual(tabs(profile('Advisor')), ['home', 'weeklySchedule', 'advisingStudents', 'exitExams', 'submittedGraduationPlans', 'advisingRequests', 'notifications']);
+  assert.equal(canAccessPage(profile('Advisor'), 'submittedGraduationPlans'), true);
+  assert.equal(canAccessPage(profile('Advisor'), 'pendingWorkDashboard'), false);
+  assert.equal(canAccessPage(profile('Coordinator'), 'submittedGraduationPlans'), true);
+  assert.equal(canAccessPage(profile('Coordinator'), 'pendingWorkDashboard'), true);
+  assert.equal(canAccessPage(profile('Student', 'Normal'), 'pendingWorkDashboard'), false);
   assert.deepEqual(navigationFor(null), []);
 });

@@ -1751,6 +1751,11 @@ app.post(
   app.use('/api/schedule-templates', authenticated, authorize(['Coordinator']), scheduleTemplateRoutes);
   app.use('/api/scheduling-preferences', authenticated, authorize(['Student']), schedulingPreferenceRoutes);
   app.use('/api/graduation-plans', authenticated, authorize(['Advisor']), require('./routes/graduationPlans'));
+  // Submitted-plan review is separate so Coordinator access cannot reach private-draft routes.
+  app.use('/api/submitted-graduation-plans', authenticated, authorize(['Advisor', 'Coordinator']), require('./routes/submittedGraduationPlans'));
+  app.use('/api/pending-work-dashboard', authenticated, authorize(['Coordinator']), require('./routes/pendingWorkDashboard'));
+  // REQ 114 is a separate personal read-only view; it never accepts a student ID from the caller.
+  app.use('/api/my-graduation-plan', authenticated, authorize(['Student']), require('./routes/studentGraduationPlan'));
   app.use('/api/exit-exams', authenticated, authorize(['Advisor', 'Coordinator']), require('./routes/exitExams'));
   app.use('/api/my-exit-exams', authenticated, authorize(['Student']), require('./routes/studentExitExams'));
 

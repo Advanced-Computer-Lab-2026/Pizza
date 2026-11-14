@@ -57,6 +57,9 @@ async function detailView(plan, ctx) {
   const validation = submissionValidation(ctx, plan.terms);
   return {
     plan: { ...summary(plan), isPrivateDraft: plan.status === 'Draft', responseNote: plan.responseNote || '',
+      decidedAt: plan.decidedAt || null, decidedBy: plan.decidedBy ? id(plan.decidedBy) : null,
+      decisionHistory: (plan.decisionHistory || []).map(entry => ({ status: entry.status, responseNote: entry.responseNote,
+        decidedAt: entry.decidedAt || null, decidedBy: entry.decidedBy ? id(entry.decidedBy) : null })),
       terms: plan.terms.map(group => ({ term: id(group.term), courses: group.courses.map(entry => ({ course: id(entry.course), isExitExam: entry.isExitExam === true })) })) },
     options: creation.options(ctx), errors: validation.errors, totals: validation.totals,
     savedTerms: savedTerms.map(term => ({ id: id(term), termCode: term.termCode, season: term.season })),

@@ -64,6 +64,14 @@ export default function GraduationPlanDraftEditor({ studentId, planId, onBack, o
       {editable ? <p className="alert" role="status">Only you can see this private draft. You can save it unfinished; resolve all issues before submitting.</p>
         : <p className="alert" role="status">This plan is read-only.{details.plan.submittedAt && ` Submitted ${new Date(details.plan.submittedAt).toLocaleString('en-GB')}.`} It is awaiting the Coordinator’s decision when its status is Submitted.</p>}
       {details.plan.responseNote && <p className="alert">Coordinator response: {details.plan.responseNote}</p>}
+      {details.plan.decisionHistory?.length > 0 && <section className="graduation-plan-decision-history" aria-label="Graduation-plan decision history">
+        <h3>Decision history</h3>
+        <ol>{details.plan.decisionHistory.map((entry, index) => <li key={`${entry.decidedAt || entry.status}-${index}`}>
+          <strong>{entry.status} by Coordinator</strong>
+          {entry.decidedAt && <time dateTime={entry.decidedAt}>{new Date(entry.decidedAt).toLocaleString('en-GB')}</time>}
+          <p>{entry.responseNote}</p>
+        </li>)}</ol>
+      </section>}
       {editable && data.terms.filter(term => !term.savedOnly).length !== 3 && <p className="alert error" role="status">Future terms are not fully configured. You can still save this draft and continue later.</p>}
       <div className="graduation-drafts-scroll"><table className="student-table">
         <thead><tr><th scope="col">Course</th><th scope="col">Hours / prerequisites</th><th scope="col">Planned term</th></tr></thead>
