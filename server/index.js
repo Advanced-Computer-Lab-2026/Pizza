@@ -10,32 +10,40 @@ const CourseOffering = require('./models/CourseOffering');
 const PaymentTransaction = require('./models/PaymentTransaction');
 const DeferredCharge = require('./models/DeferredCharge');
 const WalletTransaction = require('./models/WalletTransaction');
+const Notification = require('./models/Notification');
 async function start() {
     const app = createApp();
 
     // Connect to MongoDB first
     await connectDB();
 
-    const checkAdvisingDeadlines = async () => {
-        try {
-            await runAdvisingDeadlineReminders();
-        } catch (error) {
-            console.error('Advising deadline reminder check failed:', error.message);
-        }
-    };
-
-    // Check immediately and then every hour
-    await checkAdvisingDeadlines();
-    setInterval(checkAdvisingDeadlines, 60 * 60 * 1000);
-
+    // Build the unique reminder index before the first worker pass.
     await Promise.all([
         AuthSession.init(),
         AuthRateLimit.init(),
         CourseOffering.init(),
         PaymentTransaction.init(),
         DeferredCharge.init(),
-        WalletTransaction.init()
+        WalletTransaction.init(),
+        Notification.init()
     ]);
+
+    let checkingAdvisingDeadlines = false;
+    const checkAdvisingDeadlines = async () => {
+        if (checkingAdvisingDeadlines) return;
+        checkingAdvisingDeadlines = true;
+        try {
+            await runAdvisingDeadlineReminders();
+        } catch (error) {
+            console.error('Advising deadline reminder check failed:', error.message);
+        } finally {
+            checkingAdvisingDeadlines = false;
+        }
+    };
+
+    // Check immediately and then every hour
+    await checkAdvisingDeadlines();
+    setInterval(checkAdvisingDeadlines, 60 * 60 * 1000);
 
     const port = Number(process.env.PORT || 5000);
 

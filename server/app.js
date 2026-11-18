@@ -41,6 +41,7 @@ const { studentWorkflowStages, studentListItem } = require('./services/studentDi
 const sendResetEmail = require('./services/resetEmail');
 const { generateAdvisorPassword, nameFromEmail, sendAdvisingSystemEmail } = require('./services/advisingEmail');
 const { createInAppNotification } = require('./services/notificationService');
+const { runAdvisingDeadlineReminders } = require('./services/advisingDeadlineReminder');
 
 const tokenHash = token => createHash('sha256').update(token).digest('hex');
 const normalizeEmail = value => typeof value === 'string' ? value.trim().toLowerCase() : '';
@@ -274,10 +275,17 @@ async function resolveCoursePrerequisites(prerequisiteText) {
   };
 }
 function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIENT_ORIGIN || 'http://localhost:5173',
-  sendEmail = sendResetEmail, rateLimit = true } = {}) {
+  sendEmail = sendResetEmail, rateLimit = true, remindAdvisingDeadlines = runAdvisingDeadlineReminders } = {}) {
   if (!secret || secret.length < 32) throw new Error('AUTH_SECRET must contain at least 32 characters');
   const app = express();
   app.disable('x-powered-by');
+  async function remindForTerm(term) {
+    try { return await remindAdvisingDeadlines({ termId: term._id }); }
+    catch (error) {
+      console.error('Advising reminder check after term save failed:', error.message);
+      return { failed: 1 };
+    }
+  }
   app.use(cors({ origin, credentials: true }));
   // Stripe signs raw bytes. This exact endpoint precedes JSON parsing and the
   // browser-origin guard; its HMAC verification replaces browser authentication.
@@ -451,6 +459,7 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
   });
 
   app.get('/api/notifications', authenticated, async (req, res) => {
+    res.set('Cache-Control', 'no-store');
     const before = req.query.before;
     if (before && (typeof before !== 'string' || !mongoose.isObjectIdOrHexString(before))) return res.status(400).json({ message: 'Invalid notification cursor.' });
     const filter = { recipient: req.user._id, channel: 'InApp' };
@@ -1036,7 +1045,8 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
         swapDeadline: new Date(swapDeadline)
       });
 
-      res.status(201).json({ term });
+      const reminderCheck = await remindForTerm(term);
+      res.status(201).json({ term, reminderCheck });
     } catch (error) {
       console.error('Create academic term failed:', error);
       res.status(500).json({
@@ -1129,7 +1139,8 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
         });
       }
 
-      res.json({ term });
+      const reminderCheck = updates.advisingDeadline !== undefined ? await remindForTerm(term) : undefined;
+      res.json({ term, ...(reminderCheck && { reminderCheck }) });
     } catch (error) {
       console.error('Update academic term failed:', error);
 

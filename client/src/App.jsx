@@ -11,6 +11,7 @@ import ActionButton from './ui/ActionButton';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { googleCalendarError } from './googleCalendarFeedback';
+import { emptyNotificationFeed, mergeNotificationPage, markNotificationRead, startNotificationPolling } from './notificationFeed';
 import CourseOfferingCreate from './CourseOfferingCreate';
 import CourseOfferingsView from './CourseOfferingsView';
 import ScheduleTemplatesView from './ScheduleTemplatesView';
@@ -158,9 +159,13 @@ function App() {
   const pageHeading = useRef(null);
   const [scheduleStudentId, setScheduleStudentId] = useState('');
   const [advisingDraftStudentId, setAdvisingDraftStudentId] = useState('');
-  const [notifications, setNotifications] = useState([]);
-  const [nextCursor, setNextCursor] = useState(null);
-  const [unread, setUnread] = useState(0);
+  const [notificationFeed, setNotificationFeed] = useState(emptyNotificationFeed);
+  const { notifications, nextCursor, unread } = notificationFeed;
+  const notificationGeneration = useRef(0);
+  const clearNotifications = useCallback(() => {
+    notificationGeneration.current++;
+    setNotificationFeed(emptyNotificationFeed());
+  }, []);
 
   // Academic Terms State (REQ 16, 17)
   const [academicTerms, setAcademicTerms] = useState([]);
@@ -284,12 +289,12 @@ function App() {
   const handleError = useCallback(err => {
     if (err.status === 401) {
       setProfile(null);
-      setNotifications([]);
+      clearNotifications();
       setMode('login');
       setPassword('');
     }
     setError(err.message);
-  }, []);
+  }, [clearNotifications]);
 
   useEffect(() => {
   const url = new URL(window.location.href);
@@ -304,12 +309,21 @@ function App() {
   }
 }, []);
 
-  async function loadNotifications(cursor) {
+  const loadNotifications = useCallback(async (cursor, { background = false, isCurrent = () => true } = {}) => {
+    const generation = notificationGeneration.current;
     const data = await api('/notifications' + (cursor ? '?before=' + encodeURIComponent(cursor) : ''));
-    setNotifications(current => cursor ? [...current, ...data.notifications] : data.notifications);
-    setNextCursor(data.nextCursor);
-    setUnread(data.unreadCount);
-  }
+    if (generation !== notificationGeneration.current || !isCurrent()) return;
+    setNotificationFeed(current => mergeNotificationPage(current, data, cursor ? 'append' : background ? 'background' : 'replace'));
+  }, []);
+
+  const notificationAccountId = profile?.id || profile?._id;
+  useEffect(() => {
+    if (!notificationAccountId) return;
+    return startNotificationPolling({
+      refresh: isCurrent => loadNotifications(undefined, { background: true, isCurrent }),
+      onError: handleError
+    });
+  }, [notificationAccountId, loadNotifications, handleError]);
 
   async function login(event) {
     event.preventDefault(); setBusy(true); setError(''); setNotice('');
@@ -318,7 +332,6 @@ function App() {
       setProfile(data.user); setPassword(''); setTab(/^[a-f\d]{24}$/i.test(new URLSearchParams(window.location.search).get('payment_request') || '') ? 'advisingRequests' : 'home');
       const details = await api('/me');
       setProfile(details.profile);
-      await loadNotifications();
     } catch (err) { handleError(err); } finally { setBusy(false); }
   }
 
@@ -344,7 +357,7 @@ function App() {
     setBusy(true); setError('');
     try {
       await api('/auth/logout', { method: 'POST' });
-      setProfile(null); setNotifications([]); setUnread(0); setPassword('');
+      setProfile(null); clearNotifications(); setPassword('');
       setMode('login'); setNotice('You have been logged out.');
     } catch (err) { handleError(err); } finally { setBusy(false); }
   }
@@ -358,8 +371,7 @@ function App() {
     setBusy(true); setError('');
     try {
       const data = await api('/notifications/' + id + '/read', { method: 'PATCH' });
-      setNotifications(current => current.map(item => item._id === id ? data.notification : item));
-      setUnread(current => Math.max(0, current - 1));
+      setNotificationFeed(current => markNotificationRead(current, data.notification));
     } catch (err) { handleError(err); } finally { setBusy(false); }
   }
 
