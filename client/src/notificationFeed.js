@@ -14,14 +14,19 @@ export function mergeNotificationPage(current, page, mode = 'replace') {
     return item;
   });
   const overlaps = incoming.some(item => previous.has(item._id));
+  const oldestIncoming = incoming.at(-1)?._id;
+  const retained = mode === 'append' ? current.notifications
+    : mode === 'background' && page.nextCursor && oldestIncoming
+      ? current.notifications.filter(item => item._id < oldestIncoming)
+      : [];
   const notifications = mode === 'replace' ? incoming
-    : [...new Map([...current.notifications, ...incoming].map(item => [item._id, item])).values()]
+    : [...new Map([...retained, ...incoming].map(item => [item._id, item])).values()]
       .sort((a, b) => b._id.localeCompare(a._id));
   return {
     notifications,
     // Background refresh preserves pages already loaded. A burst of entirely
     // new items needs the server cursor so intermediate notifications aren't skipped.
-    nextCursor: mode === 'background' && current.loaded && (overlaps || !page.nextCursor)
+    nextCursor: mode === 'background' && page.nextCursor && current.loaded && overlaps
       ? current.nextCursor : page.nextCursor,
     unread: Math.max(0, page.unreadCount - staleUnread), loaded: true
   };

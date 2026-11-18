@@ -56,6 +56,7 @@ async function main() {
     const expand = page.getByRole('button', { name: 'Expand navigation', exact: true });
     if (await expand.count()) await expand.click();
     await page.getByRole('button', { name: 'Advising requests', exact: true }).click();
+    await page.getByLabel('Request type').selectOption('MandatoryRemoval');
     await page.getByRole('button', { name: 'Open request', exact: true }).click();
     await page.getByRole('heading', { name: 'Request details' }).waitFor();
     await page.getByRole('button', { name: 'Back to results' }).click();
@@ -66,6 +67,7 @@ async function main() {
     role = 'Coordinator';
     await page.reload();
     await page.getByRole('button', { name: 'Advising requests', exact: true }).click();
+    await page.getByLabel('Request type').selectOption('MandatoryRemoval');
     await page.getByRole('button', { name: 'Open request', exact: true }).click();
     await page.getByLabel('Response note').fill('First makeup eligibility confirmed.');
     await page.getByRole('button', { name: 'Approve', exact: true }).click();

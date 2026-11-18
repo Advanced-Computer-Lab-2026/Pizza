@@ -1,5 +1,11 @@
 # Academic workspace frontend redesign
 
+The current interface uses a charcoal navigation rail, red primary actions and
+gold highlights inspired by the German flag. Task groups and page search use the
+same role permissions. The inbox supports All and Unread views, refresh and
+marking individual updates read. Sign-in keeps password recovery and adds a
+password visibility control. Major workflow screens load on demand.
+
 The redesign is confined to `client/`. Backend routes, authorization, models and persistence rules remain unchanged. Existing academic workflows and API contracts are retained.
 
 ## Interface coverage
@@ -43,7 +49,35 @@ The tests cover API error handling, meeting conflicts, resource conflicts, chain
 
 ## Grading boundary
 
-The original non-functional grading workbook is not present in this checkout. This implementation addresses the stated frontend criteria; it is not evidence of a guaranteed grade, formal WCAG certification, a performance/load audit or compliance with backend/deployment requirements. Evaluate the original rubric separately, including any system-wide security, availability and concurrency criteria outside frontend scope.
+The supplied workbook was reviewed from the desktop attachment. **Functional
+Requirements** rows 2–129 list requirements 1–128. **Non-functional Requirements**
+rows 3–10, 14–15 and 20 cover information architecture, feedback, reversible
+navigation, learnability, visibility, efficiency, error handling, satisfaction,
+consistency, visual quality and regression of prior workflows.
+
+| Workbook requirements | Interface entry points |
+| --- | --- |
+| 1–5 | Sign-in, password recovery, account menu and Notifications |
+| 6–15 | Student directory and details, staff account lookup, Advisor management and assignment |
+| 16–30 | Academic terms, catalogue, offerings and standard schedules |
+| 31–49 | Weekly schedule, registered courses, normal swaps and advising slot requests |
+| 50–64 | Advising directory, academic history, preferences and draft editor |
+| 65–83 | Advising requests, mandatory removals, course eligibility, slot assignment, processing and reopening |
+| 84–102 | Extra-hours review and settlement, wallet, financial records and reversals |
+| 103–115 | Graduation plan creation and private drafts, submission review and exit exams |
+| 116–121 | Calendar connection and Notifications. OAuth, event generation, email and reminders depend on existing server services |
+| 122–128 | Pending work, schedule activity history, CSV exports and course CSV import |
+
+The current server emits some, but not all, events listed in requirements
+117, 119 and 120. For example, the Advisor’s notification on slot-change
+withdrawal and Coordinator notifications for extra-hours, mandatory course
+removal and financial reversal are absent from the associated server flows.
+The probation email for requirement 118 also omits the termination warning
+specified in its notes. The client displays persisted notifications and cannot
+guarantee delivery of events the server does not create. These server gaps
+are outside this frontend-only change. The audit maps the workbook to entry
+points and records known gaps. It does not certify all backend behavior or the
+subjective UI grade.
 
 ## Home and navigation update
 

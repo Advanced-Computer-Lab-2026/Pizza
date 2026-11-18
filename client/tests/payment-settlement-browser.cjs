@@ -41,6 +41,7 @@ async function main() {
         _id: id, status, coordinatorDecision: 'Approved', settlementStage: status === 'Paid' ? 'Paid' : status === 'Deferred' ? 'Deferred' : active ? 'Processing' : 'AwaitingPaymentChoice',
         student: { studentId: '64-10009', user: { fullName: 'Mostafa Ibrahim' } }, submittedBy: { fullName: 'Dr. Mona El-Sayed' }, term: { termCode: 'W2026' },
         items: [{ course, courseCredits: 4, hours: 4, courseCategory: 'New', pricePerHour: 800, subtotal: 3200 }], totalHours: 4, additionalHours: 0, totalCost: 3200, responseNote: 'Approved for testing.' }, review: null };
+      if (endpoint.endsWith('/history')) data = [];
       await route.fulfill({ json: data });
     });
     const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:5174';

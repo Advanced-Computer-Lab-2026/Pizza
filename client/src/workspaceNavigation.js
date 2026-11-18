@@ -47,3 +47,16 @@ export function homeLinksFor(profile) {
             : ['weeklySchedule', 'notifications'];
   return navigationFor(profile).filter(page => targets.includes(page.tab)).sort((a, b) => targets.indexOf(a.tab) - targets.indexOf(b.tab));
 }
+
+const navigationGroups = [
+  ['Workspace', ['home', 'notifications', 'pendingWorkDashboard']],
+  ['Scheduling', ['weeklySchedule', 'schedulingPreferences', 'standardSchedules', 'scheduleActivity']],
+  ['Advising & records', ['students', 'advisingStudents', 'advisingRequests', 'exitExams', 'myExitExams', 'submittedGraduationPlans', 'myGraduationPlan', 'academicHistory', 'wallet', 'financialRecords']],
+  ['Administration', ['academicTerms', 'courses', 'advisors']]
+];
+
+export function navigationGroupsFor(profile) {
+  const pagesByTab = new Map(navigationFor(profile).map(page => [page.tab, page]));
+  return navigationGroups.map(([label, tabs]) => ({ label, pages: tabs.map(tab => pagesByTab.get(tab)).filter(Boolean) }))
+    .filter(group => group.pages.length);
+}

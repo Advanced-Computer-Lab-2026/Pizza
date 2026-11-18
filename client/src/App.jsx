@@ -1,30 +1,16 @@
-import AdvisingRequests from './AdvisingRequests';
-import ExitExamRequests from './ExitExamRequests';
-import SubmittedGraduationPlans from './SubmittedGraduationPlans';
-import StudentExitExamRequests from './StudentExitExamRequests';
-import MyGraduationPlan from './MyGraduationPlan';
-import PendingWorkDashboard from './PendingWorkDashboard';
 import AdvisingSummary from './AdvisingSummary';
-import FinancialRecords from './FinancialRecords';
-import ScheduleActivityHistory from './ScheduleActivityHistory';
 import ActionButton from './ui/ActionButton';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { googleCalendarError } from './googleCalendarFeedback';
 import { emptyNotificationFeed, mergeNotificationPage, markNotificationRead, startNotificationPolling } from './notificationFeed';
-import CourseOfferingCreate from './CourseOfferingCreate';
-import CourseOfferingsView from './CourseOfferingsView';
-import ScheduleTemplatesView from './ScheduleTemplatesView';
-import WeeklySchedule from './WeeklySchedule';
-import WalletView from './WalletView';
-import AdvisingStudentsView from './AdvisingStudentsView';
-import AcademicHistory from './AcademicHistory';
-import SchedulingPreferences from './SchedulingPreferences';
-import AdvisingDraftSchedule from './AdvisingDraftSchedule';
 import FeedbackLayer from './ui/FeedbackLayer';
 import WorkspaceOverview from './WorkspaceOverview';
+import NotificationCenter from './NotificationCenter';
+import WorkspaceSearch from './ui/WorkspaceSearch';
+import StaffAccountStatus from './StaffAccountStatus';
 import Breadcrumbs from './ui/Breadcrumbs';
-import { canAccessPage, navigationFor } from './workspaceNavigation';
+import { canAccessPage, navigationGroupsFor } from './workspaceNavigation';
 import { askToConfirm, showToast } from './ui/feedback';
 import Icon from './ui/Icon';
 import DraftBar from './ui/DraftBar';
@@ -33,6 +19,25 @@ import './App.css';
 import './design.css';
 import './workspace.css';
 import './theme.css';
+import './portalExperience.css';
+
+const AdvisingRequests = lazy(() => import('./AdvisingRequests'));
+const ExitExamRequests = lazy(() => import('./ExitExamRequests'));
+const SubmittedGraduationPlans = lazy(() => import('./SubmittedGraduationPlans'));
+const StudentExitExamRequests = lazy(() => import('./StudentExitExamRequests'));
+const MyGraduationPlan = lazy(() => import('./MyGraduationPlan'));
+const PendingWorkDashboard = lazy(() => import('./PendingWorkDashboard'));
+const FinancialRecords = lazy(() => import('./FinancialRecords'));
+const ScheduleActivityHistory = lazy(() => import('./ScheduleActivityHistory'));
+const CourseOfferingCreate = lazy(() => import('./CourseOfferingCreate'));
+const CourseOfferingsView = lazy(() => import('./CourseOfferingsView'));
+const ScheduleTemplatesView = lazy(() => import('./ScheduleTemplatesView'));
+const WeeklySchedule = lazy(() => import('./WeeklySchedule'));
+const WalletView = lazy(() => import('./WalletView'));
+const AdvisingStudentsView = lazy(() => import('./AdvisingStudentsView'));
+const AcademicHistory = lazy(() => import('./AcademicHistory'));
+const SchedulingPreferences = lazy(() => import('./SchedulingPreferences'));
+const AdvisingDraftSchedule = lazy(() => import('./AdvisingDraftSchedule'));
 
 const pageTitles = {
   myExitExams: 'My exit-exam requests',
@@ -129,6 +134,7 @@ function App() {
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
   const [confirm, setConfirm] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(() =>
     googleCalendarError(new URLSearchParams(window.location.search).get('google_calendar'))
@@ -314,6 +320,9 @@ function App() {
     const generation = notificationGeneration.current;
     const data = await api('/notifications' + (cursor ? '?before=' + encodeURIComponent(cursor) : ''));
     if (generation !== notificationGeneration.current || !isCurrent()) return;
+    if (!Array.isArray(data?.notifications) || !Number.isFinite(data.unreadCount)) {
+      throw new Error('Notifications could not be loaded. Please try again.');
+    }
     setNotificationFeed(current => mergeNotificationPage(current, data, cursor ? 'append' : background ? 'background' : 'replace'));
   }, []);
 
@@ -958,6 +967,7 @@ function App() {
   }
 
   function switchMode(value) {
+    setShowPassword(false);
     setMode(value); setError(''); setNotice(''); setPassword(''); setConfirm(''); setCode('');
   }
 
@@ -992,6 +1002,9 @@ function App() {
   function toggleSidebar() {
     const collapsed = !sidebarCollapsed;
     setSidebarCollapsed(collapsed);
+    if (!collapsed && window.matchMedia('(max-width: 800px)').matches) {
+      window.requestAnimationFrame(() => document.querySelector('#workspace-navigation .nav.active, #workspace-navigation .nav')?.focus());
+    }
     try { localStorage.setItem('guc:sidebar-collapsed', String(collapsed)); } catch { /* Navigation still works without storage. */ }
   }
 
@@ -1018,27 +1031,26 @@ function App() {
     <a className="skip-link" href="#main-content">Skip to main content</a>
     <header className="topbar">
       {profile && <ActionButton ref={sidebarToggle} type="button" className="sidebar-toggle" aria-label={sidebarCollapsed ? 'Expand navigation' : 'Collapse navigation'} title={sidebarCollapsed ? 'Expand navigation' : 'Collapse navigation'} aria-expanded={!sidebarCollapsed} aria-controls="workspace-navigation" onClick={toggleSidebar}><Icon name={sidebarCollapsed ? 'menu' : 'panel'} size={21} /></ActionButton>}
-      <ActionButton type="button" className="brand" onClick={() => { setTab('home'); setError(''); setNotice(''); }}><span className="brand-mark">GUC</span><span className="brand-words"><strong>University Schedule</strong><small>Academic management system</small></span></ActionButton>
-      <span className="workspace-tag"><Icon name="shield" size={15} />German University in Cairo</span>
+      <ActionButton type="button" className="brand" onClick={() => { if (profile) navigateWorkspace('home'); else switchMode('login'); }}><span className="brand-mark">GUC</span><span className="brand-words"><strong>University Schedule</strong><small>German University in Cairo</small></span></ActionButton>
       {profile && <div className="topbar-account">
+        <WorkspaceSearch profile={profile} onNavigate={navigateWorkspace} />
         <ActionButton type="button" className={tab === 'profile' ? 'account-profile active' : 'account-profile'} aria-label={`Open profile for ${profile.fullName}`} aria-current={tab === 'profile' ? 'page' : undefined} title="My profile" onClick={() => navigateWorkspace('profile')}><span className="account-user-icon"><Icon name="user" size={20} /></span><span className="topbar-user"><strong>{profile.fullName}</strong><small>{profile.role}</small></span><Icon name="chevron" size={12} /></ActionButton>
         <ActionButton className="secondary" disabled={busy} onClick={logout}><Icon name="logout" size={16} />Log out</ActionButton>
       </div>}
     </header>
     {!profile ? <main className="auth-layout" id="main-content" tabIndex={-1}>
-      <section className="welcome"><div className="flag-stripe" aria-hidden="true"><i /><i /><i /></div><p className="eyebrow">GERMAN UNIVERSITY IN CAIRO</p><h1>A clearer path<br />through your <em>academic week.</em></h1>
-        <p>One place to plan your classes, follow advising, and see what comes next.</p>
-        <div className="welcome-note"><span>01 — 05</span><p>One account for students, advisors,<br />coordinators and administrators.</p></div>
+      <section className="welcome sign-in-cover"><div className="sign-in-cover-copy"><div className="flag-stripe" aria-hidden="true"><i /><i /><i /></div><p>German University in Cairo</p><h1>Your academic workspace</h1>
+        <p>Schedules, advising, and academic records in one place.</p></div>
       </section>
       <section className="auth-card" aria-labelledby="auth-title">
-        <p className="eyebrow">WELCOME TO GUC</p>
+        <span className="sign-in-icon"><Icon name="shield" size={22} /></span>
         <h2 id="auth-title">{mode === 'login' ? 'Log in to your account' : mode === 'forgot' ? 'Reset your password' : 'Enter your reset code'}</h2>
         <p className="muted">{mode === 'login' ? 'Use the GUC credentials provided by your university.' : mode === 'forgot' ? 'We will send a one-time code to your GUC email.' : 'The code expires after 10 minutes. Choose a new password below.'}</p>
         <form onSubmit={mode === 'login' ? login : mode === 'forgot' ? requestCode : resetPassword}>
           <label htmlFor="email">GUC email</label>
           <input id="email" name="email" type="email" autoComplete="username" maxLength={254} required value={email} disabled={busy} onChange={e => setEmail(e.target.value)} placeholder="name@student.guc.edu.eg" />
           {mode === 'reset' && <><label htmlFor="code">One-time code</label><input id="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} disabled={busy} onChange={e => setCode(e.target.value)} placeholder="6-digit code" /></>}
-          {mode !== 'forgot' && <><label htmlFor="password">{mode === 'reset' ? 'New password' : 'Password'}</label><input id="password" name="password" type="password" autoComplete={mode === 'reset' ? 'new-password' : 'current-password'} minLength={mode === 'reset' ? 12 : 1} maxLength={128} required value={password} disabled={busy} onChange={e => setPassword(e.target.value)} placeholder="Enter your password" /></>}
+          {mode !== 'forgot' && <><label htmlFor="password">{mode === 'reset' ? 'New password' : 'Password'}</label><div className="password-control"><input id="password" name="password" type={showPassword ? 'text' : 'password'} autoComplete={mode === 'reset' ? 'new-password' : 'current-password'} minLength={mode === 'reset' ? 12 : 1} maxLength={128} required value={password} disabled={busy} onChange={e => setPassword(e.target.value)} placeholder="Enter your password" /><button type="button" className="workspace-icon-button" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(value => !value)}><Icon name="eye" size={19} /></button></div></>}
           {mode === 'reset' && <><p className="field-hint">Use 12–128 characters.</p><label htmlFor="confirm">Confirm new password</label><input id="confirm" type="password" autoComplete="new-password" minLength={12} maxLength={128} required disabled={busy} value={confirm} onChange={e => setConfirm(e.target.value)} /></>}
           <ActionButton className="primary" disabled={busy}>{busy ? 'Please wait…' : mode === 'login' ? 'Log in' : mode === 'forgot' ? 'Send reset code' : 'Save new password'}</ActionButton>
         </form>
@@ -1050,21 +1062,20 @@ function App() {
       <aside id="workspace-navigation" aria-label="Main navigation" onKeyDown={event => {
         if (event.key === 'Escape' && !sidebarCollapsed) { setSidebarCollapsed(true); sidebarToggle.current?.focus(); }
       }}>
-        <div className="sidebar-intro"><span className="sidebar-emblem" aria-hidden="true">✦</span><span><strong>Academic workspace</strong><small>{profile.role.toUpperCase()} PORTAL</small></span></div>
-        <p className="eyebrow">NAVIGATION</p>
+        <div className="sidebar-intro"><span className="sidebar-emblem"><Icon name="grid" size={18} /></span><span><strong>Academic workspace</strong><small>{profile.role} portal</small></span></div>
         <nav className="workspace-nav" aria-label="Workspace pages">
-          {navigationFor(profile).map(item => <ActionButton type="button" key={item.tab}
+          {navigationGroupsFor(profile).map(group => <div className="workspace-nav-group" role="group" aria-label={group.label} key={group.label}><p>{group.label}</p>{group.pages.map(item => <ActionButton type="button" key={item.tab}
             className={(tab === item.tab || (item.tab === 'courses' && ['createOffering', 'offerings'].includes(tab))) ? 'nav active' : 'nav'}
             aria-label={item.label} title={item.label} onClick={() => navigateWorkspace(item.tab)}>
             <Icon name={item.icon} /><span className="nav-label">{item.label}</span>
             {item.tab === 'notifications' && unread > 0 && <span className="badge" aria-label={`${unread} unread notifications`}>{unread}</span>}
-          </ActionButton>)}
+          </ActionButton>)}</div>)}
         </nav>
-        <div className="sidebar-bottom"><Icon name="shield" size={19} /><span>German University in Cairo<br />Plan with clarity. Learn with purpose.</span></div>
+        <div className="sidebar-bottom"><span className="sidebar-tricolor" aria-hidden="true" /><span>German University in Cairo</span></div>
       </aside>
       {!sidebarCollapsed && <button type="button" className="sidebar-backdrop" aria-label="Close navigation overlay" onClick={() => { setSidebarCollapsed(true); sidebarToggle.current?.focus(); }} />}
       <section className="account-content" id="main-content" tabIndex={-1}>
-        <Breadcrumbs items={[
+        <div className="workspace-page-heading"><Breadcrumbs items={[
           { label: 'Home', onClick: () => { setTab('home'); setError(''); setNotice(''); } },
           ...(['createOffering', 'offerings'].includes(tab) ? [{ label: 'Course catalogue', onClick: () => { setTab('courses'); loadCourses(); } }] : []),
           ...(tab === 'advisingDraft' ? [{ label: 'Students', onClick: () => setTab(profile.role === 'Advisor' ? 'advisingStudents' : 'students') }] : []),
@@ -1072,10 +1083,10 @@ function App() {
           ...(tab === 'academicTerms' && termEditorOpen ? [{ label: 'Academic terms', onClick: () => setTermEditorOpen(false) }] : []),
           ...(tab !== 'home' ? [{ label: tab === 'courses' && courseEditorOpen ? selectedCourse ? 'Edit course' : 'Create course' : tab === 'academicTerms' && termEditorOpen ? selectedAcademicTerm ? 'Edit academic term' : 'Create academic term' : pageTitles[tab] }] : [])
         ]} />
-        <p className="eyebrow">{profile.role} · UNIVERSITY PORTAL</p>
         <h1 ref={pageHeading} tabIndex={-1}>{tab === 'home' ? `${profile.role === 'Student' && profile.student?.studentType === 'Advising' ? 'Advising student' : profile.role} home` : pageTitles[tab] || 'Students'}</h1>
-        <p className="muted page-description">{pageDescriptions[tab] || pageDescriptions.students}</p>
+        {tab !== 'home' && <p className="muted page-description">{pageDescriptions[tab] || pageDescriptions.students}</p>}</div>
 
+        <Suspense fallback={<div className="workspace-page-loading" role="status"><span className="loading-spinner" aria-hidden="true" />Loading this page…</div>}>
         {tab === 'myExitExams' && canAccessPage(profile, tab) ? <StudentExitExamRequests key={profile.id} onError={handleError} onBack={() => setTab('home')} /> :
           tab === 'pendingWorkDashboard' && canAccessPage(profile, tab) ? <PendingWorkDashboard /> :
           tab === 'myGraduationPlan' && canAccessPage(profile, tab) ? <MyGraduationPlan key={profile.id} onError={handleError} onBack={() => setTab('home')} /> :
@@ -1103,18 +1114,14 @@ function App() {
             role={profile.role} studentId={scheduleStudentId} onError={handleError} onBack={scheduleStudentId ? () => setTab(profile.role === 'Advisor' ? 'advisingStudents' : 'students') : undefined} /> : ['createOffering', 'offerings'].includes(tab) ? <>
               <ActionButton type="button" className="secondary back-action" onClick={() => { setTab('courses'); setError(''); setNotice(''); loadCourses(); }}><Icon name="arrow" />Return to course catalogue</ActionButton>
               {tab === 'createOffering' ? <CourseOfferingCreate draftOwner={profile.id} onError={handleError} onCancel={() => { setTab('courses'); loadCourses(); }} /> : <CourseOfferingsView draftOwner={profile.id} onError={handleError} />}
-            </> : tab === 'standardSchedules' ? <ScheduleTemplatesView draftOwner={profile.id} onError={handleError} /> : tab === 'home' ? <WorkspaceOverview profile={profile} onNavigate={navigateWorkspace} /> : tab === 'profile' ? <section className="profile-card">
+            </> : tab === 'standardSchedules' ? <ScheduleTemplatesView draftOwner={profile.id} onError={handleError} /> : tab === 'home' ? <WorkspaceOverview profile={profile} onNavigate={navigateWorkspace} unread={unread} scheduleStatus={displayStatus(profile.student?.scheduleStatus)} /> : tab === 'profile' ? <section className="profile-card">
               <div className="profile-heading"><div className="avatar">{profile.fullName?.split(' ').map(part => part[0]).slice(0, 2).join('')}</div><div><h2>{profile.fullName}</h2><p className="muted">{profile.student ? profile.student.studentType + ' student' : profile.role}</p></div></div>
               <dl className="details"><div><dt>Full name</dt><dd>{profile.fullName}</dd></div><div><dt>GUC email</dt><dd>{profile.email}</dd></div><div><dt>Role</dt><dd>{profile.role}</dd></div>
                 {profile.student && <><div><dt>Student ID</dt><dd>{profile.student.studentId}</dd></div><div><dt>Student type</dt><dd>{profile.student.studentType}</dd></div><div><dt>Major</dt><dd>{profile.student.major}</dd></div><div><dt>Current semester</dt><dd>{profile.student.currentSemester}</dd></div><div><dt>Academic standing</dt><dd>{profile.student.academicStanding}</dd></div><div><dt>Assigned advisor</dt><dd>{profile.student.assignedAdvisor ? <>{profile.student.assignedAdvisor.fullName}<br /><a href={'mailto:' + profile.student.assignedAdvisor.email}>{profile.student.assignedAdvisor.email}</a></> : 'Not assigned'}</dd></div><div><dt>Schedule status</dt><dd>{displayStatus(profile.student.scheduleStatus)}</dd></div></>}
               </dl></section> :
-              tab === 'notifications' ? <section className="notification-section" aria-busy={busy}>
-                <div className="list-heading"><span>{unread} unread</span><ActionButton className="secondary" disabled={busy} onClick={() => refreshNotifications()}>Refresh</ActionButton></div>
-                {!notifications.length && <div className="empty"><h2>{busy ? 'Loading updates…' : 'You are all caught up'}</h2><p>Your in-app notifications will appear here.</p></div>}
-                <ul className="notification-list">{notifications.map(item => <li key={item._id} className={item.isRead ? '' : 'unread'}><div><div className="notification-title"><h2>{item.title || 'University update'}</h2><span>{item.isRead ? 'Read' : 'Unread'}</span></div><p>{item.message}</p><time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString()}</time></div>{!item.isRead && <ActionButton className="secondary" disabled={busy} onClick={() => markRead(item._id)}>Mark as read</ActionButton>}</li>)}</ul>
-                {nextCursor && <ActionButton className="secondary" disabled={busy} onClick={() => refreshNotifications(nextCursor)}>Load older notifications</ActionButton>}
-              </section> :
+              tab === 'notifications' ? <NotificationCenter key={profile.id} notifications={notifications} unread={unread} busy={busy} nextCursor={nextCursor} onRefresh={refreshNotifications} onMarkRead={markRead} /> :
                 tab === 'advisors' ? <section className="advisor-management">
+                  {profile.role === 'Administrator' && <StaffAccountStatus accountId={profile.id} onChange={loadAdvisors} onSessionError={handleError} />}
                   <div className="add-advisor-card">
                     <h2>Add an Advisor</h2>
                     <p className="muted">Enter the advisor's GUC staff email address (@guc.edu.eg) to look up their account and add them to the advising system.</p>
@@ -2407,6 +2414,7 @@ function App() {
                           </div>
                         )}
                       </section>}
+        </Suspense>
       </section>
     </main>}
   </div>;

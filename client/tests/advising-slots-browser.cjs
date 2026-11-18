@@ -75,6 +75,7 @@ async function main() {
         } : null, message: 'Your schedule is not available yet.' };
       } else if (endpoint === '/schedules/me/slot-changes') {
         assert.equal(role, 'Student');
+        if (request.method() === 'GET') return route.fulfill({ json: { requests: [], hasMore: false } });
         slotRequests.push(request.postDataJSON());
         pendingSlotChange = true;
         return route.fulfill({ status: 201, json: { message: 'Slot-change request submitted.' } });

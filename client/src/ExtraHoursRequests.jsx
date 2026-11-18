@@ -44,12 +44,16 @@ export default function ExtraHoursRequests({ role, onBack, onError }) {
   const request = data?.request;
   const quote = data?.review?.quote;
   const display = quote || request;
+  const eligibility = display?.eligibility || request?.eligibility;
   const [history, setHistory] = useState(null);
   useEffect(() => {
     if (!selected) return;
     let active = true;
     api('/schedules/extra-hours-requests/' + encodeURIComponent(selected) + '/history')
-      .then(rows => active && setHistory({ key: detailKey, rows }))
+      .then(rows => {
+        if (!Array.isArray(rows)) throw new Error('Decision history could not be loaded. Use Refresh requests to retry.');
+        if (active) setHistory({ key: detailKey, rows });
+      })
       .catch(error => active && setHistory({ key: detailKey, error: error.message }));
     return () => { active = false; };
   }, [selected, detailKey]);
@@ -114,20 +118,20 @@ export default function ExtraHoursRequests({ role, onBack, onError }) {
         <tfoot><tr><th scope="row" colSpan={2}>Total</th><td>{display.totalHours}</td><td></td><td>{egp(display.totalCost)}</td></tr></tfoot>
       </table></div>
       <h4>Eligibility checks</h4>
-      {(display.eligibility || request.eligibility) ? <dl className="details">
-        <div><dt>Allowed hours</dt><dd>{display.eligibility.allowedHours}</dd></div>
-        <div><dt>GPA / probation</dt><dd>{display.eligibility.gpa ?? 'Not recorded'} · {display.eligibility.probation === false ? 'Not on probation' : display.eligibility.probation ? 'On probation' : 'Not recorded'}</dd></div>
-        <div><dt>Course eligibility / full credit hours</dt><dd>{display.eligibility.eligibleCourses && display.eligibility.fullCourseHours ? 'Passed' : 'Not recorded'}</dd></div>
-        <div><dt>Planned total / maximum</dt><dd>{display.eligibility.projectedTotalHours} / {display.eligibility.maximumTotalHours}</dd></div>
-        <div><dt>Graduating within one year</dt><dd>{display.eligibility.withinOneYear ? 'Established by accepted graduation plan' : 'Not established; three-hour increase limit'}</dd></div>
-        <div><dt>Last checked</dt><dd>{date(display.eligibility.checkedAt)}</dd></div>
+      {eligibility ? <dl className="details">
+        <div><dt>Allowed hours</dt><dd>{eligibility.allowedHours}</dd></div>
+        <div><dt>GPA / probation</dt><dd>{eligibility.gpa ?? 'Not recorded'} · {eligibility.probation === false ? 'Not on probation' : eligibility.probation ? 'On probation' : 'Not recorded'}</dd></div>
+        <div><dt>Course eligibility / full credit hours</dt><dd>{eligibility.eligibleCourses && eligibility.fullCourseHours ? 'Passed' : 'Not recorded'}</dd></div>
+        <div><dt>Planned total / maximum</dt><dd>{eligibility.projectedTotalHours} / {eligibility.maximumTotalHours}</dd></div>
+        <div><dt>Graduating within one year</dt><dd>{eligibility.withinOneYear ? 'Established by accepted graduation plan' : 'Not established; three-hour increase limit'}</dd></div>
+        <div><dt>Last checked</dt><dd>{date(eligibility.checkedAt)}</dd></div>
       </dl> : <p className="muted">No eligibility snapshot was recorded for this legacy request.</p>}
       {data.review?.canApprove && <p className="alert" role="status">Current checks passed: GPA/probation, graduation evidence, course eligibility, full course hours, cumulative allowance and pricing.</p>}
       {!!data.review?.issues?.length && <div className="alert error" role="alert"><strong>Approval is blocked</strong><ul>{data.review.issues.map(issue => <li key={issue}>{issue}</li>)}</ul></div>}
       <h4>Coordinator decision</h4>
       <p>{request.responseNote || (request.status === 'Withdrawn' ? 'Withdrawn before review.' : request.resolvedAt ? request.coordinatorDecision : 'Awaiting a Coordinator decision.')}</p>
       <h4>Decision and settlement history</h4>
-      {history?.key !== detailKey ? <p>Loading history…</p> : history.error ? <p role="alert">{history.error}</p> :
+      {history?.key !== detailKey ? <p>Loading history…</p> : history.error ? <p role="alert">{history.error}</p> : !history.rows.length ? <p className="muted">No history recorded yet.</p> :
         <ol>{history.rows.map(event => <li key={event._id}>{date(event.createdAt)} · {event.action.replace(/^ExtraHour/, '').replace(/([a-z])([A-Z])/g, '$1 $2')}
           {event.newStatus && ' · ' + (labels[event.newStatus] || event.newStatus)}{event.performedBy?.fullName && ' · ' + event.performedBy.fullName}{event.note && ' · ' + event.note}</li>)}</ol>}
       {role === 'Advisor' && request.status === 'Pending' && <ActionButton className="secondary" disabled={busy} onClick={withdraw}>Withdraw request</ActionButton>}

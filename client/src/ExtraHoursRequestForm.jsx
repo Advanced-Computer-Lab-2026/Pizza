@@ -17,7 +17,12 @@ export default function ExtraHoursRequestForm({ studentId, onChanged }) {
   const base = `/schedules/students/${encodeURIComponent(studentId)}/extra-hours`;
   useEffect(() => {
     let active = true;
-    api(`${base}/options`).then(data => { if (active) { setOptions(data); setLoadError(''); } })
+    api(`${base}/options`).then(data => {
+      if (!Array.isArray(data?.courses) || (!data.probation && !data.graduation)) {
+        throw new Error('Extra-hours eligibility is unavailable. Try loading it again.');
+      }
+      if (active) { setOptions(data); setLoadError(''); }
+    })
       .catch(error => { if (active) setLoadError(error.message); });
     return () => { active = false; };
   }, [base, revision]);

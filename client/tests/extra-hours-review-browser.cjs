@@ -36,6 +36,7 @@ async function main() {
         data = { request: record, review: role === 'Coordinator' && record.status === 'Pending' ? record._id === 'r3' ?
           { canApprove: false, quote: null, issues: ['Partial course hours must be corrected before approval.'] } : { canApprove: true, issues: [], quote: { ...record } } : null };
       }
+      if (endpoint.endsWith('/history')) data = [];
       await route.fulfill({ json: data });
     });
     const open = async () => {
