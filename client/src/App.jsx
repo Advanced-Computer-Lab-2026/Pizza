@@ -25,13 +25,14 @@ import FeedbackLayer from './ui/FeedbackLayer';
 import WorkspaceOverview from './WorkspaceOverview';
 import Breadcrumbs from './ui/Breadcrumbs';
 import { canAccessPage, navigationFor } from './workspaceNavigation';
-import { askToConfirm } from './ui/feedback';
+import { askToConfirm, showToast } from './ui/feedback';
 import Icon from './ui/Icon';
 import DraftBar from './ui/DraftBar';
 import { useLocalDraft } from './ui/useLocalDraft';
 import './App.css';
 import './design.css';
 import './workspace.css';
+import './theme.css';
 
 const pageTitles = {
   myExitExams: 'My exit-exam requests',
@@ -1006,7 +1007,11 @@ function App() {
     if (page === 'notifications') refreshNotifications();
   }
 
-  if (loading) return <main className="loading" role="status">Opening your account…</main>;
+  // Surface every page-level error and success message as a toast instead of an inline banner.
+  useEffect(() => { if (!loading && error) showToast(error, 'error'); }, [error, loading]);
+  useEffect(() => { if (!loading && notice) showToast(notice, 'success'); }, [notice, loading]);
+
+  if (loading) return <main className="loading" role="status"><span className="loading-spinner" aria-hidden="true" />Opening your account…</main>;
 
   return <div className={profile ? `portal has-workspace${sidebarCollapsed ? ' sidebar-collapsed' : ''}` : 'portal auth-portal'}>
     <FeedbackLayer />
@@ -1029,8 +1034,6 @@ function App() {
         <p className="eyebrow">WELCOME TO GUC</p>
         <h2 id="auth-title">{mode === 'login' ? 'Log in to your account' : mode === 'forgot' ? 'Reset your password' : 'Enter your reset code'}</h2>
         <p className="muted">{mode === 'login' ? 'Use the GUC credentials provided by your university.' : mode === 'forgot' ? 'We will send a one-time code to your GUC email.' : 'The code expires after 10 minutes. Choose a new password below.'}</p>
-        {error && <p className="alert error" role="alert">{error}</p>}
-        {notice && <p className="alert success" role="status">{notice}</p>}
         <form onSubmit={mode === 'login' ? login : mode === 'forgot' ? requestCode : resetPassword}>
           <label htmlFor="email">GUC email</label>
           <input id="email" name="email" type="email" autoComplete="username" maxLength={254} required value={email} disabled={busy} onChange={e => setEmail(e.target.value)} placeholder="name@student.guc.edu.eg" />
@@ -1072,8 +1075,6 @@ function App() {
         <p className="eyebrow">{profile.role} · UNIVERSITY PORTAL</p>
         <h1 ref={pageHeading} tabIndex={-1}>{tab === 'home' ? `${profile.role === 'Student' && profile.student?.studentType === 'Advising' ? 'Advising student' : profile.role} home` : pageTitles[tab] || 'Students'}</h1>
         <p className="muted page-description">{pageDescriptions[tab] || pageDescriptions.students}</p>
-        {notice && <p className="alert success" role="status">{notice}</p>}
-        {error && <p className="alert error" role="alert">{error}</p>}
 
         {tab === 'myExitExams' && canAccessPage(profile, tab) ? <StudentExitExamRequests key={profile.id} onError={handleError} onBack={() => setTab('home')} /> :
           tab === 'pendingWorkDashboard' && canAccessPage(profile, tab) ? <PendingWorkDashboard /> :

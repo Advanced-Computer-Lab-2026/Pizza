@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
+import { askToConfirm } from './ui/feedback';
 import WeeklyCalendar from './WeeklyCalendar';
 import './OpenSwapRequests.css';
 
@@ -39,12 +40,9 @@ export default function OpenSwapRequests({ onError, onCompleted }) {
 
     if (!selectedRequest) return;
 
-    const confirmed = window.confirm(
-      `Complete this whole-schedule swap?\n\n` +
-      `You will move to Group ${selectedRequest.currentGroup}.\n\n` +
-      `All your lecture, tutorial and lab slots will be exchanged ` +
-      `with the other student's slots.\n\n` +
-      `This action cannot be undone.`
+    const confirmed = await askToConfirm(
+      `You will move to Group ${selectedRequest.currentGroup}. All your lecture, tutorial and lab slots will be exchanged with the other student's slots. This action cannot be undone.`,
+      { title: 'Complete whole-schedule swap', confirmLabel: 'Complete swap', cancelLabel: 'Keep my schedule' }
     );
 
     if (!confirmed) return;

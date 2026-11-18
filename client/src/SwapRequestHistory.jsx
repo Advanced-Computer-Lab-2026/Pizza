@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
+import { askToConfirm } from './ui/feedback';
 import WeeklyCalendar from './WeeklyCalendar';
 import {
   swapStatuses, swapStatusInfo, statusCounts, filterByStatus, groupLabel, groupList, termLabel,
@@ -20,7 +21,7 @@ export default function SwapRequestHistory({ onError, onWithdrawn }) {
   const refresh = useCallback(() => { setLoading(true); setRevision(value => value + 1); }, []);
 
   const withdraw = async request => {
-    if (withdrawingId || !window.confirm(withdrawConfirmation(request))) return;
+    if (withdrawingId || !await askToConfirm(withdrawConfirmation(request), { title: 'Withdraw swap request', destructive: true, confirmLabel: 'Withdraw request', cancelLabel: 'Keep request' })) return;
     setWithdrawingId(request.id);
     setWithdrawError({ id: '', message: '' });
     try {
