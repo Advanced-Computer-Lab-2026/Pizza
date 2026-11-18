@@ -10,6 +10,7 @@ const {
 } = require('./scheduleView');
 const { getCurrentTerm } = require('../utils/currentTerm');
 const { decryptToken, encryptToken } = require('./tokenEncryption');
+const { createGoogleOAuthClient, getGoogleAccountInfo, calendarLink, requireCalendarPermission } = require('./googleCalendar');
 
 const DAYS = {
   Sunday: 0,
@@ -35,7 +36,7 @@ function buildDesiredEvents(meetings, term, timeZone) {
     throw new Error('The academic teaching dates are invalid.');
   }
 
-  const current = new Date(Date.UTC(
+  const first = new Date(Date.UTC(
     start.getUTCFullYear(),
     start.getUTCMonth(),
     start.getUTCDate()
@@ -47,31 +48,29 @@ function buildDesiredEvents(meetings, term, timeZone) {
     end.getUTCDate()
   ));
 
-  while (current <= last) {
+  for (const meeting of meetings) {
+    if (!Object.hasOwn(DAYS, meeting.day)) throw new Error('A meeting has an invalid weekday.');
+    const current = new Date(first);
+    current.setUTCDate(current.getUTCDate() + (DAYS[meeting.day] - current.getUTCDay() + 7) % 7);
+    if (current > last) continue;
     const date = dateKey(current);
-    const weekday = current.getUTCDay();
+    const count = Math.floor((last - current) / (7 * 24 * 60 * 60 * 1000)) + 1;
+    const sourceKey = `${meeting.id}:weekly`;
 
-    for (const meeting of meetings) {
-      if (DAYS[meeting.day] !== weekday) continue;
-
-      const sourceKey = `${meeting.id}:${date}`;
-
-      desired.set(sourceKey, {
-        summary: `${meeting.courseCode} ${meeting.type}`,
-        description: `${meeting.courseName}\nGroup: ${meeting.groupNumber}`,
-        location: meeting.room,
-        start: {
-          dateTime: `${date}T${meeting.startTime}:00`,
-          timeZone
-        },
-        end: {
-          dateTime: `${date}T${meeting.endTime}:00`,
-          timeZone
-        }
-      });
-    }
-
-    current.setUTCDate(current.getUTCDate() + 1);
+    desired.set(sourceKey, {
+      summary: `${meeting.courseCode} ${meeting.type}`,
+      description: `${meeting.courseName}\nGroup: ${meeting.groupNumber}${meeting.instructor ? `\nInstructor: ${meeting.instructor}` : ''}`,
+      location: meeting.room,
+      recurrence: [`RRULE:FREQ=WEEKLY;COUNT=${count}`],
+      start: {
+        dateTime: `${date}T${meeting.startTime}:00`,
+        timeZone
+      },
+      end: {
+        dateTime: `${date}T${meeting.endTime}:00`,
+        timeZone
+      }
+    });
   }
 
   return desired;
@@ -188,7 +187,8 @@ async function syncGoogleCalendar(userId) {
   }
 
   const schedule = await populateForView(
-    Schedule.findOne({ student: student._id, term: term._id })
+    Schedule.findOne({ student: student._id, term: term._id }),
+    { instructors: true }
   );
 
   if (!schedule) {
@@ -199,8 +199,9 @@ async function syncGoogleCalendar(userId) {
 
   const calendar = resolveCalendar(schedule);
 
-  if (!studentCanView(student, schedule, calendar)) {
-    const error = new Error('Your schedule is not available for synchronization.');
+  if (!studentCanView(student, schedule, calendar) ||
+      (student.studentType === 'Advising' && schedule.status !== 'Processed')) {
+    const error = new Error('Only a final assigned or processed schedule can be synchronized.');
     error.status = 403;
     throw error;
   }
@@ -213,12 +214,13 @@ async function syncGoogleCalendar(userId) {
 
   const timeZone = process.env.GOOGLE_TIME_ZONE || 'Africa/Cairo';
   const desiredEvents = buildDesiredEvents(calendar.events, term, timeZone);
+  if (!desiredEvents.size) {
+    const error = new Error('No class meetings fall within the configured teaching period.');
+    error.status = 409;
+    throw error;
+  }
 
-  const oauth2Client = new google.auth.OAuth2(
-    process.env.GOOGLE_CLIENT_ID,
-    process.env.GOOGLE_CLIENT_SECRET,
-    process.env.GOOGLE_REDIRECT_URI
-  );
+  const oauth2Client = createGoogleOAuthClient();
 
   oauth2Client.setCredentials({
     access_token: decryptToken(integration.accessToken),
@@ -226,7 +228,14 @@ async function syncGoogleCalendar(userId) {
     expiry_date: integration.expiresAt?.getTime()
   });
 
-  await oauth2Client.getAccessToken();
+  await requireCalendarPermission(oauth2Client);
+  const account = await getGoogleAccountInfo(oauth2Client);
+  if (account.id !== integration.providerAccountId) {
+    const error = new Error('The connected Google account has changed. Reconnect Google Calendar before synchronizing.');
+    error.status = 409;
+    throw error;
+  }
+  integration.providerAccountEmail = account.email;
 
   const calendarApi = google.calendar({
     version: 'v3',
@@ -234,10 +243,10 @@ async function syncGoogleCalendar(userId) {
   });
 
   const nextByKey = await reconcileCalendarEvents(
-  calendarApi,
-  integration,
-  desiredEvents
-);
+    calendarApi,
+    integration,
+    desiredEvents
+  );
 
   const credentials = oauth2Client.credentials;
 
@@ -257,12 +266,21 @@ async function syncGoogleCalendar(userId) {
   integration.lastSyncAt = new Date();
   integration.lastSyncedSchedule = schedule._id;
   integration.lastSyncedScheduleVersion = schedule.version;
+  // Open the relevant teaching week in the connected account, including past/future terms.
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const startDate = dateKey(new Date(term.teachingStart));
+  const endDate = dateKey(new Date(term.teachingEnd));
+  integration.calendarUrl = calendarLink(account.email, today < startDate ? startDate : today > endDate ? endDate : today);
 
   await integration.save();
 
   return {
     synced: nextByKey.size,
-    message: `Successfully synchronized ${nextByKey.size} university calendar events.`
+    accountEmail: integration.providerAccountEmail,
+    calendarUrl: integration.calendarUrl,
+    teachingStart: startDate,
+    teachingEnd: endDate,
+    message: `Synchronized ${nextByKey.size} weekly class series to ${account.email} for ${startDate} to ${endDate} (${timeZone}).`
   };
 }
 

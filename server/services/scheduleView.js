@@ -7,11 +7,15 @@ const reviewStatuses = new Set(['ReadyForReview', 'ChangeRequestPending', 'Pendi
 const normalFinalStatuses = new Set(['ScheduleAssigned', 'SwapRequestOpen', 'SwapCompleted', 'SwapWithdrawn', 'SwapExpired', 'Processed']);
 const fields = [['lectureSlotId', 'Lecture'], ['tutorialSlotId', 'Tutorial'], ['labSlotId', 'Lab']];
 
-function populateForView(query) {
+function populateForView(query, { instructors = false } = {}) {
   // This query also runs inside the slot-change transaction.
   return query.populate([
     { path: 'courses.course', select: 'courseCode title credits', ordered: true },
-    { path: 'courses.offering', select: 'course term isPublished slots', ordered: true },
+    { path: 'courses.offering', select: `course term isPublished slots${instructors ? ' instructors' : ''}`, ordered: true,
+      ...(instructors ? { populate: [
+        { path: 'slots.instructor', select: 'fullName', ordered: true },
+        { path: 'instructors', select: 'fullName', ordered: true }
+      ] } : {}) },
     { path: 'reviewValidation.validatedBy', select: 'role', ordered: true }
   ]);
 }
@@ -51,7 +55,10 @@ function resolveCalendar(schedule) {
         if (events.some(event => overlaps(event, meeting))) issues.push('Assigned meetings overlap.');
         events.push({ id: `${idOf(course)}-${slot.slotId}-${index}`, courseCode: course.courseCode,
           courseName: course.title, type, groupNumber: slot.groupNumber, day: meeting.day,
-          startTime: meeting.startTime, endTime: meeting.endTime, room: meeting.room });
+          startTime: meeting.startTime, endTime: meeting.endTime, room: meeting.room,
+          ...(slot.instructor?.fullName ? { instructor: slot.instructor.fullName }
+            : offering.instructors?.some(person => person.fullName)
+              ? { instructor: offering.instructors.filter(person => person.fullName).map(person => person.fullName).join(', ') } : {}) });
       }
     }
   }

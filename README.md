@@ -1,5 +1,12 @@
 # Pizza
 
+## Google Calendar (requirement 116)
+
+**Weekly schedule → Google Calendar** shows the connected email. Use **Change
+Google account** to choose another account, then **Sync Google Calendar**. The
+saved OAuth account determines the destination even if another Google account is
+open in the browser. See the [calendar setup and verification guide](docs/requirement-116.md).
+
 ## Extra-hours settlement (requirements 90–94)
 
 Advising students open an approved request under **Advising requests → Payment and

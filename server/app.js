@@ -12,9 +12,14 @@ const CalendarIntegration = require('./models/CalendarIntegration');
 const {
   createGoogleOAuthClient,
   createAuthorizationUrl,
-  getGoogleAccountInfo
+  getGoogleAccountInfo,
+  buildConnectionUpdate,
+  calendarLink,
+  requireCalendarPermission,
+  isGoogleScopeError,
+  calendarPermissionError
 } = require('./services/googleCalendar');
-const { encryptToken } = require('./services/tokenEncryption');
+const { decryptToken } = require('./services/tokenEncryption');
 const { syncGoogleCalendar } = require('./services/googleCalendarSync');
 const AuthRateLimit = require('./models/AuthRateLimit');
 const StudentProfile = require('./models/StudentProfile');
@@ -1644,6 +1649,7 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
       }
 
       oauth2Client.setCredentials(tokens);
+      await requireCalendarPermission(oauth2Client, tokens.scope);
 
       const googleAccount = await getGoogleAccountInfo(oauth2Client);
 
@@ -1651,29 +1657,10 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
         user: user._id
       }).select('+refreshToken');
 
-      // Google may omit a refresh token when reconnecting.
-      const refreshToken = tokens.refresh_token
-        ? encryptToken(tokens.refresh_token)
-        : existingIntegration?.refreshToken;
-
-      if (!refreshToken) {
-        throw new Error('Google did not provide a refresh token.');
-      }
-
       await CalendarIntegration.findOneAndUpdate(
         { user: user._id },
         {
-          $set: {
-            provider: 'Google',
-            providerAccountId: googleAccount.id,
-            calendarId: 'primary',
-            accessToken: encryptToken(tokens.access_token),
-            refreshToken,
-            expiresAt: tokens.expiry_date
-              ? new Date(tokens.expiry_date)
-              : undefined,
-            connectedAt: new Date()
-          }
+          $set: buildConnectionUpdate(tokens, googleAccount, existingIntegration)
         },
         {
           upsert: true,
@@ -1686,7 +1673,7 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
       return redirectResult('connected');
     } catch (error) {
       console.error('Google Calendar callback failed:', error);
-      return redirectResult('error');
+      return redirectResult(isGoogleScopeError(error) ? 'missing_permissions' : 'error');
     }
   });
 
@@ -1696,10 +1683,29 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
       const integration = await CalendarIntegration.findOne({
         user: req.user._id,
         provider: 'Google'
-      });
+      }).select('+accessToken +refreshToken');
+
+      // Older connections predate the account label. Resolve it once so the
+      // student can see the actual destination before syncing or reconnecting.
+      if (integration && !integration.providerAccountEmail) {
+        const auth = createGoogleOAuthClient();
+        auth.setCredentials({
+          access_token: decryptToken(integration.accessToken),
+          refresh_token: decryptToken(integration.refreshToken),
+          expiry_date: integration.expiresAt?.getTime()
+        });
+        const account = await getGoogleAccountInfo(auth);
+        if (account.id !== integration.providerAccountId) {
+          throw new Error('The saved Google account does not match its credentials.');
+        }
+        integration.providerAccountEmail = account.email;
+        await integration.save();
+      }
 
       return res.json({
         connected: Boolean(integration),
+        accountEmail: integration?.providerAccountEmail || null,
+        calendarUrl: integration ? integration.calendarUrl || calendarLink(integration.providerAccountEmail) : null,
         connectedAt: integration?.connectedAt || null,
         lastSyncAt: integration?.lastSyncAt || null
       });
@@ -1722,6 +1728,10 @@ app.post(
       return res.json(result);
     } catch (error) {
       console.error('Google Calendar synchronization failed:', error);
+      if (isGoogleScopeError(error)) {
+        const permissionError = calendarPermissionError();
+        return res.status(permissionError.status).json({ message: permissionError.message });
+      }
 
       return res.status(error.status || 500).json({
         message: error.status

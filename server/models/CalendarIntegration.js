@@ -32,6 +32,8 @@ const CalendarIntegrationSchema = new mongoose.Schema({
     type: String,
     required: true
   },
+  providerAccountEmail: String,
+  calendarUrl: String,
   calendarId: {
     type: String,
     required: true

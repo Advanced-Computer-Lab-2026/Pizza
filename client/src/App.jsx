@@ -10,6 +10,7 @@ import ScheduleActivityHistory from './ScheduleActivityHistory';
 import ActionButton from './ui/ActionButton';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api';
+import { googleCalendarError } from './googleCalendarFeedback';
 import CourseOfferingCreate from './CourseOfferingCreate';
 import CourseOfferingsView from './CourseOfferingsView';
 import ScheduleTemplatesView from './ScheduleTemplatesView';
@@ -128,9 +129,7 @@ function App() {
   const [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(() =>
-    new URLSearchParams(window.location.search).get('google_calendar') === 'error'
-      ? 'Google Calendar connection could not be completed. Please try again.'
-      : ''
+    googleCalendarError(new URLSearchParams(window.location.search).get('google_calendar'))
   );
 
   const [notice, setNotice] = useState(() =>

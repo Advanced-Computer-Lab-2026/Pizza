@@ -33,7 +33,8 @@ test('creates events only on the meeting weekday within the teaching period', ()
 
   const [sourceKey, event] = [...events.entries()][0];
 
-  assert.equal(sourceKey, 'course1-lecture-0:2026-11-02');
+  assert.equal(sourceKey, 'course1-lecture-0:weekly');
+  assert.deepEqual(event.recurrence, ['RRULE:FREQ=WEEKLY;COUNT=1']);
   assert.equal(event.summary, 'CSEN301 Lecture');
   assert.equal(event.description, 'Computer Science\nGroup: 1');
   assert.equal(event.location, 'A101');
@@ -47,7 +48,7 @@ test('creates events only on the meeting weekday within the teaching period', ()
   });
 });
 
-test('creates one event for every matching weekday in the teaching period', () => {
+test('creates a recurring series for every matching weekday in the teaching period', () => {
   const meetings = [
     {
       id: 'course2-tutorial-0',
@@ -69,9 +70,10 @@ test('creates one event for every matching weekday in the teaching period', () =
 
   const events = buildDesiredEvents(meetings, term, 'Africa/Cairo');
 
-  assert.equal(events.size, 2);
-  assert.ok(events.has('course2-tutorial-0:2026-11-04'));
-  assert.ok(events.has('course2-tutorial-0:2026-11-11'));
+  assert.equal(events.size, 1);
+  const event = events.get('course2-tutorial-0:weekly');
+  assert.equal(event.start.dateTime, '2026-11-04T12:00:00');
+  assert.deepEqual(event.recurrence, ['RRULE:FREQ=WEEKLY;COUNT=2']);
 });
 
 test('rejects invalid academic teaching dates', () => {
@@ -276,4 +278,32 @@ test('a retry after a partial failure reuses the saved event ID', async () => {
   assert.equal(integration.syncedEvents.length, 2);
   assert.equal(integration.syncedEvents[0].googleEventId, savedId);
   assert.equal(fake.events.size, 2);
+});
+
+test('migrating dated events to weekly series removes only tracked old events and is repeatable', async () => {
+  const fake = createFakeCalendarApi();
+  const integration = createFakeIntegration();
+  await reconcileCalendarEvents(fake.api, integration, new Map([
+    ['lecture-1:2026-11-02', {summary:'CSEN704 Lecture'}],
+    ['lecture-1:2026-11-09', {summary:'CSEN704 Lecture'}]
+  ]));
+  fake.events.set('personal-event', {summary:'Personal appointment'});
+  const desired = new Map([['lecture-1:weekly', {summary:'CSEN704 Lecture',recurrence:['RRULE:FREQ=WEEKLY;COUNT=2']}]]);
+  await reconcileCalendarEvents(fake.api, integration, desired);
+  await reconcileCalendarEvents(fake.api, integration, desired);
+  assert.equal(fake.calls.insert.length,3);
+  assert.equal(fake.calls.delete.length,2);
+  assert.equal(integration.syncedEvents.length,1);
+  assert.equal(fake.events.size,2);
+  assert.equal(fake.events.get('personal-event').summary,'Personal appointment');
+});
+
+test('recurrence keeps campus wall time across Cairo daylight saving and includes both teaching endpoints', () => {
+  const desired = buildDesiredEvents([{id:'lecture-1',courseCode:'CSEN704',courseName:'Software Engineering',type:'Lecture',
+    groupNumber:1,day:'Monday',startTime:'10:00',endTime:'11:30',room:'C1'}],
+  {teachingStart:'2026-10-26',teachingEnd:'2026-11-02'},'Africa/Cairo');
+  const event = desired.get('lecture-1:weekly');
+  assert.equal(event.start.dateTime,'2026-10-26T10:00:00');
+  assert.equal(event.start.timeZone,'Africa/Cairo');
+  assert.deepEqual(event.recurrence,['RRULE:FREQ=WEEKLY;COUNT=2']);
 });
