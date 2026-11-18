@@ -5,7 +5,12 @@ const pages = [
   { tab: 'wallet', label: 'My wallet', icon: 'wallet', advisingOnly: true },
   { tab: 'academicHistory', label: 'My academic history', icon: 'book', advisingOnly: true },
   { tab: 'schedulingPreferences', label: 'Scheduling preferences', icon: 'clock', advisingOnly: true },
+  { tab: 'myExitExams', label: 'My exit-exam requests', icon: 'book', advisingOnly: true },
+  { tab: 'myGraduationPlan', label: 'My graduation plan', icon: 'book', advisingOnly: true },
   { tab: 'advisingStudents', label: 'Advising students', icon: 'people', roles: ['Advisor'] },
+  { tab: 'exitExams', label: 'Exit-exam requests', icon: 'book', roles: ['Advisor', 'Coordinator'] },
+  { tab: 'submittedGraduationPlans', label: 'Graduation plans', icon: 'book', roles: ['Advisor', 'Coordinator'] },
+  { tab: 'pendingWorkDashboard', label: 'Pending work', icon: 'people', roles: ['Coordinator'] },
   { tab: 'students', label: 'Students', icon: 'people', roles: staff },
   { tab: 'financialRecords', label: 'Extra-hours financial records', studentLabel: 'My extra-hours financial history', icon: 'wallet', roles: staff, includeAdvising: true },
   { tab: 'scheduleActivity', label: 'Schedule activity history', icon: 'clock', roles: staff },
@@ -35,9 +40,10 @@ export function canAccessPage(profile, tab) {
 
 export function homeLinksFor(profile) {
   const targets = profile.role === 'Administrator' ? ['courses', 'academicTerms', 'students']
-    : profile.role === 'Coordinator' ? ['students', 'standardSchedules', 'advisors']
-      : profile.role === 'Advisor' ? ['advisingStudents', 'weeklySchedule', 'notifications']
-        : profile.student?.studentType === 'Advising' ? ['weeklySchedule', 'schedulingPreferences', 'academicHistory']
-          : ['weeklySchedule', 'notifications'];
+    : profile.role === 'Coordinator' ? ['pendingWorkDashboard', 'students', 'submittedGraduationPlans', 'standardSchedules', 'advisors']
+      : profile.role === 'Advisor' ? ['advisingStudents', 'submittedGraduationPlans', 'weeklySchedule', 'notifications']
+        : profile.student?.studentType === 'Advising' ? ['weeklySchedule', 'myGraduationPlan', 'schedulingPreferences', 'academicHistory']
+        : profile.role === 'Student' ? ['weeklySchedule', 'notifications']
+            : ['weeklySchedule', 'notifications'];
   return navigationFor(profile).filter(page => targets.includes(page.tab)).sort((a, b) => targets.indexOf(a.tab) - targets.indexOf(b.tab));
 }

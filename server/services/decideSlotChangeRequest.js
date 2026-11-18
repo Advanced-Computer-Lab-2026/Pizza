@@ -5,6 +5,7 @@ const RequestHistory = require('../models/RequestHistory');
 const { SlotChangeRequest } = require('../models/Request');
 const transaction = require('./transactions');
 const { assignCourseSlots } = require('./seatAllocation');
+const { createInAppNotification } = require('./notificationService');
 
 const componentFields = { Lecture: 'lectureSlotId', Tutorial: 'tutorialSlotId', Lab: 'labSlotId' };
 const idOf = value => String(value?._id || value || '');
@@ -16,7 +17,7 @@ function fail(status, message) {
 function parseDecision(body) {
   const keys = ['status', 'replacementSlotId', 'responseNote'];
   if (!body || typeof body !== 'object' || Array.isArray(body) ||
-      Object.keys(body).some(key => !keys.includes(key)) || !['Approved', 'Rejected'].includes(body.status)) {
+    Object.keys(body).some(key => !keys.includes(key)) || !['Approved', 'Rejected'].includes(body.status)) {
     fail(400, 'Enter a valid approve or reject decision.');
   }
   if (body.responseNote !== undefined && (typeof body.responseNote !== 'string' || body.responseNote.trim().length > 2000)) {
@@ -38,13 +39,16 @@ async function decideSlotChangeRequest({ requestId, user, body, now = new Date()
   if (!['Advisor', 'Coordinator'].includes(user?.role)) fail(403, 'You do not have permission for this action.');
   const decision = parseDecision(body);
 
-  return transaction(async session => {
+  const result = await transaction(async session => {
     const request = await SlotChangeRequest.findById(requestId).session(session);
     if (!request) fail(404, 'Slot-change request not found.');
 
     const studentFilter = { _id: request.student, studentType: 'Advising' };
     if (user.role === 'Advisor') studentFilter.assignedAdvisor = user._id;
-    const student = await StudentProfile.findOne(studentFilter).select('_id').session(session).lean();
+    const student = await StudentProfile.findOne(studentFilter)
+      .select('_id user')
+      .session(session)
+      .lean();
     if (!student) fail(404, 'Slot-change request not found.');
     if (request.status !== 'Pending') fail(409, 'Only a pending slot-change request can be decided.');
 
@@ -60,8 +64,10 @@ async function decideSlotChangeRequest({ requestId, user, body, now = new Date()
       if (decision.replacementSlotId === request.fromSlotId) fail(400, 'Choose a different replacement group.');
       const slots = Object.fromEntries(Object.values(componentFields).map(key => [key, entries[0][key]]));
       slots[field] = decision.replacementSlotId;
-      await assignCourseSlots({ scheduleId: schedule._id, courseId: request.course, expectedVersion: schedule.version,
-        slots, session, reviewerId: user._id });
+      await assignCourseSlots({
+        scheduleId: schedule._id, courseId: request.course, expectedVersion: schedule.version,
+        slots, session, reviewerId: user._id
+      });
     }
 
     const update = { status: decision.status, resolvedAt: now, resolvedBy: user._id };
@@ -84,11 +90,29 @@ async function decideSlotChangeRequest({ requestId, user, body, now = new Date()
     }], { session });
 
     return {
-      message: `Slot-change request ${decision.status.toLowerCase()}.`,
-      request: { id: String(resolved._id), status: resolved.status, approvedSlotId: resolved.approvedSlotId || null,
-        responseNote: resolved.responseNote || null, resolvedAt: resolved.resolvedAt }
+      studentUserId: student.user,
+      response: {
+        message: `Slot-change request ${decision.status.toLowerCase()}.`,
+        request: {
+          id: String(resolved._id),
+          status: resolved.status,
+          approvedSlotId: resolved.approvedSlotId || null,
+          responseNote: resolved.responseNote || null,
+          resolvedAt: resolved.resolvedAt
+        }
+      }
     };
   });
+   await createInAppNotification({
+    recipient: result.studentUserId,
+    type: `SlotChange${decision.status}`,
+    title: `Slot-change request ${decision.status.toLowerCase()}`,
+    message: `Your slot-change request has been ${decision.status.toLowerCase()}.`,
+    relatedEntityType: 'SlotChangeRequest',
+    relatedEntityId: requestId
+  });
+
+  return result.response;
 }
 
 module.exports = { decideSlotChangeRequest, parseDecision };

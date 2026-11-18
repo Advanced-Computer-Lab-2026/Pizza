@@ -1,4 +1,5 @@
 const express = require('express');
+const academicStandingRoutes = require('./routes/academicStanding');
 const cors = require('cors');
 const mongoose = require('mongoose');
 const { parse } = require('csv-parse/sync');
@@ -6,6 +7,20 @@ const { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } = requ
 const schedulingPreferenceRoutes = require('./routes/schedulingPreferences');
 const User = require('./models/User');
 const AuthSession = require('./models/AuthSession');
+const GoogleOAuthState = require('./models/GoogleOAuthState');
+const CalendarIntegration = require('./models/CalendarIntegration');
+const {
+  createGoogleOAuthClient,
+  createAuthorizationUrl,
+  getGoogleAccountInfo,
+  buildConnectionUpdate,
+  calendarLink,
+  requireCalendarPermission,
+  isGoogleScopeError,
+  calendarPermissionError
+} = require('./services/googleCalendar');
+const { decryptToken } = require('./services/tokenEncryption');
+const { syncGoogleCalendar } = require('./services/googleCalendarSync');
 const AuthRateLimit = require('./models/AuthRateLimit');
 const StudentProfile = require('./models/StudentProfile');
 const AcademicTerm = require('./models/AcademicTerm');
@@ -25,6 +40,8 @@ const { getCurrentTerm } = require('./utils/currentTerm');
 const { studentWorkflowStages, studentListItem } = require('./services/studentDirectory');
 const sendResetEmail = require('./services/resetEmail');
 const { generateAdvisorPassword, nameFromEmail, sendAdvisingSystemEmail } = require('./services/advisingEmail');
+const { createInAppNotification } = require('./services/notificationService');
+const { runAdvisingDeadlineReminders } = require('./services/advisingDeadlineReminder');
 
 const tokenHash = token => createHash('sha256').update(token).digest('hex');
 const normalizeEmail = value => typeof value === 'string' ? value.trim().toLowerCase() : '';
@@ -258,10 +275,17 @@ async function resolveCoursePrerequisites(prerequisiteText) {
   };
 }
 function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIENT_ORIGIN || 'http://localhost:5173',
-  sendEmail = sendResetEmail, rateLimit = true } = {}) {
+  sendEmail = sendResetEmail, rateLimit = true, remindAdvisingDeadlines = runAdvisingDeadlineReminders } = {}) {
   if (!secret || secret.length < 32) throw new Error('AUTH_SECRET must contain at least 32 characters');
   const app = express();
   app.disable('x-powered-by');
+  async function remindForTerm(term) {
+    try { return await remindAdvisingDeadlines({ termId: term._id }); }
+    catch (error) {
+      console.error('Advising reminder check after term save failed:', error.message);
+      return { failed: 1 };
+    }
+  }
   app.use(cors({ origin, credentials: true }));
   // Stripe signs raw bytes. This exact endpoint precedes JSON parsing and the
   // browser-origin guard; its HMAC verification replaces browser authentication.
@@ -274,7 +298,7 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
   app.use('/api', (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) &&
-        (req.get('X-Requested-With') !== 'GUC-Portal' || (req.get('Origin') && req.get('Origin') !== origin))) {
+      (req.get('X-Requested-With') !== 'GUC-Portal' || (req.get('Origin') && req.get('Origin') !== origin))) {
       return res.status(403).json({ message: 'Request origin could not be verified.' });
     }
     next();
@@ -360,16 +384,24 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
     if (!validEmail(email)) return res.status(400).json({ message: 'Enter a valid GUC email.' });
     const code = String(randomInt(0, 1000000)).padStart(6, '0');
     const hash = otpHash(email, code);
-    const user = await User.findOneAndUpdate({ email, accountStatus: 'Active', $or: [
-      { passwordResetSentAt: { $exists: false } }, { passwordResetSentAt: { $lt: new Date(Date.now() - 60000) } }
-    ] }, { $set: { passwordResetToken: hash, passwordResetExpires: new Date(Date.now() + 600000),
-      passwordResetAttempts: 0, passwordResetSentAt: new Date() } }, { returnDocument: 'after' });
+    const user = await User.findOneAndUpdate({
+      email, accountStatus: 'Active', $or: [
+        { passwordResetSentAt: { $exists: false } }, { passwordResetSentAt: { $lt: new Date(Date.now() - 60000) } }
+      ]
+    }, {
+      $set: {
+        passwordResetToken: hash, passwordResetExpires: new Date(Date.now() + 600000),
+        passwordResetAttempts: 0, passwordResetSentAt: new Date()
+      }
+    }, { returnDocument: 'after' });
     if (user && validRoleEmail(user)) {
       try { await sendEmail({ email: user.email, code }); }
       catch {
-        await User.updateOne({ _id: user._id, passwordResetToken: hash }, { $unset: {
-          passwordResetToken: '', passwordResetExpires: '', passwordResetSentAt: ''
-        } });
+        await User.updateOne({ _id: user._id, passwordResetToken: hash }, {
+          $unset: {
+            passwordResetToken: '', passwordResetExpires: '', passwordResetSentAt: ''
+          }
+        });
         console.error('Password reset email delivery failed. Check SMTP configuration.');
       }
     }
@@ -382,17 +414,21 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
       return res.status(400).json({ message: 'Enter your GUC email, six-digit code and a password of 12–128 characters.' });
     }
     const invalid = () => res.status(400).json({ message: 'The code is invalid, expired or has too many failed attempts.' });
-    const user = await User.findOneAndUpdate({ email, accountStatus: 'Active', passwordResetExpires: { $gt: new Date() },
+    const user = await User.findOneAndUpdate({
+      email, accountStatus: 'Active', passwordResetExpires: { $gt: new Date() },
       passwordResetToken: { $exists: true }, passwordResetAttempts: { $lt: 5 }
     }, { $inc: { passwordResetAttempts: 1 } }, { returnDocument: 'after' }).select('+passwordResetToken');
     if (!user || !validRoleEmail(user)) return invalid();
     const expected = Buffer.from(user.passwordResetToken, 'hex'), supplied = Buffer.from(otpHash(email, code), 'hex');
     if (expected.length !== supplied.length || !timingSafeEqual(expected, supplied)) return invalid();
     const hashedPassword = await hashPassword(password);
-    const result = await User.updateOne({ _id: user._id, accountStatus: 'Active', passwordResetToken: user.passwordResetToken,
+    const result = await User.updateOne({
+      _id: user._id, accountStatus: 'Active', passwordResetToken: user.passwordResetToken,
       passwordResetExpires: { $gt: new Date() }, passwordResetAttempts: { $lte: 5 }
-    }, { $set: { password: hashedPassword }, $inc: { authVersion: 1 },
-      $unset: { passwordResetToken: '', passwordResetExpires: '', passwordResetSentAt: '', passwordResetAttempts: '' } });
+    }, {
+      $set: { password: hashedPassword }, $inc: { authVersion: 1 },
+      $unset: { passwordResetToken: '', passwordResetExpires: '', passwordResetSentAt: '', passwordResetAttempts: '' }
+    });
     if (!result.modifiedCount) return invalid();
     clearCookie(res);
     res.json({ message: 'Password reset. Log in with your new password.' });
@@ -423,6 +459,7 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
   });
 
   app.get('/api/notifications', authenticated, async (req, res) => {
+    res.set('Cache-Control', 'no-store');
     const before = req.query.before;
     if (before && (typeof before !== 'string' || !mongoose.isObjectIdOrHexString(before))) return res.status(400).json({ message: 'Invalid notification cursor.' });
     const filter = { recipient: req.user._id, channel: 'InApp' };
@@ -430,8 +467,10 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
       .sort({ _id: -1 }).limit(21).select('title message type isRead readAt createdAt').lean();
     const hasMore = notifications.length > 20;
     const items = notifications.slice(0, 20);
-    res.json({ notifications: items, nextCursor: hasMore ? String(items.at(-1)._id) : null,
-      unreadCount: await Notification.countDocuments({ ...filter, isRead: false }) });
+    res.json({
+      notifications: items, nextCursor: hasMore ? String(items.at(-1)._id) : null,
+      unreadCount: await Notification.countDocuments({ ...filter, isRead: false })
+    });
   });
 
   const escapeFilterRegex = value => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -586,7 +625,7 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
       ];
 
       if (Object.keys(userMatch).length > 0) {
-        pipeline.push({ $match: { $and: [ { 'user.accountStatus': accountStatus }, { $or: searchOr } ] } });
+        pipeline.push({ $match: { $and: [{ 'user.accountStatus': accountStatus }, { $or: searchOr }] } });
       } else {
         pipeline.push({ $match: { $or: searchOr } });
       }
@@ -685,15 +724,33 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
       const closed = await AdvisorAssignmentHistory.updateMany({ student: student._id, removedAt: null }, { $set: { removedAt: now } }, { session });
       // Retain a legacy assignment even when it predates assignment auditing.
       if (previous && !closed.matchedCount) {
-        await AdvisorAssignmentHistory.create([{ student: student._id, advisor: previous,
-          assignedAt: now, assignmentStartUnknown: true, removedAt: now }], { session });
+        await AdvisorAssignmentHistory.create([{
+          student: student._id, advisor: previous,
+          assignedAt: now, assignmentStartUnknown: true, removedAt: now
+        }], { session });
       }
       student.assignedAdvisor = advisor._id;
       student.lastUpdate = now;
       await student.save({ session });
       await AdvisorAssignmentHistory.create([{ student: student._id, advisor: advisor._id, assignedAt: now, assignedBy: req.user._id }], { session });
-      return { assignedAdvisor, message: previous ? 'Advisor reassigned successfully.' : 'Advisor assigned successfully.' };
+      return {
+        assignedAdvisor,
+        changed: true,
+        studentId: student._id,
+        message: previous ? 'Advisor reassigned successfully.' : 'Advisor assigned successfully.'
+      };
     });
+    if (result.changed) {
+      await createInAppNotification({
+        recipient: result.assignedAdvisor._id,
+        type: 'AdvisorAssigned',
+        title: 'New student assigned',
+        message: `Student ID ${result.studentId} has been assigned to you. Open your advising dashboard to view the assignment.`,
+        relatedEntityType: 'StudentProfile',
+        relatedEntityId: result.studentId
+      });
+    }
+
     res.status(result.status || 200).json(result);
   });
 
@@ -931,8 +988,8 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
     if (!notification) return res.status(404).json({ message: 'Notification not found.' });
     res.json({ notification });
   });
-  
-    // REQ 16 - Create Academic Term
+
+  // REQ 16 - Create Academic Term
   app.post('/api/academic-terms', authenticated, authorize(['Administrator']), async (req, res) => {
     try {
       const {
@@ -988,7 +1045,8 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
         swapDeadline: new Date(swapDeadline)
       });
 
-      res.status(201).json({ term });
+      const reminderCheck = await remindForTerm(term);
+      res.status(201).json({ term, reminderCheck });
     } catch (error) {
       console.error('Create academic term failed:', error);
       res.status(500).json({
@@ -997,7 +1055,7 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
     }
   });
 
-    // REQ 17/Academic Terms - View Academic Terms
+  // REQ 17/Academic Terms - View Academic Terms
   app.get('/api/academic-terms', authenticated, authorize(['Administrator']), async (req, res) => {
     try {
       const terms = await AcademicTerm.find()
@@ -1012,7 +1070,7 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
     }
   });
 
-    
+
   app.patch('/api/academic-terms/:id', authenticated, authorize(['Administrator']), async (req, res) => {
     try {
       if (!mongoose.isObjectIdOrHexString(req.params.id)) {
@@ -1081,7 +1139,8 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
         });
       }
 
-      res.json({ term });
+      const reminderCheck = updates.advisingDeadline !== undefined ? await remindForTerm(term) : undefined;
+      res.json({ term, ...(reminderCheck && { reminderCheck }) });
     } catch (error) {
       console.error('Update academic term failed:', error);
 
@@ -1097,7 +1156,7 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
     }
   });
 
-  
+
   app.post('/api/courses', authenticated, authorize(['Administrator']), async (req, res) => {
     try {
       const {
@@ -1165,7 +1224,7 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
     }
   });
 
-    
+
   app.get('/api/courses', authenticated, authorize(['Administrator']), async (req, res) => {
     try {
       const courses = await Course.find()
@@ -1181,7 +1240,7 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
     }
   });
 
-    
+
   app.get('/api/courses/:id', authenticated, authorize(['Administrator']), async (req, res) => {
     try {
       if (!mongoose.isObjectIdOrHexString(req.params.id)) {
@@ -1208,7 +1267,7 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
     }
   });
 
-    // REQ 20 - Update Course
+  // REQ 20 - Update Course
   app.patch('/api/courses/:id', authenticated, authorize(['Administrator']), async (req, res) => {
     try {
       if (!mongoose.isObjectIdOrHexString(req.params.id)) {
@@ -1304,7 +1363,7 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
     }
   });
 
-    // REQ 21 - Delete Course
+  // REQ 21 - Delete Course
   app.delete('/api/courses/:id', authenticated, authorize(['Administrator']), async (req, res) => {
     try {
       if (!mongoose.isObjectIdOrHexString(req.params.id)) {
@@ -1332,7 +1391,7 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
     }
   });
 
-    // REQ 128 - Validate Course CSV
+  // REQ 128 - Validate Course CSV
   app.post('/api/courses/import/validate', authenticated, authorize(['Administrator']), (req, res) => {
     try {
       const csvText = req.body?.csv;
@@ -1364,7 +1423,7 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
     }
   });
 
-    // REQ 128 - Import Courses from CSV
+  // REQ 128 - Import Courses from CSV
   app.post('/api/courses/import', authenticated, authorize(['Administrator']), async (req, res) => {
     try {
       const csvText = req.body?.csv;
@@ -1498,6 +1557,204 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
     }
   });
 
+  // REQ 116: securely start Google Calendar OAuth.
+  app.post('/api/calendar/google/connect', authenticated, authorize(['Student']), async (req, res) => {
+    try {
+      const sessionToken = readToken(req);
+
+      if (!sessionToken) {
+        return res.status(401).json({ message: 'Please log in to continue.' });
+      }
+
+      const session = await AuthSession.findOne({
+        tokenHash: tokenHash(sessionToken),
+        user: req.user._id,
+        authVersion: req.user.authVersion || 0,
+        expiresAt: { $gt: new Date() }
+      });
+
+
+      if (!session) {
+        return res.status(401).json({ message: 'Your session is no longer valid. Please log in again.' });
+      }
+
+      const state = randomBytes(32).toString('hex');
+
+      await GoogleOAuthState.create({
+        stateHash: createHash('sha256').update(state).digest('hex'),
+        user: req.user._id,
+        sessionTokenHash: session.tokenHash,
+        authVersion: session.authVersion,
+        expiresAt: new Date(Date.now() + 10 * 60 * 1000)
+      });
+
+      const url = createAuthorizationUrl(state);
+
+      return res.json({ url });
+    } catch (error) {
+      console.error('Google Calendar connection start failed:', error.name);
+      return res.status(500).json({
+        message: 'Could not start Google Calendar connection.'
+      });
+    }
+  });
+
+  // REQ 116: complete Google Calendar OAuth securely.
+  app.get('/api/calendar/google/callback', async (req, res) => {
+    const redirectResult = status => {
+      const destination = new URL('/', origin);
+      destination.searchParams.set('google_calendar', status);
+      return res.redirect(303, destination.toString());
+    };
+
+    try {
+      const state = req.query.state;
+
+      if (typeof state !== 'string' || !/^[a-f0-9]{64}$/.test(state)) {
+        return redirectResult('error');
+      }
+
+      // Atomically consume the state so it cannot be reused.
+      const stateHash = createHash('sha256').update(state).digest('hex');
+
+      const oauthState = await GoogleOAuthState.findOneAndDelete({
+        stateHash,
+        expiresAt: { $gt: new Date() }
+      });
+
+      if (!oauthState) {
+        return redirectResult('error');
+      }
+
+      // Validate the original login session without relying on its cookie
+      // being sent by Google's cross-site redirect.
+      const session = await AuthSession.findOne({
+        tokenHash: oauthState.sessionTokenHash,
+        user: oauthState.user,
+        authVersion: oauthState.authVersion,
+        expiresAt: { $gt: new Date() }
+      });
+
+      const user = session &&
+        await User.findById(oauthState.user).select('+authVersion');
+
+      if (
+        !user ||
+        user.role !== 'Student' ||
+        user.accountStatus !== 'Active' ||
+        !validRoleEmail(user) ||
+        (user.authVersion || 0) !== session.authVersion
+      ) {
+        return redirectResult('error');
+      }
+
+      if (req.query.error || typeof req.query.code !== 'string') {
+        return redirectResult('error');
+      }
+
+      const oauth2Client = createGoogleOAuthClient();
+      const { tokens } = await oauth2Client.getToken(req.query.code);
+
+      if (!tokens.access_token) {
+        throw new Error('Google did not return an access token.');
+      }
+
+      oauth2Client.setCredentials(tokens);
+      await requireCalendarPermission(oauth2Client, tokens.scope);
+
+      const googleAccount = await getGoogleAccountInfo(oauth2Client);
+
+      const existingIntegration = await CalendarIntegration.findOne({
+        user: user._id
+      }).select('+refreshToken');
+
+      await CalendarIntegration.findOneAndUpdate(
+        { user: user._id },
+        {
+          $set: buildConnectionUpdate(tokens, googleAccount, existingIntegration)
+        },
+        {
+          upsert: true,
+          new: true,
+          runValidators: true,
+          setDefaultsOnInsert: true
+        }
+      );
+
+      return redirectResult('connected');
+    } catch (error) {
+      console.error('Google Calendar callback failed:', error);
+      return redirectResult(isGoogleScopeError(error) ? 'missing_permissions' : 'error');
+    }
+  });
+
+  // REQ 116: check whether the student has connected Google Calendar.
+  app.get('/api/calendar/google/status', authenticated, authorize(['Student']), async (req, res) => {
+    try {
+      const integration = await CalendarIntegration.findOne({
+        user: req.user._id,
+        provider: 'Google'
+      }).select('+accessToken +refreshToken');
+
+      // Older connections predate the account label. Resolve it once so the
+      // student can see the actual destination before syncing or reconnecting.
+      if (integration && !integration.providerAccountEmail) {
+        const auth = createGoogleOAuthClient();
+        auth.setCredentials({
+          access_token: decryptToken(integration.accessToken),
+          refresh_token: decryptToken(integration.refreshToken),
+          expiry_date: integration.expiresAt?.getTime()
+        });
+        const account = await getGoogleAccountInfo(auth);
+        if (account.id !== integration.providerAccountId) {
+          throw new Error('The saved Google account does not match its credentials.');
+        }
+        integration.providerAccountEmail = account.email;
+        await integration.save();
+      }
+
+      return res.json({
+        connected: Boolean(integration),
+        accountEmail: integration?.providerAccountEmail || null,
+        calendarUrl: integration ? integration.calendarUrl || calendarLink(integration.providerAccountEmail) : null,
+        connectedAt: integration?.connectedAt || null,
+        lastSyncAt: integration?.lastSyncAt || null
+      });
+    } catch (error) {
+      console.error('Google Calendar status check failed:', error.name);
+      return res.status(500).json({
+        message: 'Could not retrieve Google Calendar connection status.'
+      });
+    }
+  });
+
+  // REQ 116: synchronize the student's assigned schedule with Google Calendar.
+app.post(
+  '/api/calendar/google/sync',
+  authenticated,
+  authorize(['Student']),
+  async (req, res) => {
+    try {
+      const result = await syncGoogleCalendar(req.user._id);
+      return res.json(result);
+    } catch (error) {
+      console.error('Google Calendar synchronization failed:', error);
+      if (isGoogleScopeError(error)) {
+        const permissionError = calendarPermissionError();
+        return res.status(permissionError.status).json({ message: permissionError.message });
+      }
+
+      return res.status(error.status || 500).json({
+        message: error.status
+          ? error.message
+          : 'Could not synchronize Google Calendar. Please try again.'
+      });
+    }
+  }
+);
+
+
+
   // REQ 22: creation and form choices are restricted to administrators.
   app.use('/api/course-offerings', authenticated, authorize(['Administrator']), courseOfferingRoutes);
   app.use('/api/schedules', authenticated, authorize(['Student', 'Advisor', 'Coordinator', 'Administrator']), scheduleRoutes);
@@ -1506,8 +1763,22 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
   app.use('/api/advising-students', authenticated, authorize(['Advisor']), advisingStudentRoutes);
   // REQ 54: advising students view their own history; Advisors and Coordinators view any advising student.
   app.use('/api/academic-history', authenticated, authorize(['Student', 'Advisor', 'Coordinator']), academicHistoryRoutes);
+  app.use(
+    '/api/academic-standing',
+    authenticated,
+    authorize(['Coordinator', 'Administrator']),
+    academicStandingRoutes
+  );
   app.use('/api/schedule-templates', authenticated, authorize(['Coordinator']), scheduleTemplateRoutes);
-  app.use('/api/scheduling-preferences',authenticated,authorize(['Student']),schedulingPreferenceRoutes);
+  app.use('/api/scheduling-preferences', authenticated, authorize(['Student']), schedulingPreferenceRoutes);
+  app.use('/api/graduation-plans', authenticated, authorize(['Advisor']), require('./routes/graduationPlans'));
+  // Submitted-plan review is separate so Coordinator access cannot reach private-draft routes.
+  app.use('/api/submitted-graduation-plans', authenticated, authorize(['Advisor', 'Coordinator']), require('./routes/submittedGraduationPlans'));
+  app.use('/api/pending-work-dashboard', authenticated, authorize(['Coordinator']), require('./routes/pendingWorkDashboard'));
+  // REQ 114 is a separate personal read-only view; it never accepts a student ID from the caller.
+  app.use('/api/my-graduation-plan', authenticated, authorize(['Student']), require('./routes/studentGraduationPlan'));
+  app.use('/api/exit-exams', authenticated, authorize(['Advisor', 'Coordinator']), require('./routes/exitExams'));
+  app.use('/api/my-exit-exams', authenticated, authorize(['Student']), require('./routes/studentExitExams'));
 
   app.use('/api', (req, res) => res.status(404).json({ message: 'Endpoint not found.' }));
   app.use((error, req, res, next) => {

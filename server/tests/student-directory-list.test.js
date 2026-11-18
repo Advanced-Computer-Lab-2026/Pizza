@@ -13,29 +13,79 @@ const ids = { user: '333333333333333333333333', advisor: '4444444444444444444444
 const oid = value => new mongoose.Types.ObjectId(value);
 const currentTerm = { _id: oid(ids.term), termCode: 'W2026', year: 2026, season: 'Winter' };
 
-// Rows as they leave the lookups: the advisor, current-term schedule and latest swap request.
+// Mock lookup results: the advisor, current-term schedule and latest swap request.
 function row(index, overrides = {}) {
   return {
     _id: oid(String(index).padStart(24, 'a')),
     studentId: `64-${String(10000 + index)}`, studentType: 'Normal', faculty: 'MET', major: 'Computer Science',
     currentSemester: 3, academicStanding: 'Good', lastUpdate: new Date('2026-10-01T10:00:00.000Z'),
     workflowStatus: 'Stale stored value',
+    workflowRequests: [],
     user: { _id: oid(String(index).padStart(24, 'b')), fullName: `Student ${index}`, email: `s${index}@student.guc.edu.eg`,
       role: 'Student', accountStatus: 'Active', password: 'secret-hash' },
     ...overrides
   };
 }
 
-// Evaluates the $switch of the workflow status stage so the tests check the real calculation.
-function evaluate(expression, doc) {
-  if (typeof expression === 'string' && expression.startsWith('$')) return expression.slice(1).split('.').reduce((value, part) => value?.[part], doc);
-  if (expression === null || typeof expression !== 'object' || Array.isArray(expression)) return expression;
+// Evaluate the aggregation expressions used by studentWorkflowStages so this mock
+// observes intermediate fields such as advisingWorkflowStatus just like MongoDB.
+function evaluate(expression, doc, variables = {}) {
+  if (typeof expression === 'string' && expression.startsWith('$$')) {
+    const [name, ...parts] = expression.slice(2).split('.');
+    return parts.reduce((value, part) => value?.[part], variables[name]);
+  }
+  if (typeof expression === 'string' && expression.startsWith('$')) {
+    return expression.slice(1).split('.').reduce((value, part) => {
+      if (Array.isArray(value)) return value.map(item => item?.[part]);
+      return value?.[part];
+    }, doc);
+  }
+  if (expression === null || typeof expression !== 'object' || Array.isArray(expression) || expression instanceof Date) return expression;
   const [[operator, args]] = Object.entries(expression);
-  const values = args.map(arg => evaluate(arg, doc));
+  if (operator === '$switch') {
+    const branch = args.branches.find(candidate => evaluate(candidate.case, doc, variables));
+    return evaluate(branch ? branch.then : args.default, doc, variables);
+  }
+  if (operator === '$ifNull') {
+    const value = evaluate(args[0], doc, variables);
+    return value == null ? evaluate(args[1], doc, variables) : value;
+  }
+  if (operator === '$filter') {
+    const input = evaluate(args.input, doc, variables) || [];
+    return input.filter(item => evaluate(args.cond, doc, { ...variables, [args.as]: item }));
+  }
+  const values = Array.isArray(args) ? args.map(arg => evaluate(arg, doc, variables)) : null;
   if (operator === '$not') return !values[0];
   if (operator === '$eq') return values[0] === values[1];
-  if (operator === '$in') return values[1].includes(values[0]);
+  if (operator === '$in') return Array.isArray(values[1]) && values[1].includes(values[0]);
+  if (operator === '$and') return values.every(Boolean);
+  if (operator === '$gt') return values[0] > values[1];
+  if (operator === '$size') return evaluate(args, doc, variables).length;
+  if (operator === '$arrayElemAt') return values[0]?.[values[1]];
   throw new Error('Unsupported operator ' + operator);
+}
+
+function evaluatePipeline(rows, pipeline) {
+  return rows.map(row => {
+    // MongoDB lookup results are arrays; fixtures keep their single selected
+    // values as objects for readability, so restore that shape before $set stages.
+    let current = { ...row,
+      advisor: row.advisor ? [row.advisor] : [],
+      schedule: row.schedule ? [row.schedule] : [],
+      swap: row.swap ? [row.swap] : []
+    };
+    for (const stage of pipeline) {
+      if (stage.$set) {
+        const values = Object.fromEntries(Object.entries(stage.$set)
+          .map(([field, expression]) => [field, evaluate(expression, current)]));
+        current = { ...current, ...values };
+      }
+    }
+    return current;
+  }).filter(current => {
+    const statusMatch = pipeline.find(stage => stage.$match?.workflowStatus)?.$match.workflowStatus;
+    return !statusMatch || current.workflowStatus === statusMatch;
+  }).slice(0, pipeline.filter(stage => stage.$limit).at(-1)?.$limit ?? Infinity);
 }
 
 async function endpoint(t, { role = 'Coordinator', loggedIn = true, term = currentTerm, rows = [] } = {}) {
@@ -59,13 +109,7 @@ async function endpoint(t, { role = 'Coordinator', loggedIn = true, term = curre
   t.mock.method(AcademicTerm, 'findOne', () => ({ sort: async () => term }));
   t.mock.method(StudentProfile, 'aggregate', async pipeline => {
     pipelines.push(pipeline);
-    const { $switch } = pipeline.find(stage => stage.$set?.workflowStatus).$set.workflowStatus;
-    const status = pipeline.find(stage => stage.$match?.workflowStatus)?.$match.workflowStatus;
-    const limit = pipeline.filter(stage => stage.$limit).at(-1).$limit;
-    return rows.map(current => {
-      const branch = $switch.branches.find(candidate => evaluate(candidate.case, current));
-      return { ...current, workflowStatus: evaluate(branch ? branch.then : $switch.default, current) };
-    }).filter(current => !status || current.workflowStatus === status).slice(0, limit);
+    return evaluatePipeline(rows, pipeline);
   });
 
   const app = createApp({ secret: 'student-directory-list-test-secret-at-least-32-characters', rateLimit: false });

@@ -7,6 +7,8 @@ const NotificationSchema = new mongoose.Schema({
     required: true
   },
   type: { type: String, required: true },
+  // Optional: ordinary notifications are unaffected by reminder deduplication.
+  dedupeKey: String,
   channel: {
     type: String,
     enum: ['InApp', 'Email'],
@@ -24,5 +26,9 @@ const NotificationSchema = new mongoose.Schema({
 
 NotificationSchema.index({ recipient: 1, isRead: 1 });
 NotificationSchema.index({ createdAt: -1 });
+NotificationSchema.index({ dedupeKey: 1 }, {
+  unique: true,
+  partialFilterExpression: { dedupeKey: { $type: 'string' } }
+});
 
 module.exports = mongoose.model('Notification', NotificationSchema);

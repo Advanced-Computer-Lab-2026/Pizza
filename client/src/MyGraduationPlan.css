@@ -1,0 +1,10 @@
+.my-graduation-plan { display: grid; gap: 1rem; min-width: 0; }
+.my-graduation-plan-card h3 { margin-top: 0; }
+.my-graduation-plan-status { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: .25rem .65rem; background: #f1f8f3; color: #235b35; font-size: 12px; font-weight: 650; }
+.my-graduation-plan-terms { margin-top: 1.5rem; }
+.my-graduation-plan-term-list { display: grid; gap: .75rem; }
+.my-graduation-plan-term { border: 1px solid var(--line); border-radius: 9px; padding: 1rem; }
+.my-graduation-plan-term h5 { margin: 0; font-size: 1rem; }
+.my-graduation-plan-term p { margin: .35rem 0; }
+.my-graduation-plan-term ul { display: grid; gap: .4rem; padding-left: 1.25rem; }
+.my-graduation-plan-term li { overflow-wrap: anywhere; }

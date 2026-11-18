@@ -1,0 +1,7 @@
+.graduation-drafts { display: grid; gap: 1rem; min-width: 0; }
+.graduation-drafts-scroll { overflow-x: auto; }
+.graduation-drafts-scroll select { min-width: 14rem; max-width: 100%; }
+.graduation-drafts-totals, .graduation-drafts-actions { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; }
+.graduation-drafts-list { list-style: none; padding: 0; display: grid; gap: 1rem; }
+.graduation-drafts-list li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; border: 1px solid var(--border, #dce1e8); border-radius: .75rem; padding: 1rem; }
+.graduation-drafts .muted { overflow-wrap: anywhere; }

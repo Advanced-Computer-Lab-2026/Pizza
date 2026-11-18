@@ -1,5 +1,21 @@
 # Pizza
 
+## Advising deadline reminders (requirement 121)
+
+Assigned active Advisors and active Coordinators receive in-app reminders for
+open advising work in the 24 hours before the deadline. The backend checks at
+startup and hourly, with duplicate protection across workers. Preview recipients
+from `server` with `node scripts/run-advising-deadline-reminders.js --dry-run`.
+See the [requirement 121 testing guide](docs/requirement-121.md) for the one-off
+runner, website checks and isolated database tests.
+
+## Google Calendar (requirement 116)
+
+**Weekly schedule → Google Calendar** shows the connected email. Use **Change
+Google account** to choose another account, then **Sync Google Calendar**. The
+saved OAuth account determines the destination even if another Google account is
+open in the browser. See the [calendar setup and verification guide](docs/requirement-116.md).
+
 ## Extra-hours settlement (requirements 90–94)
 
 Advising students open an approved request under **Advising requests → Payment and

@@ -3,6 +3,9 @@ import ActionButton from './ui/ActionButton';
 import { useEffect, useState } from 'react';
 import { api } from './api';
 import AcademicHistory from './AcademicHistory';
+import GraduationPlanCreate from './GraduationPlanCreate';
+import GraduationPlanDrafts from './GraduationPlanDrafts';
+import ExitExamRequestCreate from './ExitExamRequestCreate';
 import './AdvisingStudentsView.css';
 
 const statusNames = { 'Not Started': 'Not started', ReadyForReview: 'Ready for student review',
@@ -26,6 +29,9 @@ function dateLabel(value) {
 function AdvisingStudentDetails({ id, advisorId, onBack, onViewSchedule, onViewDraft, onError }) {
   const [result, setResult] = useState(null);
   const [showHistory, setShowHistory] = useState(false);
+  const [showGraduationPlan, setShowGraduationPlan] = useState(false);
+  const [showGraduationDrafts, setShowGraduationDrafts] = useState(false);
+  const [showExitExam, setShowExitExam] = useState(false);
   useEffect(() => {
     let active = true;
     api('/advising-students/' + encodeURIComponent(id)).then(data => active && setResult({ data, error: '' })).catch(err => {
@@ -37,6 +43,9 @@ function AdvisingStudentDetails({ id, advisorId, onBack, onViewSchedule, onViewD
   }, [id, onError]);
 
   const student = result?.data?.student;
+  if (showExitExam) return <ExitExamRequestCreate studentId={id} onError={onError} onBack={() => setShowExitExam(false)} />;
+  if (showGraduationDrafts) return <GraduationPlanDrafts studentId={id} onError={onError} onBack={() => setShowGraduationDrafts(false)} />;
+  if (showGraduationPlan) return <GraduationPlanCreate studentId={id} onError={onError} onBack={() => setShowGraduationPlan(false)} />;
   // REQ 54: the academic history opens in place of the details; going back keeps the loaded details.
   if (showHistory) return <div className="detail-view">
     <ActionButton type="button" className="text-button" onClick={() => setShowHistory(false)}>← Back to advising details</ActionButton>
@@ -75,6 +84,12 @@ function AdvisingStudentDetails({ id, advisorId, onBack, onViewSchedule, onViewD
           onClick={() => onViewDraft(student.id)}>Edit draft schedule</ActionButton></dd></div>
         <div><dt>Academic history</dt><dd><ActionButton type="button" className="secondary"
           onClick={() => setShowHistory(true)}>View academic history</ActionButton></dd></div>
+        <div><dt>Graduation plan</dt><dd><ActionButton type="button" className="secondary"
+          onClick={() => setShowGraduationPlan(true)}>Create graduation plan</ActionButton></dd></div>
+        <div><dt>My graduation-plan drafts</dt><dd><ActionButton type="button" className="secondary"
+          onClick={() => setShowGraduationDrafts(true)}>Manage my private drafts</ActionButton></dd></div>
+        <div><dt>Exit exam</dt><dd><ActionButton type="button" className="secondary"
+          onClick={() => setShowExitExam(true)}>Request an exit exam</ActionButton></dd></div>
       </dl>
     </section>}
   </div>;

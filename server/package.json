@@ -17,6 +17,7 @@
     "csv-parse": "^7.0.3",
     "dotenv": "^18.0.5",
     "express": "^5.2.1",
+    "googleapis": "^190.0.0",
     "mongodb": "^7.7.0",
     "mongoose": "^9.10.2",
     "nodemailer": "^10.0.13",

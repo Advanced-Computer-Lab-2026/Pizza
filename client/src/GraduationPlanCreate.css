@@ -1,0 +1,4 @@
+.graduation-create { display: grid; gap: 1rem; min-width: 0; }
+.graduation-create-scroll { overflow-x: auto; }
+.graduation-create-scroll select { min-width: 13rem; }
+.graduation-create-totals { display: flex; flex-wrap: wrap; gap: 1.5rem; margin-block: 1rem; }
