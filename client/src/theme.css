@@ -67,7 +67,7 @@ a { color: var(--de-red); }
 .secondary:hover:not(:disabled), .table-action:hover:not(:disabled), .table-action-view:hover:not(:disabled) { border-color: var(--de-black); background: #fffbe6; transform: translateY(-1px); }
 .danger, .secondary.danger { background: #fff1f1; border-color: #efb4b4; color: var(--de-red-deep); }
 .text-button { color: var(--de-red); }
-.clear-all-filters-btn, .tag-remove-btn { color: var(--de-red); }
+.tag-remove-btn { color: var(--de-red); }
 
 /* ---------- Forms ---------- */
 :where(input, select, textarea) { border-radius: 9px; border-color: #cfcdc6; }

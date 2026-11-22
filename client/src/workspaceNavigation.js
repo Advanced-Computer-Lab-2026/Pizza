@@ -57,6 +57,7 @@ const navigationGroups = [
 
 export function navigationGroupsFor(profile) {
   const pagesByTab = new Map(navigationFor(profile).map(page => [page.tab, page]));
+  if (staff.includes(profile?.role)) pagesByTab.delete('weeklySchedule');
   return navigationGroups.map(([label, tabs]) => ({ label, pages: tabs.map(tab => pagesByTab.get(tab)).filter(Boolean) }))
     .filter(group => group.pages.length);
 }
