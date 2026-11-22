@@ -46,7 +46,6 @@ const pageTitles = {
   submittedGraduationPlans: 'Graduation plans',
   financialRecords: 'Extra-hours financial records',
   scheduleActivity: 'Schedule activity history',
-  pendingWorkDashboard: 'Pending work',
   home: 'Home',
   profile: 'My profile', weeklySchedule: 'Weekly schedule', wallet: 'My wallet',
   registeredCourses: 'Registered courses', swaps: 'Swaps',
@@ -63,7 +62,6 @@ const pageDescriptions = {
   exitExams: 'Track exit-exam requests and review Coordinator decisions.',
   submittedGraduationPlans: 'View submitted graduation plans and their current status.',
   scheduleActivity: 'Processing and reopening actions for all advising students, newest first.',
-  pendingWorkDashboard: 'Review student workflow status, blockers, and requests awaiting action.',
   home: 'Your academic workspace, with the tools and next steps for your role.',
   profile: 'Your university account and academic information.',
   weeklySchedule: 'Your current term, weekly meetings and available days off.',
@@ -1081,7 +1079,6 @@ function App() {
         {normalStudent && ['home', 'registeredCourses', 'swaps'].includes(tab) ? <NormalStudentWorkspace key={profile.id} page={tab}
           profile={profile} onNavigate={navigateWorkspace} onError={handleError} formatScheduleStatus={displayStatus} /> :
           tab === 'myExitExams' && canAccessPage(profile, tab) ? <StudentExitExamRequests key={profile.id} onError={handleError} onBack={() => setTab('home')} /> :
-          tab === 'pendingWorkDashboard' && canAccessPage(profile, tab) ? <PendingWorkDashboard /> :
           tab === 'myGraduationPlan' && canAccessPage(profile, tab) ? <MyGraduationPlan key={profile.id} onError={handleError} onBack={() => setTab('home')} /> :
           tab === 'submittedGraduationPlans' && canAccessPage(profile, tab) ? <SubmittedGraduationPlans key={profile.id} role={profile.role} onError={handleError} /> :
           tab === 'exitExams' && canAccessPage(profile, tab) ? <ExitExamRequests key={profile.id} role={profile.role} onError={handleError} onBack={() => setTab('home')} /> :
@@ -1107,7 +1104,12 @@ function App() {
             role={profile.role} studentId={scheduleStudentId} onError={handleError} onBack={scheduleStudentId ? () => setTab(profile.role === 'Advisor' ? 'advisingStudents' : 'students') : undefined} /> : ['createOffering', 'offerings'].includes(tab) ? <>
               <ActionButton type="button" className="secondary back-action" onClick={() => { setTab('courses'); setError(''); setNotice(''); loadCourses(); }}><Icon name="arrow" />Return to course catalogue</ActionButton>
               {tab === 'createOffering' ? <CourseOfferingCreate draftOwner={profile.id} onError={handleError} onCancel={() => { setTab('courses'); loadCourses(); }} /> : <CourseOfferingsView draftOwner={profile.id} onError={handleError} />}
-            </> : tab === 'standardSchedules' ? <ScheduleTemplatesView draftOwner={profile.id} onError={handleError} /> : tab === 'home' ? <WorkspaceOverview profile={profile} onNavigate={navigateWorkspace} unread={unread} scheduleStatus={displayStatus(profile.student?.scheduleStatus)} /> : tab === 'profile' ? <section className="profile-card">
+            </> : tab === 'standardSchedules' ? <ScheduleTemplatesView draftOwner={profile.id} onError={handleError} /> : tab === 'home' ? <WorkspaceOverview
+              profile={profile} onNavigate={navigateWorkspace} unread={unread} scheduleStatus={displayStatus(profile.student?.scheduleStatus)}>
+                {profile.role === 'Coordinator' && <Suspense fallback={<p className="workspace-page-loading" role="status">Loading pending work…</p>}>
+                  <PendingWorkDashboard />
+                </Suspense>}
+              </WorkspaceOverview> : tab === 'profile' ? <section className="profile-card">
               <div className="profile-heading"><div className="avatar">{profile.fullName?.split(' ').map(part => part[0]).slice(0, 2).join('')}</div><div><h2>{profile.fullName}</h2><p className="muted">{profile.student ? profile.student.studentType + ' student' : profile.role}</p></div></div>
               <dl className="details"><div><dt>Full name</dt><dd>{profile.fullName}</dd></div><div><dt>GUC email</dt><dd>{profile.email}</dd></div><div><dt>Role</dt><dd>{profile.role}</dd></div>
                 {profile.student && <><div><dt>Student ID</dt><dd>{profile.student.studentId}</dd></div><div><dt>Student type</dt><dd>{profile.student.studentType}</dd></div><div><dt>Major</dt><dd>{profile.student.major}</dd></div><div><dt>Current semester</dt><dd>{profile.student.currentSemester}</dd></div><div><dt>Academic standing</dt><dd>{profile.student.academicStanding}</dd></div><div><dt>Assigned advisor</dt><dd>{profile.student.assignedAdvisor ? <>{profile.student.assignedAdvisor.fullName}<br /><a href={'mailto:' + profile.student.assignedAdvisor.email}>{profile.student.assignedAdvisor.email}</a></> : 'Not assigned'}</dd></div><div><dt>Schedule status</dt><dd>{displayStatus(profile.student.scheduleStatus)}</dd></div></>}

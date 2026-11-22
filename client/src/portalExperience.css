@@ -40,6 +40,7 @@
 .workspace-icon-button:hover { color: var(--de-red-deep); background: #faf6eb; }
 
 .workspace-home-grid { display: grid; grid-template-columns: minmax(0, 2.5fr) minmax(200px, 1fr); gap: 16px; }
+.workspace-home-grid > .workspace-welcome:only-child { grid-column: 1 / -1; }
 .workspace-welcome { position: relative; overflow: hidden; isolation: isolate; display: flex; align-items: center; border-radius: 17px; padding: clamp(24px, 3.4vw, 43px); background: #a91f21; color: #fffaf2; }
 .workspace-welcome-copy { z-index: 1; max-width: 440px; }
 .workspace-welcome-copy > p:first-child { display: flex; align-items: center; gap: 7px; font-size: 13px; color: #ffedb4; margin: 0 0 14px; }

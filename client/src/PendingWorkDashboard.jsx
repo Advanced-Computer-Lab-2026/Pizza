@@ -25,7 +25,7 @@ export default function PendingWorkDashboard() {
   const view = pendingWorkViewState(result);
   return <section className="pending-work-dashboard" aria-label="Coordinator pending-work dashboard" aria-busy={result.loading}>
     <header className="pending-work-heading">
-      <div><h2>Student workflow</h2><p className="muted">Current-term status and blocking step for every student.</p></div>
+      <div><h2>Pending work</h2><p className="muted">Current-term student status, blockers, and requests.</p></div>
       <ActionButton type="button" className="secondary" disabled={result.loading}
         onClick={refreshDashboard}>Refresh</ActionButton>
     </header>
@@ -33,7 +33,7 @@ export default function PendingWorkDashboard() {
     {result.loading && !result.data && <p role="status">Loading pending work…</p>}
     {view === 'error' && <div className="alert error" role="alert"><p>{result.error}</p>
       <ActionButton type="button" className="secondary" onClick={refreshDashboard}>Try again</ActionButton></div>}
-    {view === 'empty' && !result.loading && <div className="empty"><h2>No students found</h2><p>Student workflow information will appear here when students are registered.</p></div>}
+    {view === 'empty' && !result.loading && <div className="empty"><h3>No students found</h3><p>Student workflow information will appear here when students are registered.</p></div>}
     {result.data && result.error && <p className="alert error" role="alert">Refresh failed: {result.error}</p>}
     {result.data && <>
       <div className="pending-work-counts" aria-label="Dashboard totals">
@@ -41,10 +41,10 @@ export default function PendingWorkDashboard() {
         <div><strong>{result.data.totals.requests}</strong><span>Open or completed requests</span></div>
       </div>
       <section aria-labelledby="pending-work-students-title">
-        <h2 id="pending-work-students-title">All students</h2>
+        <h3 id="pending-work-students-title">All students</h3>
         {!result.data.studentGroups.length ? <p className="muted">No student records were returned.</p> :
           result.data.studentGroups.map(group => <section className="pending-work-group" key={`${group.studentType}:${group.advisor?.id || 'unassigned'}`}>
-            <h3>{group.studentType} students <span className="muted">· {group.advisor?.fullName || 'No assigned Advisor'}</span></h3>
+            <h4>{group.studentType} students <span className="muted">· {group.advisor?.fullName || 'No assigned Advisor'}</span></h4>
             <div className="pending-work-table-scroll" tabIndex={0} role="region" aria-label={`${group.studentType} students assigned to ${group.advisor?.fullName || 'no Advisor'}`}>
               <table><thead><tr><th>Student ID</th><th>Student</th><th>Workflow status</th><th>Blocking step</th><th>Last update</th></tr></thead>
                 <tbody>{group.students.map(student => <tr key={student.id}>
@@ -57,10 +57,10 @@ export default function PendingWorkDashboard() {
           </section>)}
       </section>
       <section aria-labelledby="pending-work-requests-title">
-        <h2 id="pending-work-requests-title">Requests awaiting action and completed group swaps</h2>
-        {!result.data.requestGroups.length ? <div className="empty"><h3>No requests to review</h3><p>There are no open or completed group swaps or advising requests awaiting action.</p></div> :
+        <h3 id="pending-work-requests-title">Requests awaiting action and completed group swaps</h3>
+        {!result.data.requestGroups.length ? <div className="empty"><h4>No requests to review</h4><p>There are no open or completed group swaps or advising requests awaiting action.</p></div> :
           result.data.requestGroups.map(group => <section className="pending-work-group" key={`${group.studentType}:${group.requestType}:${group.advisor?.id || 'unassigned'}`}>
-            <h3>{group.studentType} · {requestTypeLabel(group.requestType)} · {group.advisor?.fullName || 'No assigned Advisor'}</h3>
+            <h4>{group.studentType} · {requestTypeLabel(group.requestType)} · {group.advisor?.fullName || 'No assigned Advisor'}</h4>
             <ul className="pending-work-requests">{group.requests.map(({ student, request }) => <li key={request.id}>
               <div><strong>{student.fullName || 'Name unavailable'} ({student.studentId || 'ID unavailable'})</strong>
                 <span>{requestTypeLabel(request.requestType)} · {request.status}</span>
