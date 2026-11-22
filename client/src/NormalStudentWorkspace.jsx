@@ -51,9 +51,9 @@ function TodaySchedule({ request, date }) {
   </section>;
 }
 
-function NormalStudentHome({ profile, onNavigate, scheduleStatus, request, showFullWeek }) {
+function NormalStudentHome({ profile, onNavigate, scheduleStatus, request }) {
   const [date, setDate] = useState(() => new Date());
-  const [weekOpen, setWeekOpen] = useState(showFullWeek);
+  const [weekOpen, setWeekOpen] = useState(true);
 
   useEffect(() => {
     function updateDate() {
@@ -103,7 +103,7 @@ function StudentSwaps({ request, onError }) {
   </div>;
 }
 
-export default function NormalStudentWorkspace({ page, profile, onNavigate, onError, formatScheduleStatus, showFullWeek }) {
+export default function NormalStudentWorkspace({ page, profile, onNavigate, onError, formatScheduleStatus }) {
   const request = useSchedule('/schedules/me', onError, page);
   if (page === 'swaps') return <StudentSwaps request={request} onError={onError} />;
   if (page === 'registeredCourses') return request.loading || request.error
@@ -111,5 +111,5 @@ export default function NormalStudentWorkspace({ page, profile, onNavigate, onEr
     : <RegisteredCourses standalone registration={request.data?.schedule?.registeredCourses} emptyMessage={request.data?.message} />;
 
   const scheduleStatus = formatScheduleStatus(request.data?.schedule?.status ?? profile.student?.scheduleStatus);
-  return <NormalStudentHome profile={profile} onNavigate={onNavigate} scheduleStatus={scheduleStatus} request={request} showFullWeek={showFullWeek} />;
+  return <NormalStudentHome profile={profile} onNavigate={onNavigate} scheduleStatus={scheduleStatus} request={request} />;
 }

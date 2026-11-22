@@ -338,10 +338,12 @@ function App() {
   async function login(event) {
     event.preventDefault(); setBusy(true); setError(''); setNotice('');
     try {
-      const data = await api('/auth/login', { method: 'POST', body: { email, password } });
-      setProfile(data.user); setPassword(''); setTab(/^[a-f\d]{24}$/i.test(new URLSearchParams(window.location.search).get('payment_request') || '') ? 'advisingRequests' : 'home');
-      const details = await api('/me');
-      setProfile(details.profile);
+      await api('/auth/login', { method: 'POST', body: { email, password }, notify: false });
+      setPassword('');
+      const { profile: signedInProfile } = await api('/me');
+      setTab(/^[a-f\d]{24}$/i.test(new URLSearchParams(window.location.search).get('payment_request') || '') ? 'advisingRequests' : 'home');
+      setProfile(signedInProfile);
+      setNotice('You are signed in.');
     } catch (err) { handleError(err); } finally { setBusy(false); }
   }
 
@@ -1077,8 +1079,7 @@ function App() {
 
         <Suspense fallback={<div className="workspace-page-loading" role="status"><span className="loading-spinner" aria-hidden="true" />Loading this page…</div>}>
         {normalStudent && ['home', 'registeredCourses', 'swaps'].includes(tab) ? <NormalStudentWorkspace key={profile.id} page={tab}
-          profile={profile} onNavigate={navigateWorkspace} onError={handleError} formatScheduleStatus={displayStatus}
-          showFullWeek={selectedTab === 'weeklySchedule'} /> :
+          profile={profile} onNavigate={navigateWorkspace} onError={handleError} formatScheduleStatus={displayStatus} /> :
           tab === 'myExitExams' && canAccessPage(profile, tab) ? <StudentExitExamRequests key={profile.id} onError={handleError} onBack={() => setTab('home')} /> :
           tab === 'pendingWorkDashboard' && canAccessPage(profile, tab) ? <PendingWorkDashboard /> :
           tab === 'myGraduationPlan' && canAccessPage(profile, tab) ? <MyGraduationPlan key={profile.id} onError={handleError} onBack={() => setTab('home')} /> :
