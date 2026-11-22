@@ -73,9 +73,9 @@ function NormalStudentHome({ profile, onNavigate, scheduleStatus, request, showF
           <strong>Some schedule details need attention.</strong>
           <ul>{data.schedule.issues.map(issue => <li key={issue}>{issue}</li>)}</ul>
         </div>}
+        <GoogleCalendarConnect compact />
         <WeeklyCalendar schedule={data.schedule} />
         <ScheduleExportActions role={profile.role} data={data} />
-        <GoogleCalendarConnect />
       </div>}
     </details>}
   </WorkspaceOverview>;

@@ -38,7 +38,7 @@ async function readJson(response) {
   return data;
 }
 
-export async function api(path, { method = 'GET', body } = {}) {
+export async function api(path, { method = 'GET', body, notify = true } = {}) {
   const changingData = !['GET', 'HEAD'].includes(method.toUpperCase());
   try {
     const options = {
@@ -60,7 +60,7 @@ export async function api(path, { method = 'GET', body } = {}) {
         await new Promise(resolve => setTimeout(resolve, attempt === 0 ? 250 : 750));
       }
     }
-    if (changingData && !path.includes('/validate') && !path.endsWith('/preview')) {
+    if (notify && changingData && !path.includes('/validate') && !path.endsWith('/preview')) {
       const fallback = path === '/auth/login' ? 'You are signed in. Welcome to your academic workspace.'
         : path === '/auth/logout' ? 'You have been signed out.'
         : method.toUpperCase() === 'DELETE' ? 'The selected record was removed.'
@@ -69,7 +69,7 @@ export async function api(path, { method = 'GET', body } = {}) {
     }
     return data;
   } catch (error) {
-    if (changingData) showToast(error.message, 'error');
+    if (notify && changingData) showToast(error.message, 'error');
     throw error;
   }
 }

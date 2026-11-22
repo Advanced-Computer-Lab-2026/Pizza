@@ -83,8 +83,65 @@
 .student-week > summary > svg:last-child { margin-left: auto; }
 .student-week[open] > summary > svg:last-child { transform: rotate(90deg); }
 .student-week-content { min-width: 0; padding: 0 17px 17px; }
-.student-week-content .google-calendar-connect { padding-top: 14px; border-top: 1px solid var(--line); }
-.student-week-content .google-calendar-connect > button { margin: 0 8px 8px 0; }
+
+.google-calendar-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  min-width: 0;
+  margin-top: 5px;
+  padding: 15px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: #f7f4ed;
+}
+
+.google-calendar-identity {
+  display: flex;
+  flex: 1 1 205px;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.google-calendar-identity > div { min-width: 0; }
+.google-calendar-identity h3 { margin: 0; font-size: 16px; }
+.google-calendar-status { margin: 2px 0 0; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+
+.google-calendar-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 9px;
+  background: #ffe7a1;
+  color: #513618;
+}
+
+.google-calendar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.google-calendar-actions > button { justify-content: center; min-height: 40px; }
+.google-calendar-actions svg { flex: none; }
+
+.google-calendar-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  color: var(--de-red-deep);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.google-calendar-link:hover { background: #f4e9d5; }
+.google-calendar-feedback { flex-basis: 100%; margin: 0; overflow-wrap: anywhere; font-size: 13px; }
+.google-calendar-error { color: var(--de-red-deep); }
+.google-calendar-success { display: flex; align-items: center; gap: 6px; color: var(--success); }
 
 @media (max-width: 800px) {
   .workspace-home-grid.workspace-home-with-schedule { grid-template-columns: minmax(0, 1fr); }
@@ -95,4 +152,9 @@
   .student-today-heading h2 { font-size: 17px; }
   .student-meeting-time > span { display: block; }
   .student-week-content { padding-inline: 10px; }
+  .student-week-content .agenda-event { grid-template-columns: 52px minmax(0, 1fr); gap: 8px; overflow-wrap: anywhere; }
+  .google-calendar-card { padding: 12px; }
+  .google-calendar-actions { width: 100%; }
+  .google-calendar-actions > .primary { flex-basis: 100%; }
+  .google-calendar-actions > :is(.secondary, .google-calendar-link) { flex: 1 1 auto; }
 }
