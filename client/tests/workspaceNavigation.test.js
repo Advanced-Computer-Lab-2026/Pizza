@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { navigationFor, homeLinksFor, canAccessPage } from '../src/workspaceNavigation.js';
+import { navigationFor, navigationGroupsFor, homeLinksFor, canAccessPage } from '../src/workspaceNavigation.js';
 
 const profile = (role, studentType) => ({ role, ...(studentType ? { student: { studentType } } : {}) });
 const tabs = account => navigationFor(account).map(page => page.tab);
@@ -45,4 +45,11 @@ test('home shortcuts follow role permissions and keep profile outside the sideba
   assert.equal(canAccessPage(profile('Coordinator'), 'pendingWorkDashboard'), true);
   assert.equal(canAccessPage(profile('Student', 'Normal'), 'pendingWorkDashboard'), false);
   assert.deepEqual(navigationFor(null), []);
+});
+
+test('notifications stay available to all accounts through the header without a sidebar entry', () => {
+  for (const account of [profile('Administrator'), profile('Coordinator'), profile('Advisor'), profile('Student', 'Normal'), profile('Student', 'Advising')]) {
+    assert.equal(canAccessPage(account, 'notifications'), true);
+    assert.ok(navigationGroupsFor(account).every(group => group.pages.every(page => page.tab !== 'notifications')));
+  }
 });

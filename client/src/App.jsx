@@ -7,7 +7,6 @@ import { emptyNotificationFeed, mergeNotificationPage, markNotificationRead, sta
 import FeedbackLayer from './ui/FeedbackLayer';
 import WorkspaceOverview from './WorkspaceOverview';
 import NotificationCenter from './NotificationCenter';
-import WorkspaceSearch from './ui/WorkspaceSearch';
 import StaffAccountStatus from './StaffAccountStatus';
 import Breadcrumbs from './ui/Breadcrumbs';
 import { canAccessPage, navigationGroupsFor } from './workspaceNavigation';
@@ -155,11 +154,6 @@ function App() {
 
     return params.has('google_calendar') ? 'weeklySchedule' : 'home';
   });
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
-    if (window.matchMedia('(max-width: 800px)').matches) return true;
-    try { return localStorage.getItem('guc:sidebar-collapsed') === 'true'; } catch { return false; }
-  });
-  const sidebarToggle = useRef(null);
   const [courseEditorOpen, setCourseEditorOpen] = useState(false);
   const [termEditorOpen, setTermEditorOpen] = useState(false);
   const [csvImportOpen, setCsvImportOpen] = useState(false);
@@ -999,19 +993,9 @@ function App() {
   const termInvalidReason = Object.entries(academicTermForm).some(([, value]) => !value) ? 'Complete all term details and required dates.' : academicTermForm.termStart >= academicTermForm.termEnd ? 'The term end must follow the term start.' : academicTermForm.teachingStart > academicTermForm.teachingEnd || academicTermForm.teachingStart < academicTermForm.termStart || academicTermForm.teachingEnd > academicTermForm.termEnd ? 'Teaching dates must be ordered and fall within the term.' : '';
   const courseInvalidReason = !courseForm.courseCode.trim() || !courseForm.title.trim() || !Number.isInteger(Number(courseForm.credits)) || Number(courseForm.credits) < 1 || !Number.isInteger(Number(courseForm.recommendedSemester)) || Number(courseForm.recommendedSemester) < 1 ? 'Enter a course code, title, positive credit hours and a recommended semester.' : '';
 
-  function toggleSidebar() {
-    const collapsed = !sidebarCollapsed;
-    setSidebarCollapsed(collapsed);
-    if (!collapsed && window.matchMedia('(max-width: 800px)').matches) {
-      window.requestAnimationFrame(() => document.querySelector('#workspace-navigation .nav.active, #workspace-navigation .nav')?.focus());
-    }
-    try { localStorage.setItem('guc:sidebar-collapsed', String(collapsed)); } catch { /* Navigation still works without storage. */ }
-  }
-
   function navigateWorkspace(page) {
     if (!canAccessPage(profile, page)) return;
     setTab(page); setError(''); setNotice('');
-    if (window.matchMedia('(max-width: 800px)').matches) setSidebarCollapsed(true);
     if (page === 'weeklySchedule') setScheduleStudentId('');
     if (page === 'students') { setSelectedStudent(null); setStudentHistoryOpen(false); loadStudents(); loadStudentFilterOptions(); }
     if (page === 'courses') loadCourses();
@@ -1026,14 +1010,18 @@ function App() {
 
   if (loading) return <main className="loading" role="status"><span className="loading-spinner" aria-hidden="true" />Opening your account…</main>;
 
-  return <div className={profile ? `portal has-workspace${sidebarCollapsed ? ' sidebar-collapsed' : ''}` : 'portal auth-portal'}>
+  return <div className={profile ? 'portal has-workspace' : 'portal auth-portal'}>
     <FeedbackLayer />
     <a className="skip-link" href="#main-content">Skip to main content</a>
     <header className="topbar">
-      {profile && <ActionButton ref={sidebarToggle} type="button" className="sidebar-toggle" aria-label={sidebarCollapsed ? 'Expand navigation' : 'Collapse navigation'} title={sidebarCollapsed ? 'Expand navigation' : 'Collapse navigation'} aria-expanded={!sidebarCollapsed} aria-controls="workspace-navigation" onClick={toggleSidebar}><Icon name={sidebarCollapsed ? 'menu' : 'panel'} size={21} /></ActionButton>}
       <ActionButton type="button" className="brand" onClick={() => { if (profile) navigateWorkspace('home'); else switchMode('login'); }}><span className="brand-mark">GUC</span><span className="brand-words"><strong>University Schedule</strong><small>German University in Cairo</small></span></ActionButton>
       {profile && <div className="topbar-account">
-        <WorkspaceSearch profile={profile} onNavigate={navigateWorkspace} />
+        <ActionButton type="button" className="account-notifications" title="Notifications"
+          aria-label={unread > 0 ? `Notifications (${unread} unread)` : 'Notifications'}
+          aria-current={tab === 'notifications' ? 'page' : undefined} onClick={() => navigateWorkspace('notifications')}>
+          <Icon name="bell" size={20} />
+          {unread > 0 && <span className="notification-count" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}
+        </ActionButton>
         <ActionButton type="button" className={tab === 'profile' ? 'account-profile active' : 'account-profile'} aria-label={`Open profile for ${profile.fullName}`} aria-current={tab === 'profile' ? 'page' : undefined} title="My profile" onClick={() => navigateWorkspace('profile')}><span className="account-user-icon"><Icon name="user" size={20} /></span><span className="topbar-user"><strong>{profile.fullName}</strong><small>{profile.role}</small></span><Icon name="chevron" size={12} /></ActionButton>
         <ActionButton className="secondary" disabled={busy} onClick={logout}><Icon name="logout" size={16} />Log out</ActionButton>
       </div>}
@@ -1059,21 +1047,16 @@ function App() {
         <p className="account-note">Accounts are provided by the university. Only active accounts can log in.</p>
       </section>
     </main> : <main className="account-layout">
-      <aside id="workspace-navigation" aria-label="Main navigation" onKeyDown={event => {
-        if (event.key === 'Escape' && !sidebarCollapsed) { setSidebarCollapsed(true); sidebarToggle.current?.focus(); }
-      }}>
-        <div className="sidebar-intro"><span className="sidebar-emblem"><Icon name="grid" size={18} /></span><span><strong>Academic workspace</strong><small>{profile.role} portal</small></span></div>
+      <aside id="workspace-navigation" aria-label="Main navigation">
         <nav className="workspace-nav" aria-label="Workspace pages">
           {navigationGroupsFor(profile).map(group => <div className="workspace-nav-group" role="group" aria-label={group.label} key={group.label}><p>{group.label}</p>{group.pages.map(item => <ActionButton type="button" key={item.tab}
             className={(tab === item.tab || (item.tab === 'courses' && ['createOffering', 'offerings'].includes(tab))) ? 'nav active' : 'nav'}
             aria-label={item.label} title={item.label} onClick={() => navigateWorkspace(item.tab)}>
             <Icon name={item.icon} /><span className="nav-label">{item.label}</span>
-            {item.tab === 'notifications' && unread > 0 && <span className="badge" aria-label={`${unread} unread notifications`}>{unread}</span>}
           </ActionButton>)}</div>)}
         </nav>
         <div className="sidebar-bottom"><span className="sidebar-tricolor" aria-hidden="true" /><span>German University in Cairo</span></div>
       </aside>
-      {!sidebarCollapsed && <button type="button" className="sidebar-backdrop" aria-label="Close navigation overlay" onClick={() => { setSidebarCollapsed(true); sidebarToggle.current?.focus(); }} />}
       <section className="account-content" id="main-content" tabIndex={-1}>
         <div className="workspace-page-heading"><Breadcrumbs items={[
           { label: 'Home', onClick: () => { setTab('home'); setError(''); setNotice(''); } },

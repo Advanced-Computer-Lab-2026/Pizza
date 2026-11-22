@@ -48,6 +48,7 @@ async function main() {
     const open = async () => {
       await page.goto(process.env.TEST_BASE_URL || 'http://127.0.0.1:5174');
       await page.getByRole('button', { name: 'Advising students', exact: true }).first().click();
+      await page.mouse.move(300, 20);
       await page.getByRole('button', { name: 'Open advising details for Hana Mostafa (64-10007)' }).click();
       await page.getByRole('button', { name: 'Edit draft schedule', exact: true }).click();
       await page.getByText('Request extra hours', { exact: true }).click();
@@ -73,7 +74,7 @@ async function main() {
     assert.equal(await form.getByLabel('Requested hours for CSEN501').inputValue(), '4');
     await review.click();
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole('button', { name: 'Collapse navigation', exact: true }).click();
+    await page.mouse.move(300, 20);
     await page.waitForFunction(() => document.querySelector('#workspace-navigation').getBoundingClientRect().width <= 65);
     await form.locator('.extra-hours-review').scrollIntoViewIfNeeded();
     await form.locator('.extra-hours-review').evaluate(node => window.scrollTo(0, window.scrollY + node.getBoundingClientRect().top - 90));

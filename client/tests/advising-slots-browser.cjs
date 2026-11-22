@@ -157,7 +157,7 @@ async function main() {
     assert.equal(schedule.courses.length, 1); assert.equal(schedule.courses[0].tutorialSlotId, undefined); assert.equal(offering.slots.find(s => s.slotId === 'T1').assignedCount, 0);
     assert.equal(schedule.courses[0].labSlotId, 'B1'); assert(await page.getByRole('button', { name: 'Remove', exact: true }).isDisabled());
     await page.setViewportSize({ width: 390, height: 844 });
-    const collapse = page.getByRole('button', { name: 'Collapse navigation', exact: true }); if (await collapse.count()) await collapse.click();
+    await page.mouse.move(300, 20);
     await page.waitForFunction(() => document.querySelector('.account-layout > aside').getBoundingClientRect().width <= 65);
     const picker = page.getByRole('group', { name: 'Lecture assignment', exact: true });
     await picker.screenshot({ path: path.join(output, 'mobile-lecture-groups.png'), animations: 'disabled' });

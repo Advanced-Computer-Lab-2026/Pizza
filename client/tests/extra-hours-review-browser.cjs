@@ -75,7 +75,7 @@ async function main() {
     await screen.getByRole('button', { name: 'Open extra-hours request for 64-10009' }).click(); await screen.getByRole('heading', { name: 'Requested courses and itemized cost' }).waitFor();
     assert.equal(await screen.getByRole('button', { name: 'Approve request' }).count(), 0);
     await page.setViewportSize({ width: 390, height: 844 });
-    if (await page.getByRole('button', { name: 'Collapse navigation', exact: true }).count()) await page.getByRole('button', { name: 'Collapse navigation', exact: true }).click();
+    await page.mouse.move(300, 20);
     await page.waitForFunction(() => document.querySelector('#workspace-navigation').getBoundingClientRect().width <= 65);
     await screen.locator('.extra-hours-detail h4').first().scrollIntoViewIfNeeded();
     await screen.locator('.extra-hours-detail h4').first().evaluate(node => window.scrollTo(0, window.scrollY + node.getBoundingClientRect().top - 90));

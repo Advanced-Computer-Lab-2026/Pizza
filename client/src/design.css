@@ -157,37 +157,6 @@
   gap: 3px;
   align-self: stretch;
 }
-.sidebar-intro {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  padding: 4px 12px 26px;
-  margin-bottom: 19px;
-  border-bottom: 1px solid #3b3c43;
-  color: #fff;
-}
-.sidebar-emblem {
-  display: grid;
-  place-items: center;
-  width: 35px;
-  height: 35px;
-  border: 1px solid #66604c;
-  border-radius: 10px;
-  color: var(--gold);
-  background: #32312e;
-}
-.sidebar-intro>span:last-child {
-  display: grid;
-  gap: 5px;
-}
-.sidebar-intro strong {
-  font-size: 13px;
-}
-.sidebar-intro small {
-  font-size: 9px;
-  letter-spacing: .12em;
-  color: #b9bac4;
-}
 .account-layout aside>.eyebrow {
   font-size: 9px;
   letter-spacing: .14em;
@@ -228,25 +197,6 @@
 }
 .account-layout .nav.active svg {
   color: #fff;
-}
-.nav .badge {
-  margin-left: auto;
-  background: #fff;
-  color: var(--crimson);
-}
-.sidebar-bottom {
-  margin-top: auto;
-  padding: 40px 12px 0;
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  color: #acadb9;
-  font-size: 10px;
-  line-height: 1.7;
-}
-.sidebar-bottom svg {
-  color: var(--gold);
-  flex: none;
 }
 .account-content {
   width: 100%;
@@ -1818,7 +1768,7 @@ footer {
     overflow-x: auto;
     gap: 5px;
   }
-  .sidebar-intro,.sidebar-bottom,.account-layout aside>.eyebrow {
+  .account-layout aside>.eyebrow {
     display: none;
   }
   .account-layout .nav {

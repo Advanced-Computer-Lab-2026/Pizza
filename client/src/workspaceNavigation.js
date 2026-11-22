@@ -49,7 +49,7 @@ export function homeLinksFor(profile) {
 }
 
 const navigationGroups = [
-  ['Workspace', ['home', 'notifications', 'pendingWorkDashboard']],
+  ['Workspace', ['home', 'pendingWorkDashboard']],
   ['Scheduling', ['weeklySchedule', 'schedulingPreferences', 'standardSchedules', 'scheduleActivity']],
   ['Advising & records', ['students', 'advisingStudents', 'advisingRequests', 'exitExams', 'myExitExams', 'submittedGraduationPlans', 'myGraduationPlan', 'academicHistory', 'wallet', 'financialRecords']],
   ['Administration', ['academicTerms', 'courses', 'advisors']]

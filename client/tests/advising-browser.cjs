@@ -46,15 +46,12 @@ async function main() {
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.screenshot({ path: 'tmp/advising-draft-desktop.png', fullPage: true, animations: 'disabled' });
     await page.setViewportSize({ width: 390, height: 844 });
-    const collapse = page.getByRole('button', { name: 'Collapse navigation', exact: true });
-    if (await collapse.count()) await collapse.click();
+    await page.mouse.move(300, 20);
     await page.waitForFunction(() => document.querySelector('.account-layout > aside').getBoundingClientRect().width <= 65);
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.screenshot({ path: 'tmp/advising-draft-mobile.png', fullPage: true, animations: 'disabled' });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= 391), 'Mobile page should not overflow');
     await page.setViewportSize({ width: 1440, height: 1000 });
-    const expand = page.getByRole('button', { name: 'Expand navigation', exact: true });
-    if (await expand.count()) await expand.click();
     await page.getByRole('button', { name: 'Advising requests', exact: true }).click();
     await page.getByLabel('Request type').selectOption('MandatoryRemoval');
     await page.getByRole('button', { name: 'Open request', exact: true }).click();

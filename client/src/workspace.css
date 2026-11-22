@@ -1,14 +1,14 @@
 /* Fixed workspace navigation, shared across every role. */
 .has-workspace {
-  --workspace-header-height: 78px;
-  --workspace-sidebar-width: 238px;
-}
-.has-workspace.sidebar-collapsed {
-  --workspace-sidebar-width: 72px;
+  --workspace-header-height: 72px;
+  --workspace-sidebar-width: 68px;
+  --workspace-sidebar-expanded-width: 247px;
+  --workspace-sidebar-padding: 12px;
 }
 .has-workspace .topbar {
   height: var(--workspace-header-height);
   min-height: var(--workspace-header-height);
+  padding-inline: 16px;
   gap: 16px;
 }
 .has-workspace .account-layout { display: block; }
@@ -21,41 +21,91 @@
   display: flex;
   flex-direction: column;
   flex-wrap: nowrap;
+  background: #1c1b19;
+  border: 0;
+  border-right: 1px solid #333029;
+  border-image: none;
   width: var(--workspace-sidebar-width);
   min-height: 0;
-  padding: 24px 16px;
+  padding: 14px var(--workspace-sidebar-padding) 20px;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-color: #655c4b transparent;
+  scrollbar-width: thin;
   transition: width .18s ease;
 }
 .has-workspace .account-content {
   width: calc(100% - var(--workspace-sidebar-width));
   max-width: none;
   margin-left: var(--workspace-sidebar-width);
-  transition: margin-left .18s ease, width .18s ease;
 }
-.workspace-nav { display: flex; flex-direction: column; gap: 5px; }
-.has-workspace .account-layout .nav { position: relative; min-width: 0; width: 100%; flex: none; }
-.nav-label { flex: 1; }
-.has-workspace.sidebar-collapsed .account-layout > aside { padding: 24px 12px; }
-.has-workspace.sidebar-collapsed .nav { justify-content: center; padding: 12px; }
-.has-workspace.sidebar-collapsed :is(.nav-label, .sidebar-intro, .sidebar-bottom, aside > .eyebrow) { display: none; }
-.has-workspace.sidebar-collapsed .nav .badge { position: absolute; top: 2px; right: 1px; padding: 1px 4px; font-size: 8px; }
-.sidebar-toggle {
+.workspace-nav { display: flex; flex-direction: column; gap: 8px; }
+.workspace-nav-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.workspace-nav-group + .workspace-nav-group { border-top: 1px solid #39352e; padding-top: 5px; }
+.workspace-nav-group > p { color: #bfb6a4; font-size: 10px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; margin: 0; padding: 4px 9px; }
+.has-workspace .account-layout .nav { min-width: 0; width: 100%; min-height: 42px; padding: 9px 10px; gap: 10px; font-size: 13px; text-align: left; color: #f2eee4; border-radius: 8px; }
+.has-workspace .account-layout .nav:hover { transform: none; background: #302c26; }
+.has-workspace .account-layout .nav.active { background: #412b26; color: #fff6e4; box-shadow: inset 3px 0 var(--gold); }
+.has-workspace .account-layout .nav.active > svg { color: var(--gold); }
+.has-workspace .account-layout .nav:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+.nav-label { min-width: 0; }
+.sidebar-bottom { display: flex; flex-shrink: 0; align-items: center; gap: 10px; margin-top: auto; padding: 18px 12px 0; color: #cbc2ad; font-size: 11px; }
+.sidebar-tricolor { width: 20px; height: 15px; flex: none; border: 1px solid #ffffff4d; border-radius: 3px; background: linear-gradient(#161615 33.33%, #dd0000 33.33% 66.66%, #ffce00 66.66%); }
+
+@media (hover: hover) {
+  .has-workspace .account-layout > aside:hover { width: var(--workspace-sidebar-expanded-width); }
+  .workspace-nav-group > p, .sidebar-bottom { white-space: nowrap; }
+  .nav-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .has-workspace .account-layout > aside:not(:hover) :is(.nav-label, .workspace-nav-group > p, .sidebar-bottom > span:last-child) { visibility: hidden; }
+}
+@media (min-width: 901px) and (hover: hover) {
+  .has-workspace .account-layout:has(> aside:hover) { --workspace-sidebar-width: var(--workspace-sidebar-expanded-width); }
+  .has-workspace .account-content { transition: margin-left .18s ease, width .18s ease; }
+}
+@media (max-width: 900px) and (hover: hover) {
+  .has-workspace .account-layout > aside:hover { box-shadow: 12px 0 32px #191a252b; }
+}
+@media (hover: none) {
+  .has-workspace { --workspace-sidebar-width: 80px; --workspace-sidebar-padding: 4px; }
+  .has-workspace .account-layout .nav { flex-direction: column; gap: 4px; padding-inline: 2px; text-align: center; font-size: 11px; overflow-wrap: anywhere; }
+  .workspace-nav-group > p, .sidebar-bottom > span:last-child { display: none; }
+  .has-workspace .sidebar-bottom { justify-content: center; }
+}
+
+.account-notifications {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  position: relative;
   flex: none;
-  width: 38px;
-  height: 38px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   color: var(--ink-soft);
   background: #fff;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 9px;
 }
-.sidebar-toggle:hover { color: var(--crimson); background: #fbf0f3; }
+.account-notifications:hover, .account-notifications[aria-current="page"] {
+  color: var(--de-red-deep);
+  background: #fff3f3;
+  border-color: #f1c4c4;
+}
+.notification-count {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 18px;
+  padding: 2px 4px;
+  border: 1px solid #fff;
+  border-radius: 999px;
+  background: var(--de-red-deep);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.2;
+}
 .account-profile {
   display: inline-flex;
   align-items: center;
@@ -81,8 +131,6 @@
 }
 .has-workspace .topbar-user { text-align: left; }
 .has-workspace .topbar-account { margin-left: auto; gap: 12px; }
-.has-workspace .sidebar-intro, .has-workspace .sidebar-bottom { flex-shrink: 0; }
-.sidebar-backdrop { display: none; }
 .home-guidance { display: flex; align-items: flex-start; gap: 20px; padding: 28px; background: #fff; border: 1px solid var(--line); border-radius: 12px; }
 .home-guidance-icon { display: inline-flex; padding: 12px; border-radius: 10px; color: #7a5c11; background: var(--gold-soft); flex: none; }
 .home-guidance h2 { margin: 0 0 8px; font-size: 20px; }
@@ -93,17 +141,12 @@
   .has-workspace .workspace-tag { display: none; }
 }
 @media (max-width: 800px) {
-  .has-workspace { --workspace-header-height: 72px; --workspace-sidebar-width: 64px; }
-  .has-workspace.sidebar-collapsed { --workspace-sidebar-width: 64px; }
-  .has-workspace:not(.sidebar-collapsed) .account-layout > aside { width: 238px; box-shadow: 12px 0 32px #191a252b; }
-  .has-workspace .account-layout > aside { padding: 18px 12px; }
-  .has-workspace .account-layout .nav.active { box-shadow: inset 3px 0 var(--gold); }
-  .has-workspace:not(.sidebar-collapsed) .sidebar-intro { display: flex; }
-  .has-workspace:not(.sidebar-collapsed) aside > .eyebrow { display: block; }
-  .has-workspace:not(.sidebar-collapsed) .sidebar-bottom { display: flex; }
-  .sidebar-backdrop { display: block; position: fixed; z-index: 35; inset: var(--workspace-header-height) 0 0 238px; border: 0; padding: 0; background: #1b1c2766; }
-  .has-workspace .topbar { padding: 10px 16px; gap: 12px; }
+  .has-workspace { --workspace-header-height: 65px; }
+  .has-workspace .topbar { padding: 10px 14px; gap: 10px; }
   .has-workspace .brand-words small { display: none; }
+}
+@media (max-width: 800px) and (hover: hover) {
+  .has-workspace { --workspace-sidebar-width: 62px; --workspace-sidebar-padding: 9px; }
 }
 @media (max-width: 560px) {
   .has-workspace .topbar { gap: 8px; padding: 10px 12px; }
@@ -115,14 +158,13 @@
   .account-profile > svg, .account-profile .topbar-user { display: none; }
   .account-user-icon { width: 32px; height: 32px; }
   .has-workspace .topbar-account .secondary { padding: 8px; font-size: 10px; }
-  .sidebar-toggle { width: 32px; height: 34px; }
-  .has-workspace .account-content { padding: 24px 14px 40px; }
+  .account-notifications { width: 40px; height: 40px; }
   .has-workspace .account-content > h1 { font-size: 26px; }
   .home-guidance { padding: 20px; gap: 13px; }
   .home-guidance-icon { padding: 8px; }
   .home-guidance h2 { font-size: 18px; }
 }
 @media print {
-  .has-workspace .topbar, .has-workspace .account-layout > aside, .sidebar-backdrop { display: none; }
+  .has-workspace .topbar, .has-workspace .account-layout > aside { display: none; }
   .has-workspace .account-content { width: 100%; margin: 0; padding: 0; }
 }

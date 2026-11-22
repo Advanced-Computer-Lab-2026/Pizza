@@ -44,16 +44,12 @@ a { color: var(--de-red); }
 .workspace-tag svg { color: var(--de-red); }
 .account-profile:hover, .account-profile.active { border-color: #f1c4c4; background: #fff3f3; }
 .account-user-icon { color: var(--de-red); background: #fdeaea; border-color: #f4cfcf; }
-.sidebar-toggle:hover { color: var(--de-red); background: #fff3f3; }
 
 /* ---------- Sidebar ---------- */
 .account-layout > aside { background: linear-gradient(180deg, var(--de-black) 0%, #1b1b1e 100%); border-right: 4px solid transparent; border-image: linear-gradient(180deg, var(--de-black), var(--de-red) 50%, var(--de-gold)) 1; }
-.sidebar-emblem { color: var(--de-gold); border-color: #6b5a14; background: #26241a; }
 .account-layout .nav { border-radius: 9px; transition: background .2s var(--ease), color .2s, transform .2s var(--ease); }
 .account-layout .nav:hover { background: #2a2a2f; transform: translateX(3px); }
 .account-layout .nav.active { background: linear-gradient(90deg, var(--de-red), var(--de-red-deep)); box-shadow: inset 4px 0 var(--de-gold), 0 6px 16px #dd000040; }
-.nav .badge { background: var(--de-gold); color: var(--de-black); font-weight: 800; animation: pulse-badge 2s ease-in-out infinite; }
-.sidebar-bottom svg { color: var(--de-gold); }
 
 /* ---------- Page header ---------- */
 .eyebrow, .account-content > .eyebrow { color: var(--de-red); }
@@ -201,7 +197,6 @@ button.action-button:disabled { position: relative; }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes stripe-in { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @keyframes underline-in { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-@keyframes pulse-badge { 0%, 100% { box-shadow: 0 0 0 0 #ffce0099; } 50% { box-shadow: 0 0 0 6px #ffce0000; } }
 @keyframes float-ring { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(-14px, -10px); } }
 @keyframes spin { to { transform: rotate(360deg); } }
 
