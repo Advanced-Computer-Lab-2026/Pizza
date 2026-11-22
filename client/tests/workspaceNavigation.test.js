@@ -21,7 +21,7 @@ test('administrator navigation omits coordinator-only templates and student-only
 });
 
 test('student navigation respects normal versus advising access', () => {
-  assert.deepEqual(tabs(profile('Student', 'Normal')), ['home', 'weeklySchedule', 'notifications']);
+  assert.deepEqual(tabs(profile('Student', 'Normal')), ['home', 'registeredCourses', 'swaps', 'notifications']);
   assert.deepEqual(tabs(profile('Student', 'Advising')), ['home', 'weeklySchedule', 'wallet', 'academicHistory', 'schedulingPreferences', 'myExitExams', 'myGraduationPlan', 'financialRecords', 'advisingRequests', 'notifications']);
   assert.equal(canAccessPage(profile('Student', 'Normal'), 'wallet'), false);
   assert.equal(canAccessPage(profile('Student', 'Advising'), 'myGraduationPlan'), true);
@@ -29,6 +29,18 @@ test('student navigation respects normal versus advising access', () => {
   assert.equal(canAccessPage(profile('Student', 'Normal'), 'submittedGraduationPlans'), false);
   assert.equal(canAccessPage(profile('Student', 'Advising'), 'submittedGraduationPlans'), false);
   assert.equal(canAccessPage(profile('Student', 'Advising'), 'pendingWorkDashboard'), false);
+});
+
+test('normal students get separate course and swap links in the sidebar and on Home', () => {
+  const normal = profile('Student', 'Normal');
+  assert.deepEqual(homeLinksFor(normal).map(page => page.tab), ['registeredCourses', 'swaps']);
+  assert.deepEqual(navigationGroupsFor(normal).flatMap(group => group.pages.map(page => page.tab)), ['home', 'registeredCourses', 'swaps']);
+  assert.equal(canAccessPage(normal, 'weeklySchedule'), false);
+  for (const account of [profile('Student', 'Advising'), profile('Advisor'), profile('Coordinator'), profile('Administrator')]) {
+    assert.equal(canAccessPage(account, 'weeklySchedule'), true);
+    assert.equal(canAccessPage(account, 'registeredCourses'), false);
+    assert.equal(canAccessPage(account, 'swaps'), false);
+  }
 });
 
 test('home shortcuts follow role permissions and keep profile outside the sidebar', () => {

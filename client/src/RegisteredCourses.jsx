@@ -1,13 +1,13 @@
 import ActionButton from './ui/ActionButton';
 import { useId, useState } from 'react';
 
-export default function RegisteredCourses({ registration }) {
+export default function RegisteredCourses({ registration, standalone = false, emptyMessage }) {
   const [selectedId, setSelectedId] = useState(null);
   const detailsId = useId();
   const selected = registration?.courses.find(course => course.id === selectedId);
-  return <section className="registered-courses" aria-labelledby="registered-courses-heading">
-    <h2 id="registered-courses-heading">Registered courses</h2>
-    {!registration ? <p className="muted">Registered courses and credit hours will appear once the schedule is processed.</p>
+  return <section className="registered-courses" aria-labelledby={standalone ? undefined : 'registered-courses-heading'} aria-label={standalone ? 'Registered courses' : undefined}>
+    {!standalone && <h2 id="registered-courses-heading">Registered courses</h2>}
+    {!registration ? <p className="muted">{emptyMessage || 'Registered courses and credit hours will appear once the schedule is processed.'}</p>
       : <>
         {registration.courses.length === 0 ? <p>No registered courses for the current term.</p>
           : <div className="registered-courses-scroll">

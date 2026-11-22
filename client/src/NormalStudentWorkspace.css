@@ -1,0 +1,96 @@
+.workspace-home-grid.workspace-home-with-schedule {
+  grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+}
+
+.student-today {
+  min-width: 0;
+  padding: clamp(15px, 2.4vw, 25px);
+  border: 1px solid var(--line);
+  border-radius: 17px;
+  background: #fffefa;
+}
+
+.student-today-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.student-today-icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex: none;
+  border-radius: 10px;
+  background: #ffe7a1;
+  color: #513618;
+}
+
+.student-today-heading h2 { margin: 0; font-size: 20px; }
+.student-today-heading p { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
+.student-today > p, .student-today > .student-schedule-error { margin: 16px 0 0; }
+.student-today-empty { color: var(--muted); }
+.student-schedule-error > p { margin-bottom: 10px; color: var(--de-red-deep); }
+
+.student-today-meetings {
+  display: grid;
+  list-style: none;
+  padding: 0;
+  margin: 14px 0 0;
+}
+
+.student-today-meetings li {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 12px;
+  padding: 11px 0;
+  border-top: 1px solid var(--line);
+}
+
+.student-today-meetings li:last-child { padding-bottom: 0; }
+.student-meeting-time { color: var(--de-red-deep); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.student-meeting-details { overflow-wrap: anywhere; }
+.student-meeting-details strong { display: block; font-size: 14px; }
+.student-meeting-details p { margin: 3px 0 0; color: var(--muted); font-size: 12px; }
+.student-meeting-room { display: flex; align-items: center; gap: 4px; }
+.student-meeting-room svg { flex: none; }
+
+.student-week {
+  margin-top: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fffefa;
+}
+
+.student-week > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 17px;
+  border-radius: inherit;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 700;
+  list-style: none;
+}
+
+.student-week > summary::-webkit-details-marker { display: none; }
+.student-week > summary:hover { background: #faf6eb; }
+.student-week > summary > svg { color: var(--de-red-deep); flex: none; }
+.student-week > summary > svg:last-child { margin-left: auto; }
+.student-week[open] > summary > svg:last-child { transform: rotate(90deg); }
+.student-week-content { min-width: 0; padding: 0 17px 17px; }
+.student-week-content .google-calendar-connect { padding-top: 14px; border-top: 1px solid var(--line); }
+.student-week-content .google-calendar-connect > button { margin: 0 8px 8px 0; }
+
+@media (max-width: 800px) {
+  .workspace-home-grid.workspace-home-with-schedule { grid-template-columns: minmax(0, 1fr); }
+  .workspace-home-with-schedule .workspace-welcome { min-height: 0; }
+}
+
+@media (max-width: 480px) {
+  .student-today-heading h2 { font-size: 17px; }
+  .student-meeting-time > span { display: block; }
+  .student-week-content { padding-inline: 10px; }
+}

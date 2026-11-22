@@ -27,6 +27,7 @@ const paths = {
   eye: <><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/></>,
   forward: <path d="M4 12h15m-6-6 6 6-6 6"/>,
   refresh: <><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.5 9a7 7 0 0 1 12.5-2l2 5M4 12l2 5a7 7 0 0 0 12.5-2"/></>,
+  swap: <path d="M4 7h16m-4-4 4 4-4 4M20 17H4m4-4-4 4 4 4"/>,
   filter: <path d="M3 5h18l-7 8v6l-4 2v-8L3 5Z"/>,
   save: <><path d="M4 3h14l3 3v15H3V3h1Zm3 0v7h10V3M7 21v-7h10v7"/></>,
 };

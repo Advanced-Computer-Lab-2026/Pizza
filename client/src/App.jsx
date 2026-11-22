@@ -9,7 +9,7 @@ import WorkspaceOverview from './WorkspaceOverview';
 import NotificationCenter from './NotificationCenter';
 import StaffAccountStatus from './StaffAccountStatus';
 import Breadcrumbs from './ui/Breadcrumbs';
-import { canAccessPage, navigationGroupsFor } from './workspaceNavigation';
+import { canAccessPage, isNormalStudent, navigationGroupsFor } from './workspaceNavigation';
 import { askToConfirm, showToast } from './ui/feedback';
 import Icon from './ui/Icon';
 import DraftBar from './ui/DraftBar';
@@ -32,6 +32,7 @@ const CourseOfferingCreate = lazy(() => import('./CourseOfferingCreate'));
 const CourseOfferingsView = lazy(() => import('./CourseOfferingsView'));
 const ScheduleTemplatesView = lazy(() => import('./ScheduleTemplatesView'));
 const WeeklySchedule = lazy(() => import('./WeeklySchedule'));
+const NormalStudentWorkspace = lazy(() => import('./NormalStudentWorkspace'));
 const WalletView = lazy(() => import('./WalletView'));
 const AdvisingStudentsView = lazy(() => import('./AdvisingStudentsView'));
 const AcademicHistory = lazy(() => import('./AcademicHistory'));
@@ -48,6 +49,7 @@ const pageTitles = {
   pendingWorkDashboard: 'Pending work',
   home: 'Home',
   profile: 'My profile', weeklySchedule: 'Weekly schedule', wallet: 'My wallet',
+  registeredCourses: 'Registered courses', swaps: 'Swaps',
   academicHistory: 'My academic history', schedulingPreferences: 'Scheduling preferences',
   advisingRequests: 'Advising requests', advisingStudents: 'Advising students', advisingDraft: 'Advising draft schedule',
   notifications: 'Notifications', academicTerms: 'Academic terms', courses: 'Course catalogue',
@@ -65,6 +67,8 @@ const pageDescriptions = {
   home: 'Your academic workspace, with the tools and next steps for your role.',
   profile: 'Your university account and academic information.',
   weeklySchedule: 'Your current term, weekly meetings and available days off.',
+  registeredCourses: 'View your current courses, credit hours and assigned groups.',
+  swaps: 'Explore eligible groups, find open swaps and manage your requests.',
   wallet: 'Your wallet balance, refund credits and payment debits.',
   academicHistory: 'Completed courses, current courses and remaining courses.',
   schedulingPreferences: 'Set preferred days, times, groups and days off before the advising deadline.',
@@ -145,7 +149,7 @@ function App() {
       : ''
   );
 
-  const [tab, setTab] = useState(() => {
+  const [selectedTab, setTab] = useState(() => {
     const params = new URLSearchParams(window.location.search);
 
     if (/^[a-f\d]{24}$/i.test(params.get('payment_request') || '')) {
@@ -154,6 +158,8 @@ function App() {
 
     return params.has('google_calendar') ? 'weeklySchedule' : 'home';
   });
+  const normalStudent = isNormalStudent(profile);
+  const tab = normalStudent && selectedTab === 'weeklySchedule' ? 'home' : selectedTab;
   const [courseEditorOpen, setCourseEditorOpen] = useState(false);
   const [termEditorOpen, setTermEditorOpen] = useState(false);
   const [csvImportOpen, setCsvImportOpen] = useState(false);
@@ -1070,7 +1076,10 @@ function App() {
         {tab !== 'home' && <p className="muted page-description">{pageDescriptions[tab] || pageDescriptions.students}</p>}</div>
 
         <Suspense fallback={<div className="workspace-page-loading" role="status"><span className="loading-spinner" aria-hidden="true" />Loading this page…</div>}>
-        {tab === 'myExitExams' && canAccessPage(profile, tab) ? <StudentExitExamRequests key={profile.id} onError={handleError} onBack={() => setTab('home')} /> :
+        {normalStudent && ['home', 'registeredCourses', 'swaps'].includes(tab) ? <NormalStudentWorkspace key={profile.id} page={tab}
+          profile={profile} onNavigate={navigateWorkspace} onError={handleError} formatScheduleStatus={displayStatus}
+          showFullWeek={selectedTab === 'weeklySchedule'} /> :
+          tab === 'myExitExams' && canAccessPage(profile, tab) ? <StudentExitExamRequests key={profile.id} onError={handleError} onBack={() => setTab('home')} /> :
           tab === 'pendingWorkDashboard' && canAccessPage(profile, tab) ? <PendingWorkDashboard /> :
           tab === 'myGraduationPlan' && canAccessPage(profile, tab) ? <MyGraduationPlan key={profile.id} onError={handleError} onBack={() => setTab('home')} /> :
           tab === 'submittedGraduationPlans' && canAccessPage(profile, tab) ? <SubmittedGraduationPlans key={profile.id} role={profile.role} onError={handleError} /> :

@@ -1,7 +1,9 @@
 const staff = ['Administrator', 'Coordinator'];
 const pages = [
   { tab: 'home', label: 'Home', icon: 'home', roles: ['Student', 'Advisor', ...staff] },
-  { tab: 'weeklySchedule', label: 'Weekly schedules', studentLabel: 'My weekly schedule', icon: 'calendar', roles: ['Student', 'Advisor', ...staff] },
+  { tab: 'weeklySchedule', label: 'Weekly schedules', studentLabel: 'My weekly schedule', icon: 'calendar', roles: ['Student', 'Advisor', ...staff], excludeNormal: true },
+  { tab: 'registeredCourses', label: 'Registered courses', icon: 'book', normalOnly: true },
+  { tab: 'swaps', label: 'Swaps', icon: 'swap', normalOnly: true },
   { tab: 'wallet', label: 'My wallet', icon: 'wallet', advisingOnly: true },
   { tab: 'academicHistory', label: 'My academic history', icon: 'book', advisingOnly: true },
   { tab: 'schedulingPreferences', label: 'Scheduling preferences', icon: 'clock', advisingOnly: true },
@@ -22,12 +24,21 @@ const pages = [
   { tab: 'notifications', label: 'Notifications', icon: 'bell', roles: ['Student', 'Advisor', ...staff] }
 ];
 
+export function isNormalStudent(profile) {
+  return profile?.role === 'Student' && profile.student?.studentType === 'Normal';
+}
+
 export function navigationFor(profile) {
   if (!profile) return [];
-  return pages.filter(page => page.requestPage ? ['Advisor', 'Coordinator'].includes(profile.role) || (profile.role === 'Student' && profile.student?.studentType === 'Advising') : page.advisingOnly
-    ? profile.role === 'Student' && profile.student?.studentType === 'Advising'
-    : page.roles.includes(profile.role) || (page.includeAdvising && profile.role === 'Student' && profile.student?.studentType === 'Advising')
-  ).map(page => ({ ...page, label: profile.role === 'Student' && page.studentLabel ? page.studentLabel : page.label }));
+  const normal = isNormalStudent(profile);
+  const advising = profile.role === 'Student' && profile.student?.studentType === 'Advising';
+  return pages.filter(page => {
+    if (page.normalOnly) return normal;
+    if (page.excludeNormal && normal) return false;
+    if (page.requestPage) return advising || ['Advisor', 'Coordinator'].includes(profile.role);
+    if (page.advisingOnly) return advising;
+    return page.roles.includes(profile.role) || (page.includeAdvising && advising);
+  }).map(page => ({ ...page, label: profile.role === 'Student' && page.studentLabel ? page.studentLabel : page.label }));
 }
 
 export function canAccessPage(profile, tab) {
@@ -42,15 +53,15 @@ export function homeLinksFor(profile) {
   const targets = profile.role === 'Administrator' ? ['courses', 'academicTerms', 'students']
     : profile.role === 'Coordinator' ? ['pendingWorkDashboard', 'students', 'submittedGraduationPlans', 'standardSchedules', 'advisors']
       : profile.role === 'Advisor' ? ['advisingStudents', 'submittedGraduationPlans', 'weeklySchedule', 'notifications']
-        : profile.student?.studentType === 'Advising' ? ['weeklySchedule', 'myGraduationPlan', 'schedulingPreferences', 'academicHistory']
-        : profile.role === 'Student' ? ['weeklySchedule', 'notifications']
+        : isNormalStudent(profile) ? ['registeredCourses', 'swaps']
+          : profile.student?.studentType === 'Advising' ? ['weeklySchedule', 'myGraduationPlan', 'schedulingPreferences', 'academicHistory']
             : ['weeklySchedule', 'notifications'];
   return navigationFor(profile).filter(page => targets.includes(page.tab)).sort((a, b) => targets.indexOf(a.tab) - targets.indexOf(b.tab));
 }
 
 const navigationGroups = [
   ['Workspace', ['home', 'pendingWorkDashboard']],
-  ['Scheduling', ['weeklySchedule', 'schedulingPreferences', 'standardSchedules', 'scheduleActivity']],
+  ['Scheduling', ['weeklySchedule', 'registeredCourses', 'swaps', 'schedulingPreferences', 'standardSchedules', 'scheduleActivity']],
   ['Advising & records', ['students', 'advisingStudents', 'advisingRequests', 'exitExams', 'myExitExams', 'submittedGraduationPlans', 'myGraduationPlan', 'academicHistory', 'wallet', 'financialRecords']],
   ['Administration', ['academicTerms', 'courses', 'advisors']]
 ];

@@ -1,8 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { layoutDayEvents } from '../src/calendarLayout.js';
+import { layoutDayEvents, meetingsForCampusDate } from '../src/calendarLayout.js';
 import { offeringConflicts, calendarConflicts, offeringResourceConflicts } from '../src/scheduleConflicts.js';
 import { schedulePreview } from '../src/schedulePreview.js';
+
+test('today’s meetings follow the Cairo calendar day and sort by start time', () => {
+  const events = [
+    { day: 'Sunday', startTime: '14:00', endTime: '15:00' },
+    { day: 'Saturday', startTime: '09:00', endTime: '10:00' },
+    { day: 'Sunday', startTime: '08:00', endTime: '09:00' }
+  ];
+  assert.deepEqual(meetingsForCampusDate(events, new Date('2026-11-21T22:30:00Z')), [events[2], events[0]]);
+  assert.deepEqual(meetingsForCampusDate(events, new Date('2026-11-21T21:30:00Z')), [events[1]]);
+  assert.deepEqual(meetingsForCampusDate(events, new Date('2026-11-23T09:00:00Z')), []);
+});
 
 test('chained overlaps receive separate lanes without hiding any meeting', () => {
   const events = [{startTime:'08:00',endTime:'10:00'}, {startTime:'09:00',endTime:'11:00'}, {startTime:'10:00',endTime:'12:00'}, {startTime:'12:00',endTime:'13:00'}];
