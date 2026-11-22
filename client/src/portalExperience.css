@@ -44,9 +44,7 @@
 .workspace-welcome-copy { z-index: 1; max-width: 440px; }
 .workspace-welcome-copy > p:first-child { display: flex; align-items: center; gap: 7px; font-size: 13px; color: #ffedb4; margin: 0 0 14px; }
 .workspace-welcome h2 { margin: 0 0 12px; font-size: clamp(29px, 4.65vw, 56px); letter-spacing: -.055em; line-height: 1.03; color: inherit; overflow-wrap: anywhere; }
-.workspace-welcome-copy > p:nth-of-type(2) { color: #fff2e4; line-height: 1.55; font-size: 14px; margin-bottom: 21px; }
-.workspace-hero-action { display: inline-flex; align-items: center; justify-content: center; gap: 12px; min-height: 42px; padding: 8px 14px; background: #fff6dc; color: #272016; border: 0; border-radius: 8px; font-weight: 700; font-size: 13px; }
-.workspace-hero-action:hover { background: #ffe292; }
+.workspace-welcome-copy > p:nth-of-type(2) { color: #fff2e4; line-height: 1.55; font-size: 14px; margin-bottom: 0; }
 .workspace-geometry { position: absolute; inset: 0 0 0 auto; width: 39%; opacity: .85; pointer-events: none; }
 .workspace-geometry i { position: absolute; display: block; width: 78%; aspect-ratio: 1; border-radius: 50% 50% 0 0; background: #86191a; right: -27%; bottom: -40%; transform: rotate(-30deg); }
 .workspace-geometry i:nth-child(2) { right: -15%; bottom: -12%; background: transparent; border: 1px solid #ffd07887; }
@@ -62,16 +60,6 @@
 .workspace-schedule-status svg { color: var(--de-red-deep); }
 .workspace-schedule-status span { color: var(--muted); }
 .workspace-schedule-status strong { margin-left: auto; }
-.workspace-shortcuts { margin-top: 27px; }
-.workspace-shortcuts h2 { margin: 0 0 12px; font-size: 21px; }
-.workspace-shortcut-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.workspace-shortcut { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 13px; text-align: left; padding: 15px; background: #fffefa; color: var(--ink); border: 1px solid var(--line); border-radius: 12px; transition: border-color .18s, transform .18s, box-shadow .18s; }
-.workspace-shortcut:hover { border-color: #d2ac4b; transform: translateY(-2px); box-shadow: var(--shadow); }
-.workspace-shortcut-icon { display: grid; place-items: center; width: 40px; height: 40px; color: #8d2b23; background: #f8ece0; border-radius: 9px; }
-.workspace-shortcut strong, .workspace-shortcut small { display: block; line-height: 1.4; }
-.workspace-shortcut strong { font-size: 14px; }
-.workspace-shortcut small { margin-top: 3px; color: var(--muted); font-size: 12px; }
-.workspace-shortcut > svg { color: var(--de-red-deep); }
 
 .auth-portal .auth-layout { width: min(1200px, 100%); margin: auto; flex: none; display: grid; align-items: stretch; grid-template-columns: minmax(0, 1.1fr) minmax(345px, 1fr); gap: 0; padding: 30px; }
 .auth-portal .sign-in-cover { min-height: 565px; display: flex; align-items: flex-end; border-radius: 20px 0 0 20px; overflow: hidden; color: #fff; background: linear-gradient(180deg, transparent 38%, #16130ee8 96%), url('./assets/campus-sign-in.webp') center 48% / cover no-repeat, #231e16; padding: clamp(25px, 4vw, 53px); }
@@ -120,7 +108,7 @@
   .has-workspace .account-content { padding: 24px 18px 42px; }
 }
 @media (max-width: 680px) {
-  .workspace-home-grid, .workspace-shortcut-grid { grid-template-columns: minmax(0,1fr); }
+  .workspace-home-grid { grid-template-columns: minmax(0,1fr); }
   .workspace-inbox-summary { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 7px 10px; padding: 15px; }
   .workspace-inbox-summary :is(h2, p, .workspace-inbox-icon) { margin: 0; }
   .workspace-inbox-count { font-size: 30px; }

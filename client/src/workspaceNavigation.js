@@ -49,16 +49,6 @@ export function canAccessPage(profile, tab) {
   return navigationFor(profile).some(page => page.tab === tab);
 }
 
-export function homeLinksFor(profile) {
-  const targets = profile.role === 'Administrator' ? ['courses', 'academicTerms', 'students']
-    : profile.role === 'Coordinator' ? ['pendingWorkDashboard', 'students', 'submittedGraduationPlans', 'standardSchedules', 'advisors']
-      : profile.role === 'Advisor' ? ['advisingStudents', 'submittedGraduationPlans', 'weeklySchedule', 'notifications']
-        : isNormalStudent(profile) ? ['registeredCourses', 'swaps']
-          : profile.student?.studentType === 'Advising' ? ['weeklySchedule', 'myGraduationPlan', 'schedulingPreferences', 'academicHistory']
-            : ['weeklySchedule', 'notifications'];
-  return navigationFor(profile).filter(page => targets.includes(page.tab)).sort((a, b) => targets.indexOf(a.tab) - targets.indexOf(b.tab));
-}
-
 const navigationGroups = [
   ['Workspace', ['home', 'pendingWorkDashboard']],
   ['Scheduling', ['weeklySchedule', 'registeredCourses', 'swaps', 'schedulingPreferences', 'standardSchedules', 'scheduleActivity']],

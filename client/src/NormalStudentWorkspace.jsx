@@ -14,10 +14,6 @@ import useSchedule from './useSchedule';
 import './WeeklySchedule.css';
 import './NormalStudentWorkspace.css';
 
-const compactCampusDateFormat = new Intl.DateTimeFormat('en-GB', {
-  timeZone: campusDateFormat.resolvedOptions().timeZone, weekday: 'short', day: 'numeric', month: 'short'
-});
-
 function ScheduleLoadStatus({ request, loadingText = 'Loading your schedule…' }) {
   if (request.loading) return <p className="muted" role="status">{loadingText}</p>;
   if (!request.error) return null;
@@ -35,12 +31,8 @@ function TodaySchedule({ request, date }) {
   return <section className="student-today" aria-labelledby="student-today-title">
     <div className="student-today-heading">
       <span className="student-today-icon"><Icon name="calendar" size={18} /></span>
-      <div className="student-today-heading-copy">
+      <div>
         <h2 id="student-today-title">Today’s schedule</h2>
-        <span className="student-today-date">
-          <span className="student-today-date-full">{campusDateFormat.format(date)}</span>
-          <span className="student-today-date-short">{compactCampusDateFormat.format(date)}</span>
-        </span>
         <p>Campus local time</p>
       </div>
     </div>

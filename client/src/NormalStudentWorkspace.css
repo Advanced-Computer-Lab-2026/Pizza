@@ -34,28 +34,8 @@
   color: #513618;
 }
 
-.student-today-heading-copy {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 3px 9px;
-  min-width: 0;
-}
-
 .student-today-heading h2 { margin: 0; font-size: clamp(16px, 1.7vw, 19px); line-height: 1.2; }
-.student-today-heading p { flex-basis: 100%; margin: 0; color: var(--muted); font-size: 11px; }
-
-.student-today-date {
-  padding: 3px 7px;
-  border-radius: 6px;
-  background: #f7edda;
-  color: #60431e;
-  font-size: 11px;
-  font-weight: 650;
-  line-height: 1.3;
-}
-
-.student-today-date-short { display: none; }
+.student-today-heading p { margin: 3px 0 0; color: var(--muted); font-size: 11px; }
 
 .student-today > p, .student-today > .student-schedule-error { margin: 12px 0 0; }
 .student-today-empty { color: var(--muted); }
@@ -186,9 +166,6 @@
 }
 
 @media (max-width: 480px) {
-  .student-today-heading-copy { column-gap: 6px; }
-  .student-today-date-full { display: none; }
-  .student-today-date-short { display: inline; }
   .student-meeting-time > span { display: block; }
   .student-week-content { padding-inline: 10px; }
   .student-week-content .agenda-event { grid-template-columns: 52px minmax(0, 1fr); gap: 8px; overflow-wrap: anywhere; }

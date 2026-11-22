@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { navigationFor, navigationGroupsFor, homeLinksFor, canAccessPage } from '../src/workspaceNavigation.js';
+import { navigationFor, navigationGroupsFor, canAccessPage } from '../src/workspaceNavigation.js';
 
 const profile = (role, studentType) => ({ role, ...(studentType ? { student: { studentType } } : {}) });
 const tabs = account => navigationFor(account).map(page => page.tab);
@@ -31,9 +31,8 @@ test('student navigation respects normal versus advising access', () => {
   assert.equal(canAccessPage(profile('Student', 'Advising'), 'pendingWorkDashboard'), false);
 });
 
-test('normal students get separate course and swap links in the sidebar and on Home', () => {
+test('normal students get separate course and swap links in the sidebar', () => {
   const normal = profile('Student', 'Normal');
-  assert.deepEqual(homeLinksFor(normal).map(page => page.tab), ['registeredCourses', 'swaps']);
   assert.deepEqual(navigationGroupsFor(normal).flatMap(group => group.pages.map(page => page.tab)), ['home', 'registeredCourses', 'swaps']);
   assert.equal(canAccessPage(normal, 'weeklySchedule'), false);
   for (const account of [profile('Student', 'Advising'), profile('Advisor'), profile('Coordinator'), profile('Administrator')]) {
@@ -43,11 +42,9 @@ test('normal students get separate course and swap links in the sidebar and on H
   }
 });
 
-test('home shortcuts follow role permissions and keep profile outside the sidebar', () => {
+test('profiles stay accessible outside the sidebar for every role', () => {
   for (const account of [profile('Administrator'), profile('Coordinator'), profile('Advisor'), profile('Student', 'Normal'), profile('Student', 'Advising')]) {
-    assert.ok(homeLinksFor(account).length >= 2);
-    assert.ok(homeLinksFor(account).every(page => canAccessPage(account, page.tab)));
-    assert.equal(tabs(account).includes('profile'), false);
+    assert.ok(navigationGroupsFor(account).every(group => group.pages.every(page => page.tab !== 'profile')));
     assert.equal(canAccessPage(account, 'profile'), true);
   }
   assert.deepEqual(tabs(profile('Advisor')), ['home', 'weeklySchedule', 'advisingStudents', 'exitExams', 'submittedGraduationPlans', 'advisingRequests', 'notifications']);
