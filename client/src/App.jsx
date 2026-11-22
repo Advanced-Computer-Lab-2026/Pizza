@@ -7,6 +7,7 @@ import { emptyNotificationFeed, mergeNotificationPage, markNotificationRead, sta
 import FeedbackLayer from './ui/FeedbackLayer';
 import WorkspaceOverview from './WorkspaceOverview';
 import NotificationCenter from './NotificationCenter';
+import MyProfileView from './MyProfileView';
 import StaffAccountStatus from './StaffAccountStatus';
 import StudentProfileView from './StudentProfileView';
 import Breadcrumbs from './ui/Breadcrumbs';
@@ -65,7 +66,6 @@ const pageDescriptions = {
   submittedGraduationPlans: 'View submitted graduation plans and their current status.',
   scheduleActivity: 'Processing and reopening actions for all advising students, newest first.',
   home: 'Your academic workspace, with the tools and next steps for your role.',
-  profile: 'Your university account and academic information.',
   weeklySchedule: 'Your current term, weekly meetings and available days off.',
   registeredCourses: 'View your current courses, credit hours and assigned groups.',
   swaps: 'Explore eligible groups, find open swaps and manage your requests.',
@@ -1098,7 +1098,7 @@ function App() {
           ] : tab !== 'home' ? [{ label: tab === 'courses' && courseEditorOpen ? selectedCourse ? 'Edit course' : 'Create course' : tab === 'academicTerms' && termEditorOpen ? selectedAcademicTerm ? 'Edit academic term' : 'Create academic term' : pageTitles[tab] }] : [])
         ]} />
         {(!activeStudent || viewingStudentHistory) && <h1 ref={pageHeading} tabIndex={-1}>{tab === 'home' ? `${profile.role === 'Student' && profile.student?.studentType === 'Advising' ? 'Advising student' : profile.role} home` : studentPageTitle || pageTitles[tab] || 'Students'}</h1>}
-        {tab !== 'home' && !activeStudent && <p className="muted page-description">{pageDescriptions[tab] || pageDescriptions.students}</p>}</div>
+        {tab !== 'home' && tab !== 'profile' && !activeStudent && <p className="muted page-description">{pageDescriptions[tab] || pageDescriptions.students}</p>}</div>
 
         <Suspense fallback={<div className="workspace-page-loading" role="status"><span className="loading-spinner" aria-hidden="true" />Loading this page…</div>}>
         {normalStudent && ['home', 'registeredCourses', 'swaps'].includes(tab) ? <NormalStudentWorkspace key={profile.id} page={tab}
@@ -1134,11 +1134,9 @@ function App() {
                 {profile.role === 'Coordinator' && <Suspense fallback={<p className="workspace-page-loading" role="status">Loading pending work…</p>}>
                   <PendingWorkDashboard />
                 </Suspense>}
-              </WorkspaceOverview> : tab === 'profile' ? <section className="profile-card">
-              <div className="profile-heading"><div className="avatar">{profile.fullName?.split(' ').map(part => part[0]).slice(0, 2).join('')}</div><div><h2>{profile.fullName}</h2><p className="muted">{profile.student ? profile.student.studentType + ' student' : profile.role}</p></div></div>
-              <dl className="details"><div><dt>Full name</dt><dd>{profile.fullName}</dd></div><div><dt>GUC email</dt><dd>{profile.email}</dd></div><div><dt>Role</dt><dd>{profile.role}</dd></div>
-                {profile.student && <><div><dt>Student ID</dt><dd>{profile.student.studentId}</dd></div><div><dt>Student type</dt><dd>{profile.student.studentType}</dd></div><div><dt>Major</dt><dd>{profile.student.major}</dd></div><div><dt>Current semester</dt><dd>{profile.student.currentSemester}</dd></div><div><dt>Academic standing</dt><dd>{profile.student.academicStanding}</dd></div><div><dt>Assigned advisor</dt><dd>{profile.student.assignedAdvisor ? <>{profile.student.assignedAdvisor.fullName}<br /><a href={'mailto:' + profile.student.assignedAdvisor.email}>{profile.student.assignedAdvisor.email}</a></> : 'Not assigned'}</dd></div><div><dt>Schedule status</dt><dd>{displayStatus(profile.student.scheduleStatus)}</dd></div></>}
-              </dl></section> :
+              </WorkspaceOverview> : tab === 'profile' ? <MyProfileView profile={profile}
+                scheduleStatus={displayStatus(profile.student?.scheduleStatus)} scheduleClass={statusBadgeClass(profile.student?.scheduleStatus)}
+                standingClass={standingBadgeClass(profile.student?.academicStanding)} /> :
               tab === 'notifications' ? <NotificationCenter key={profile.id} notifications={notifications} unread={unread} busy={busy} nextCursor={nextCursor} onRefresh={refreshNotifications} onMarkRead={markRead} /> :
                 tab === 'advisors' ? <section className="advisor-management">
                   {profile.role === 'Administrator' && <StaffAccountStatus accountId={profile.id} onChange={loadAdvisors} onSessionError={handleError} />}
