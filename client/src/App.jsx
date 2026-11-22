@@ -304,6 +304,7 @@ function App() {
       clearNotifications();
       setMode('login');
       setPassword('');
+      setShowPassword(false);
     }
     setError(err.message);
   }, [clearNotifications]);
@@ -345,6 +346,7 @@ function App() {
     try {
       await api('/auth/login', { method: 'POST', body: { email, password }, notify: false });
       setPassword('');
+      setShowPassword(false);
       const { profile: signedInProfile } = await api('/me');
       setTab(/^[a-f\d]{24}$/i.test(new URLSearchParams(window.location.search).get('payment_request') || '') ? 'advisingRequests' : 'home');
       setProfile(signedInProfile);
@@ -357,6 +359,7 @@ function App() {
     try {
       const data = await api('/auth/password-reset/request', { method: 'POST', body: { email } });
       setNotice(data.message); setMode('reset'); setCode(''); setPassword(''); setConfirm('');
+      setShowPassword(false);
     } catch (err) { handleError(err); } finally { setBusy(false); }
   }
 
@@ -367,6 +370,7 @@ function App() {
     try {
       const data = await api('/auth/password-reset/confirm', { method: 'POST', body: { email, code, password } });
       setMode('login'); setNotice(data.message); setPassword(''); setConfirm(''); setCode('');
+      setShowPassword(false);
     } catch (err) { handleError(err); } finally { setBusy(false); }
   }
 
@@ -1053,23 +1057,36 @@ function App() {
         <ActionButton className="secondary" disabled={busy} onClick={logout}><Icon name="logout" size={16} />Log out</ActionButton>
       </div>}
     </header>
-    {!profile ? <main className="auth-layout" id="main-content" tabIndex={-1}>
-      <section className="welcome sign-in-cover"><div className="sign-in-cover-copy"><div className="flag-stripe" aria-hidden="true"><i /><i /><i /></div><p>German University in Cairo</p><h1>Your academic workspace</h1>
+    {!profile ? <main className="auth-layout" data-mode={mode} id="main-content" tabIndex={-1}>
+      <section className="welcome sign-in-cover"><div className="sign-in-cover-copy"><div className="flag-stripe" aria-hidden="true"><i /><i /><i /></div><p>German University in Cairo</p><p className="sign-in-cover-title">Your academic workspace</p>
         <p>Schedules, advising, and academic records in one place.</p></div>
       </section>
       <section className="auth-card" aria-labelledby="auth-title">
         <span className="sign-in-icon"><Icon name="shield" size={22} /></span>
-        <h2 id="auth-title">{mode === 'login' ? 'Log in to your account' : mode === 'forgot' ? 'Reset your password' : 'Enter your reset code'}</h2>
+        <h1 id="auth-title">{mode === 'login' ? 'Log in to your account' : mode === 'forgot' ? 'Reset your password' : 'Enter your reset code'}</h1>
         <p className="muted">{mode === 'login' ? 'Use the GUC credentials provided by your university.' : mode === 'forgot' ? 'We will send a one-time code to your GUC email.' : 'The code expires after 10 minutes. Choose a new password below.'}</p>
         <form onSubmit={mode === 'login' ? login : mode === 'forgot' ? requestCode : resetPassword}>
-          <label htmlFor="email">GUC email</label>
-          <input id="email" name="email" type="email" autoComplete="username" maxLength={254} required value={email} disabled={busy} onChange={e => setEmail(e.target.value)} placeholder="name@student.guc.edu.eg" />
+          <div className="auth-email-field">
+            <label htmlFor="email">GUC email</label>
+            <input id="email" name="email" type="email" autoComplete="username" maxLength={254} required value={email} disabled={busy} onChange={e => setEmail(e.target.value)} placeholder="name@student.guc.edu.eg" />
+          </div>
           {mode === 'reset' && <><label htmlFor="code">One-time code</label><input id="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} disabled={busy} onChange={e => setCode(e.target.value)} placeholder="6-digit code" /></>}
-          {mode !== 'forgot' && <><label htmlFor="password">{mode === 'reset' ? 'New password' : 'Password'}</label><div className="password-control"><input id="password" name="password" type={showPassword ? 'text' : 'password'} autoComplete={mode === 'reset' ? 'new-password' : 'current-password'} minLength={mode === 'reset' ? 12 : 1} maxLength={128} required value={password} disabled={busy} onChange={e => setPassword(e.target.value)} placeholder="Enter your password" /><button type="button" className="workspace-icon-button" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(value => !value)}><Icon name="eye" size={19} /></button></div></>}
+          {mode !== 'forgot' && <div className="auth-password-field">
+            <label htmlFor="password">{mode === 'reset' ? 'New password' : 'Password'}</label>
+            <div className="password-control">
+              <input id="password" name="password" type={showPassword ? 'text' : 'password'} autoComplete={mode === 'reset' ? 'new-password' : 'current-password'} minLength={mode === 'reset' ? 12 : 1} maxLength={128} required value={password} disabled={busy} onChange={e => setPassword(e.target.value)} placeholder="Enter your password" />
+              <button type="button" className="password-visibility" aria-controls="password" aria-label={showPassword ? 'Hide password' : 'Show password'} disabled={busy} onClick={() => setShowPassword(value => !value)}>
+                <Icon name={showPassword ? 'eye' : 'eye-off'} size={19} />
+              </button>
+            </div>
+          </div>}
           {mode === 'reset' && <><p className="field-hint">Use 12–128 characters.</p><label htmlFor="confirm">Confirm new password</label><input id="confirm" type="password" autoComplete="new-password" minLength={12} maxLength={128} required disabled={busy} value={confirm} onChange={e => setConfirm(e.target.value)} /></>}
+          {mode === 'login' && <ActionButton type="button" className="text-button auth-forgot-link" disabled={busy} onClick={() => switchMode('forgot')}>
+            Forgot your password?
+          </ActionButton>}
           <ActionButton className="primary" disabled={busy}>{busy ? 'Please wait…' : mode === 'login' ? 'Log in' : mode === 'forgot' ? 'Send reset code' : 'Save new password'}</ActionButton>
         </form>
-        <ActionButton className="text-button" disabled={busy} onClick={() => switchMode(mode === 'login' ? 'forgot' : 'login')}>{mode === 'login' ? 'Forgot your password?' : 'Back to login'}</ActionButton>
+        {mode !== 'login' && <ActionButton className="text-button" disabled={busy} onClick={() => switchMode('login')}>Back to login</ActionButton>}
         {mode === 'reset' && <ActionButton className="text-button" disabled={busy} onClick={requestCode}>Resend code</ActionButton>}
         <p className="account-note">Accounts are provided by the university. Only active accounts can log in.</p>
       </section>
