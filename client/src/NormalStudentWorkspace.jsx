@@ -14,6 +14,10 @@ import useSchedule from './useSchedule';
 import './WeeklySchedule.css';
 import './NormalStudentWorkspace.css';
 
+const compactCampusDateFormat = new Intl.DateTimeFormat('en-GB', {
+  timeZone: campusDateFormat.resolvedOptions().timeZone, weekday: 'short', day: 'numeric', month: 'short'
+});
+
 function ScheduleLoadStatus({ request, loadingText = 'Loading your schedule…' }) {
   if (request.loading) return <p className="muted" role="status">{loadingText}</p>;
   if (!request.error) return null;
@@ -30,8 +34,15 @@ function TodaySchedule({ request, date }) {
 
   return <section className="student-today" aria-labelledby="student-today-title">
     <div className="student-today-heading">
-      <span className="student-today-icon"><Icon name="calendar" size={21} /></span>
-      <div><h2 id="student-today-title">Today’s schedule</h2><p>Campus local time</p></div>
+      <span className="student-today-icon"><Icon name="calendar" size={18} /></span>
+      <div className="student-today-heading-copy">
+        <h2 id="student-today-title">Today’s schedule</h2>
+        <span className="student-today-date">
+          <span className="student-today-date-full">{campusDateFormat.format(date)}</span>
+          <span className="student-today-date-short">{compactCampusDateFormat.format(date)}</span>
+        </span>
+        <p>Campus local time</p>
+      </div>
     </div>
     {loading || error ? <ScheduleLoadStatus request={request} loadingText="Loading today’s schedule…" />
       : !schedule ? <p className="student-today-empty">{data?.message || 'Your schedule is not available yet.'}</p>
@@ -39,8 +50,10 @@ function TodaySchedule({ request, date }) {
           : <ol className="student-today-meetings">{meetings.map((meeting, index) => <li key={meeting.id || index}>
             <div className="student-meeting-time"><time dateTime={meeting.startTime}>{meeting.startTime}</time><span>–<time dateTime={meeting.endTime}>{meeting.endTime}</time></span></div>
             <div className="student-meeting-details"><strong>{meeting.courseCode} · {meeting.courseName}</strong>
-              <p>{meeting.type}{meeting.groupNumber != null && ` · Group ${meeting.groupNumber}`}</p>
-              <p className="student-meeting-room"><Icon name="location" size={14} />{meeting.room || 'Room unavailable'}</p>
+              <div className="student-meeting-meta">
+                <span>{meeting.type}{meeting.groupNumber != null && ` · Group ${meeting.groupNumber}`}</span>
+                <span className="student-meeting-room"><Icon name="location" size={13} />{meeting.room || 'Room unavailable'}</span>
+              </div>
             </div>
           </li>)}</ol>}
   </section>;

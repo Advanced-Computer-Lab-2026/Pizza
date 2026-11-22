@@ -1,37 +1,63 @@
 @import './StudentSwaps.css';
 
 .workspace-home-grid.workspace-home-with-schedule {
-  grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  align-items: start;
 }
 
 .student-today {
   min-width: 0;
-  padding: clamp(15px, 2.4vw, 25px);
+  padding: clamp(13px, 1.6vw, 19px);
   border: 1px solid var(--line);
-  border-radius: 17px;
+  border-top: 3px solid var(--de-red-deep);
+  border-radius: 15px;
   background: #fffefa;
+  box-shadow: var(--shadow);
 }
 
 .student-today-heading {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
 }
 
 .student-today-icon {
   display: grid;
   place-items: center;
-  width: 42px;
-  height: 42px;
+  width: 34px;
+  height: 34px;
   flex: none;
-  border-radius: 10px;
+  border-radius: 8px;
   background: #ffe7a1;
   color: #513618;
 }
 
-.student-today-heading h2 { margin: 0; font-size: 20px; }
-.student-today-heading p { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
-.student-today > p, .student-today > .student-schedule-error { margin: 16px 0 0; }
+.student-today-heading-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 9px;
+  min-width: 0;
+}
+
+.student-today-heading h2 { margin: 0; font-size: clamp(16px, 1.7vw, 19px); line-height: 1.2; }
+.student-today-heading p { flex-basis: 100%; margin: 0; color: var(--muted); font-size: 11px; }
+
+.student-today-date {
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: #f7edda;
+  color: #60431e;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+.student-today-date-short { display: none; }
+
+.student-today > p, .student-today > .student-schedule-error { margin: 12px 0 0; }
 .student-today-empty { color: var(--muted); }
 .student-schedule-error > p { margin-bottom: 10px; color: var(--de-red-deep); }
 
@@ -39,23 +65,34 @@
   display: grid;
   list-style: none;
   padding: 0;
-  margin: 14px 0 0;
+  margin: 0;
 }
 
 .student-today-meetings li {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
-  gap: 12px;
-  padding: 11px 0;
-  border-top: 1px solid var(--line);
+  align-items: start;
+  gap: 10px;
+  padding: 8px 0;
 }
 
+.student-today-meetings li + li { border-top: 1px solid var(--line); }
 .student-today-meetings li:last-child { padding-bottom: 0; }
-.student-meeting-time { color: var(--de-red-deep); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.student-meeting-time {
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: #faf0e9;
+  color: var(--de-red-deep);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .student-meeting-details { overflow-wrap: anywhere; }
 .student-meeting-details strong { display: block; font-size: 14px; }
-.student-meeting-details p { margin: 3px 0 0; color: var(--muted); font-size: 12px; }
-.student-meeting-room { display: flex; align-items: center; gap: 4px; }
+.student-meeting-meta { display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 2px; color: var(--muted); font-size: 12px; }
+.student-meeting-room { display: inline-flex; align-items: center; gap: 4px; }
 .student-meeting-room svg { flex: none; }
 
 .student-week {
@@ -149,7 +186,9 @@
 }
 
 @media (max-width: 480px) {
-  .student-today-heading h2 { font-size: 17px; }
+  .student-today-heading-copy { column-gap: 6px; }
+  .student-today-date-full { display: none; }
+  .student-today-date-short { display: inline; }
   .student-meeting-time > span { display: block; }
   .student-week-content { padding-inline: 10px; }
   .student-week-content .agenda-event { grid-template-columns: 52px minmax(0, 1fr); gap: 8px; overflow-wrap: anywhere; }
@@ -157,4 +196,8 @@
   .google-calendar-actions { width: 100%; }
   .google-calendar-actions > .primary { flex-basis: 100%; }
   .google-calendar-actions > :is(.secondary, .google-calendar-link) { flex: 1 1 auto; }
+}
+
+@media (max-width: 420px) {
+  .student-today-icon { display: none; }
 }
