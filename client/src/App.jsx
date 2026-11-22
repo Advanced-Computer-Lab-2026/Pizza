@@ -8,6 +8,7 @@ import FeedbackLayer from './ui/FeedbackLayer';
 import WorkspaceOverview from './WorkspaceOverview';
 import NotificationCenter from './NotificationCenter';
 import StaffAccountStatus from './StaffAccountStatus';
+import StudentProfileView from './StudentProfileView';
 import Breadcrumbs from './ui/Breadcrumbs';
 import { canAccessPage, isNormalStudent, navigationGroupsFor } from './workspaceNavigation';
 import { askToConfirm, showToast } from './ui/feedback';
@@ -220,6 +221,11 @@ function App() {
   const [studentsTerm, setStudentsTerm] = useState(null);
   const [selectedStudent, setSelectedStudent] = useState(null);
   const [studentHistoryOpen, setStudentHistoryOpen] = useState(false);
+  const activeStudent = tab === 'students' ? selectedStudent : null;
+  const studentName = activeStudent?.user.fullName || 'Student profile';
+  const coordinatorAdvisingStudent = profile?.role === 'Coordinator' && activeStudent?.student.studentType === 'Advising';
+  const viewingStudentHistory = coordinatorAdvisingStudent && studentHistoryOpen;
+  const studentPageTitle = activeStudent ? viewingStudentHistory ? 'Academic history' : studentName : null;
   const [assignmentAdvisorId, setAssignmentAdvisorId] = useState('');
   const [filters, setFilters] = useState({
     search: '', studentType: '', assignedAdvisor: '', major: '', semester: '', standing: '', workflowStatus: '', blockingStep: '', accountStatus: ''
@@ -861,6 +867,13 @@ function App() {
     } catch (err) { handleError(err); } finally { setBusy(false); }
   }
 
+  function closeStudentProfile() {
+    setSelectedStudent(null);
+    setStudentHistoryOpen(false);
+    setNotice('');
+    setError('');
+  }
+
   async function assignAdvisor(event) {
     event.preventDefault(); setBusy(true); setError(''); setNotice('');
     try {
@@ -980,11 +993,11 @@ function App() {
   }
 
   useEffect(() => {
-    document.title = `${profile ? pageTitles[tab] || 'Academic workspace' : 'Sign in'} · GUC`;
+    document.title = `${profile ? studentPageTitle || pageTitles[tab] || 'Academic workspace' : 'Sign in'} · GUC`;
     if (!profile) return;
     window.scrollTo({ top: 0, behavior: 'instant' });
     pageHeading.current?.focus({ preventScroll: true });
-  }, [tab, profile]);
+  }, [tab, profile, studentPageTitle]);
 
   useEffect(() => {
     const id = tab === 'courses' && courseEditorOpen ? 'course-editor' : tab === 'academicTerms' && termEditorOpen ? 'term-editor' : null;
@@ -1078,10 +1091,14 @@ function App() {
           ...(tab === 'advisingDraft' ? [{ label: 'Students', onClick: () => setTab(profile.role === 'Advisor' ? 'advisingStudents' : 'students') }] : []),
           ...(tab === 'courses' && courseEditorOpen ? [{ label: 'Course catalogue', onClick: () => setCourseEditorOpen(false) }] : []),
           ...(tab === 'academicTerms' && termEditorOpen ? [{ label: 'Academic terms', onClick: () => setTermEditorOpen(false) }] : []),
-          ...(tab !== 'home' ? [{ label: tab === 'courses' && courseEditorOpen ? selectedCourse ? 'Edit course' : 'Create course' : tab === 'academicTerms' && termEditorOpen ? selectedAcademicTerm ? 'Edit academic term' : 'Create academic term' : pageTitles[tab] }] : [])
+          ...(activeStudent ? [
+            { label: 'Students', onClick: closeStudentProfile },
+            { label: studentName, onClick: () => setStudentHistoryOpen(false) },
+            ...(viewingStudentHistory ? [{ label: 'Academic history' }] : [])
+          ] : tab !== 'home' ? [{ label: tab === 'courses' && courseEditorOpen ? selectedCourse ? 'Edit course' : 'Create course' : tab === 'academicTerms' && termEditorOpen ? selectedAcademicTerm ? 'Edit academic term' : 'Create academic term' : pageTitles[tab] }] : [])
         ]} />
-        <h1 ref={pageHeading} tabIndex={-1}>{tab === 'home' ? `${profile.role === 'Student' && profile.student?.studentType === 'Advising' ? 'Advising student' : profile.role} home` : pageTitles[tab] || 'Students'}</h1>
-        {tab !== 'home' && <p className="muted page-description">{pageDescriptions[tab] || pageDescriptions.students}</p>}</div>
+        {(!activeStudent || viewingStudentHistory) && <h1 ref={pageHeading} tabIndex={-1}>{tab === 'home' ? `${profile.role === 'Student' && profile.student?.studentType === 'Advising' ? 'Advising student' : profile.role} home` : studentPageTitle || pageTitles[tab] || 'Students'}</h1>}
+        {tab !== 'home' && !activeStudent && <p className="muted page-description">{pageDescriptions[tab] || pageDescriptions.students}</p>}</div>
 
         <Suspense fallback={<div className="workspace-page-loading" role="status"><span className="loading-spinner" aria-hidden="true" />Loading this page…</div>}>
         {normalStudent && ['home', 'registeredCourses', 'swaps'].includes(tab) ? <NormalStudentWorkspace key={profile.id} page={tab}
@@ -1966,8 +1983,8 @@ function App() {
                       </section>
                     ) :
 
-                      <section className="student-management">
-                        <section className="student-search-panel" role="search" aria-labelledby="student-search-title">
+                      <section className={activeStudent ? 'student-record-view' : 'student-management'}>
+                        {!activeStudent && <section className="student-search-panel" role="search" aria-labelledby="student-search-title">
                           <div className="student-search-heading">
                             <h2 id="student-search-title"><label htmlFor="student-search-input">Find students</label></h2>
                             <span className="term-badge"><Icon name="calendar" size={14} />
@@ -2008,9 +2025,9 @@ function App() {
                             </div>
                             <button type="submit" className="primary search-btn" disabled={busy}>Search</button>
                           </form>
-                        </section>
+                        </section>}
 
-                        <section className="student-filter-card" aria-labelledby="student-filters-title">
+                        {!activeStudent && <section className="student-filter-card" aria-labelledby="student-filters-title">
                           <div className="student-filter-heading">
                             <span className="student-filter-icon"><Icon name="filter" size={18} /></span>
                             <h2 id="student-filters-title">Filters</h2>
@@ -2191,103 +2208,68 @@ function App() {
                               </ActionButton>
                             </div>
                           </div>
-                        </section>
+                        </section>}
 
-                        {selectedStudent && studentHistoryOpen && profile.role === 'Coordinator' && selectedStudent.student.studentType === 'Advising' ? (
+                        {viewingStudentHistory ? (
                           // REQ 54: Coordinators may view any advising student's academic history.
-                          <div className="detail-view">
-                            <ActionButton className="text-button" onClick={() => setStudentHistoryOpen(false)}>← Back to student details</ActionButton>
-                            <AcademicHistory key={selectedStudent.student._id} path={'/academic-history/students/' + selectedStudent.student._id} onError={handleError} showMandatoryCandidates />
-                          </div>
-                        ) : selectedStudent ? (
-                          <div className="detail-view">
-                            <ActionButton className="text-button" onClick={() => { setSelectedStudent(null); setNotice(''); setError(''); }}>← Back to list</ActionButton>
-                            <section className="profile-card">
-                              <div className="profile-heading">
-                                <div className="avatar">{selectedStudent.user.fullName?.split(' ').map(part => part[0]).slice(0, 2).join('')}</div>
-                                <div>
-                                  <h2>{selectedStudent.user.fullName}</h2>
-                                  <p className="muted">{selectedStudent.student.studentType} student</p>
-                                  <span className={`status-badge ${selectedStudent.user.accountStatus === 'Active' ? 'badge-active' : 'badge-inactive'}`}>
-                                    {selectedStudent.user.accountStatus}
-                                  </span>
-                                </div>
-                              </div>
-                              {selectedStudent.student.studentType === 'Advising' && <AdvisingSummary studentId={selectedStudent.student._id} />}
-                              <dl className="details">
-                                <div><dt>Student ID</dt><dd>{selectedStudent.student.studentId}</dd></div>
-                                <div><dt>Current schedule</dt><dd><ActionButton type="button" className="secondary" onClick={() => {
-                                  setScheduleStudentId(selectedStudent.student.studentId); setTab('weeklySchedule'); setError(''); setNotice('');
-                                }}>View weekly schedule</ActionButton></dd></div>
-                                {selectedStudent.student.studentType === 'Advising' && profile.role === 'Coordinator' && (
-                                  <div>
-                                    <dt>Draft schedule</dt>
-                                    <dd>
-                                      <ActionButton
-                                        type="button"
-                                        className="secondary"
-                                        onClick={() => {
-                                          setAdvisingDraftStudentId(selectedStudent.student._id);
-                                          setTab('advisingDraft');
-                                          setError('');
-                                          setNotice('');
-                                        }}
-                                      >
-                                        Edit draft schedule
+                          <AcademicHistory key={activeStudent.student._id} path={'/academic-history/students/' + activeStudent.student._id} onError={handleError} showMandatoryCandidates />
+                        ) : activeStudent ? (
+                          <StudentProfileView record={activeStudent} headingRef={pageHeading} workflowStatus={displayStatus(activeStudent.student.workflowStatus)}
+                            standingClass={standingBadgeClass(activeStudent.student.academicStanding)}
+                            workflowClass={statusBadgeClass(activeStudent.student.workflowStatus)} scheduleActions={<>
+                              <ActionButton type="button" className="secondary" icon="calendar" onClick={() => {
+                                setScheduleStudentId(activeStudent.student.studentId); setTab('weeklySchedule'); setError(''); setNotice('');
+                              }}>View weekly schedule</ActionButton>
+                              {coordinatorAdvisingStudent && <>
+                                <ActionButton type="button" className="secondary" icon="edit" onClick={() => {
+                                  setAdvisingDraftStudentId(activeStudent.student._id); setTab('advisingDraft'); setError(''); setNotice('');
+                                }}>Edit draft schedule</ActionButton>
+                                <ActionButton type="button" className="secondary" icon="book" onClick={() => setStudentHistoryOpen(true)}>View academic history</ActionButton>
+                              </>}
+                            </>}>
+                              {activeStudent.student.studentType === 'Advising' && <AdvisingSummary studentId={activeStudent.student._id} />}
+                              {coordinatorAdvisingStudent && (
+                                <section className="student-profile-panel student-profile-management" aria-labelledby="student-advisor-assignment-title">
+                                  <h2 id="student-advisor-assignment-title">Advisor assignment</h2>
+                                  <form className="advisor-form" onSubmit={assignAdvisor}>
+                                    <label htmlFor="assignment-advisor">{activeStudent.student.assignedAdvisor ? 'Reassign advisor' : 'Assign advisor'}</label>
+                                    <div className="advisor-input-row">
+                                      <select id="assignment-advisor" required disabled={busy} value={assignmentAdvisorId} onChange={event => setAssignmentAdvisorId(event.target.value)}>
+                                        <option value="">Choose an active advisor</option>
+                                        {advisors.filter(advisor => advisor.accountStatus === 'Active').map(advisor => <option key={advisor.id} value={advisor.id}>{advisor.fullName} — {advisor.email}</option>)}
+                                      </select>
+                                      <ActionButton className="primary" disabled={busy || !assignmentAdvisorId || assignmentAdvisorId === activeStudent.student.assignedAdvisor?._id}>
+                                        {busy ? 'Saving…' : 'Save advisor assignment'}
                                       </ActionButton>
-                                    </dd>
-                                  </div>
-                                )}
-                                <div><dt>GUC Email</dt><dd>{selectedStudent.user.email}</dd></div>
-                                <div><dt>Major</dt><dd>{selectedStudent.student.major}</dd></div>
-                                <div><dt>Semester</dt><dd>{selectedStudent.student.currentSemester}</dd></div>
-                                <div><dt>Standing</dt><dd>{selectedStudent.student.academicStanding}</dd></div>
-                                <div><dt>Workflow Status</dt><dd>{displayStatus(selectedStudent.student.workflowStatus)}</dd></div>
-                                <div><dt>Blocking Step</dt><dd>{selectedStudent.student.blockingStep || 'None'}</dd></div>
-                                <div><dt>Account Status</dt><dd>{selectedStudent.user.accountStatus}</dd></div>
-                                {selectedStudent.student.studentType === 'Advising' && <div><dt>Assigned advisor</dt><dd>{selectedStudent.student.assignedAdvisor
-                                  ? <>{selectedStudent.student.assignedAdvisor.fullName}<br /><a href={'mailto:' + selectedStudent.student.assignedAdvisor.email}>{selectedStudent.student.assignedAdvisor.email}</a></>
-                                  : 'Not assigned'}</dd></div>}
-                                {profile.role === 'Coordinator' && selectedStudent.student.studentType === 'Advising' && <div><dt>Academic history</dt><dd>
-                                  <ActionButton type="button" className="secondary" onClick={() => setStudentHistoryOpen(true)}>View academic history</ActionButton></dd></div>}
-                              </dl>
-                              {profile.role === 'Coordinator' && selectedStudent.student.studentType === 'Advising' && (
-                                <form className="advisor-form" onSubmit={assignAdvisor}>
-                                  <label htmlFor="assignment-advisor">{selectedStudent.student.assignedAdvisor ? 'Reassign advisor' : 'Assign advisor'}</label>
-                                  <div className="advisor-input-row">
-                                    <select id="assignment-advisor" required disabled={busy} value={assignmentAdvisorId} onChange={event => setAssignmentAdvisorId(event.target.value)}>
-                                      <option value="">Choose an active advisor</option>
-                                      {advisors.filter(advisor => advisor.accountStatus === 'Active').map(advisor => <option key={advisor.id} value={advisor.id}>{advisor.fullName} — {advisor.email}</option>)}
-                                    </select>
-                                    <ActionButton className="primary" disabled={busy || !assignmentAdvisorId || assignmentAdvisorId === selectedStudent.student.assignedAdvisor?._id}>
-                                      {busy ? 'Saving…' : 'Save advisor assignment'}
-                                    </ActionButton>
-                                  </div>
-                                  {!advisors.some(advisor => advisor.accountStatus === 'Active') && <p className="field-hint">Add an active advisor from the Advisors tab first.</p>}
-                                  <p className="field-hint">Reassignment preserves the student's schedule, requests, plans and advisor history.</p>
-                                </form>
+                                    </div>
+                                    {!advisors.some(advisor => advisor.accountStatus === 'Active') && <p className="field-hint">Add an active advisor from the Advisors tab first.</p>}
+                                    <p className="field-hint">Reassignment preserves the student's schedule, requests, plans and advisor history.</p>
+                                  </form>
+                                </section>
                               )}
                               {profile.role === 'Administrator' && (
-                                <div className="status-action">
+                                <section className="student-profile-panel student-profile-management" aria-labelledby="student-account-access-title">
+                                  <h2 id="student-account-access-title">Account access</h2>
                                   <ActionButton
                                     id="toggle-account-status-btn"
-                                    className={selectedStudent.user.accountStatus === 'Active' ? 'danger' : 'primary'}
+                                    className={activeStudent.user.accountStatus === 'Active' ? 'danger' : 'primary'}
                                     disabled={busy}
-                                    onClick={() => toggleAccountStatus(selectedStudent.user.id, selectedStudent.user.accountStatus)}
+                                    onClick={() => toggleAccountStatus(activeStudent.user.id, activeStudent.user.accountStatus)}
                                   >
-                                    {selectedStudent.user.accountStatus === 'Active' ? 'Deactivate account' : 'Activate account'}
+                                    {activeStudent.user.accountStatus === 'Active' ? 'Deactivate account' : 'Activate account'}
                                   </ActionButton>
                                   <p className="field-hint">
-                                    {selectedStudent.user.accountStatus === 'Active'
+                                    {activeStudent.user.accountStatus === 'Active'
                                       ? 'Deactivating prevents login but preserves all academic, scheduling and audit history.'
                                       : 'Activating allows the user to log in again.'}
                                   </p>
-                                </div>
+                                </section>
                               )}
-                            </section>
-                            {selectedStudent.student.studentType === 'Advising' && canAccessPage(profile, 'scheduleActivity') &&
-                              <ScheduleActivityHistory key={selectedStudent.student._id} studentId={selectedStudent.student._id} />}
-                          </div>
+                              {activeStudent.student.studentType === 'Advising' && canAccessPage(profile, 'scheduleActivity') &&
+                                <Suspense fallback={<p role="status">Loading schedule activity…</p>}>
+                                  <ScheduleActivityHistory key={activeStudent.student._id} studentId={activeStudent.student._id} showFilters={false} />
+                                </Suspense>}
+                          </StudentProfileView>
                         ) : (
                           <section className="student-results" aria-labelledby="student-results-title" aria-busy={busy}>
                             <div className="student-results-heading">

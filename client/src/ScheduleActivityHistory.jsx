@@ -5,13 +5,13 @@ import { filterScheduleActivity } from './scheduleActivityFilters';
 
 const emptyFilters = { search: '', action: '', from: '', through: '' };
 
-export default function ScheduleActivityHistory({ studentId }) {
+export default function ScheduleActivityHistory({ studentId, showFilters = true }) {
   const [entries, setEntries] = useState(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [filters, setFilters] = useState(emptyFilters);
-  const invalidRange = filters.from && filters.through && filters.from > filters.through;
-  const visibleEntries = entries && filterScheduleActivity(entries, filters);
+  const invalidRange = showFilters && filters.from && filters.through && filters.from > filters.through;
+  const visibleEntries = entries && filterScheduleActivity(entries, showFilters ? filters : emptyFilters);
   useEffect(() => {
     let active = true;
     const path = studentId ? '/schedules/students/' + studentId + '/activity-history' : '/schedules/activity-history';
@@ -25,7 +25,7 @@ export default function ScheduleActivityHistory({ studentId }) {
 
   return <section className="profile-card" aria-label="Schedule activity history">
     {studentId && <h3>Schedule activity history</h3>}
-    {Boolean(entries?.length) && <div role="group" aria-label="Filter schedule activity" className="advising-filters">
+    {showFilters && Boolean(entries?.length) && <div role="group" aria-label="Filter schedule activity" className="advising-filters">
       <label>Search history<input type="search" placeholder="Student ID, staff name or GUC email"
         value={filters.search} onChange={e => setFilters({ ...filters, search: e.target.value })}/></label>
       <label>Action type<select value={filters.action} onChange={e => setFilters({ ...filters, action: e.target.value })}>
