@@ -46,6 +46,11 @@
 .workspace-welcome-copy > p:first-child { display: flex; align-items: center; gap: 7px; font-size: 13px; color: #ffedb4; margin: 0 0 14px; }
 .workspace-welcome h2 { margin: 0 0 12px; font-size: clamp(29px, 4.65vw, 56px); letter-spacing: -.055em; line-height: 1.03; color: inherit; overflow-wrap: anywhere; }
 .workspace-welcome-copy > p:nth-of-type(2) { color: #fff2e4; line-height: 1.55; font-size: 14px; margin-bottom: 0; }
+.coordinator-welcome { container-type: inline-size; }
+.coordinator-welcome .workspace-welcome-copy { width: 100%; min-width: 0; max-width: none; }
+.coordinator-welcome .workspace-welcome-copy > p { max-width: 60ch; }
+.coordinator-welcome h2 { font-size: clamp(17px, 9cqi, 56px); }
+.coordinator-welcome h2 > span { color: #ffdf77; }
 .workspace-geometry { position: absolute; inset: 0 0 0 auto; width: 39%; opacity: .85; pointer-events: none; }
 .workspace-geometry i { position: absolute; display: block; width: 78%; aspect-ratio: 1; border-radius: 50% 50% 0 0; background: #86191a; right: -27%; bottom: -40%; transform: rotate(-30deg); }
 .workspace-geometry i:nth-child(2) { right: -15%; bottom: -12%; background: transparent; border: 1px solid #ffd07887; }
@@ -120,6 +125,9 @@
   .auth-portal .auth-card { border-radius: 0 0 16px 16px; }
   .inbox-list li { grid-template-columns: auto minmax(0,1fr); }
   .inbox-list li > button { grid-column: 2; justify-self: start; }
+}
+@media (max-width: 480px) {
+  .coordinator-welcome { padding-inline: 14px; }
 }
 @media (forced-colors: active) {
   .workspace-nav .nav.active, .inbox-filters button[aria-pressed=true] { outline: 2px solid Highlight; }
