@@ -1,3 +1,4 @@
+import LoadingIndicator from './ui/LoadingIndicator';
 import ActionButton from './ui/ActionButton';
 import { useEffect, useState } from 'react';
 import { api, apiDownload, saveFile } from './api';
@@ -56,7 +57,7 @@ export default function Transcript({ path, onError }) {
   }
   return <section className="academic-history-section transcript" aria-labelledby="transcript-heading" aria-busy={!years || loading}>
     <h3 id="transcript-heading">Transcript</h3>
-    {!years && <p role="status">Loading attended academic years…</p>}
+    {!years && <LoadingIndicator label="Loading attended academic years" />}
     {years?.error && <p className="alert error" role="alert">{years.error}</p>}
     {years && !years.error && !years.list.length && <p className="muted">No attended academic years: no graded results have been recorded yet.</p>}
     {years?.list.length > 0 && <>
@@ -66,13 +67,12 @@ export default function Transcript({ path, onError }) {
             {years.list.map(value => <option key={value} value={value}>{value}</option>)}
           </select>
         </label>
-        {data && <ActionButton type="button" className="secondary" disabled={download.busy} onClick={downloadPdf}>
-          {download.busy ? 'Preparing PDF…' : `Download ${data.year} transcript (PDF)`}</ActionButton>}
+        {data && <ActionButton type="button" className="secondary" disabled={download.busy} loading={download.busy} onClick={downloadPdf}>
+          Download {data.year} transcript (PDF)</ActionButton>}
       </div>
-      {data && download.busy && <p className="muted" role="status">Preparing the {data.year} transcript PDF…</p>}
       {data && download.error && download.year === data.year &&
         <p className="alert error" role="alert">The PDF could not be downloaded: {download.error}</p>}
-      {loading && <p role="status">Loading the {year} transcript…</p>}
+      {loading && <LoadingIndicator label={`Loading the ${year} transcript`} />}
       {!loading && result?.error && <p className="alert error" role="alert">{result.error}</p>}
       {data && <div aria-live="polite">
         <p className="muted">{data.student.fullName || 'Student'} · {data.student.studentId} · {data.student.major || 'Major not recorded'} · Academic year {data.year}</p>

@@ -1,3 +1,4 @@
+import LoadingIndicator from './ui/LoadingIndicator';
 import { useEffect, useState } from 'react';
 import { api } from './api';
 import ActionButton from './ui/ActionButton';
@@ -33,7 +34,7 @@ export default function MyGraduationPlan({ onError, onBack }) {
         Refresh plan
       </ActionButton>
     </div>
-    {!result && <p role="status">Loading your graduation plan…</p>}
+    {!result && <LoadingIndicator label="Loading your graduation plan" />}
     {result?.error && <p className="alert error" role="alert">{result.error}</p>}
     {result?.data && !plan && <div className="empty" role="status">
       <h3>No accepted graduation plan yet</h3>

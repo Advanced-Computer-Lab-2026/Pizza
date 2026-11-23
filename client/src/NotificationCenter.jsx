@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import ActionButton from './ui/ActionButton';
 import Icon from './ui/Icon';
+import LoadingIndicator from './ui/LoadingIndicator';
 
 const dateFormat = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Cairo' });
 
@@ -15,7 +16,8 @@ export default function NotificationCenter({ notifications, unread, busy, nextCu
       </div>
       <ActionButton type="button" className="secondary" disabled={busy} onClick={() => onRefresh()}><Icon name="refresh" size={16} />Refresh</ActionButton>
     </div>
-    {!visible.length && <div className="inbox-empty" role="status"><Icon name="bell" size={25} /><h2>{busy ? 'Loading updates…' : unreadOnly ? 'No unread updates on this page' : 'You are all caught up'}</h2><p className="muted">{unreadOnly && nextCursor ? 'Load older notifications to see more.' : 'New university updates will appear here.'}</p></div>}
+    {!visible.length && (busy ? <LoadingIndicator label="Loading notifications" /> :
+      <div className="inbox-empty" role="status"><Icon name="bell" size={25} /><h2>{unreadOnly ? 'No unread updates on this page' : 'You are all caught up'}</h2><p className="muted">{unreadOnly && nextCursor ? 'Load older notifications to see more.' : 'New university updates will appear here.'}</p></div>)}
     <ul className="notification-list inbox-list">{visible.map(item => {
       const timestamp = new Date(item.createdAt);
       return <li className={item.isRead ? '' : 'unread'} key={item._id}>

@@ -4,6 +4,7 @@ import AdvisingSummary from './AdvisingSummary';
 import AdvisingSlotPicker from './AdvisingSlotPicker';
 import { slotFields, slotAvailability } from './slotAvailability';
 import ActionButton from './ui/ActionButton';
+import LoadingIndicator from './ui/LoadingIndicator';
 import { useEffect, useMemo, useState } from 'react';
 import { api } from './api';
 import DraftBar from './ui/DraftBar';
@@ -71,7 +72,7 @@ function DraftValidation({ studentId, body, disabled, canValidate, canProcess, b
     setAction(nextAction);
     setResult(null);
     try {
-      if (nextAction === 'check') setResult(await api(`/schedules/students/${encodeURIComponent(studentId)}/draft/validate`, { method: 'POST', body }));
+      if (nextAction === 'check') setResult(await api(`/schedules/students/${encodeURIComponent(studentId)}/draft/validate`, { method: 'POST', body, readOnly: true }));
       else await onScheduleAction(nextAction);
     } catch (error) {
       setResult({ error: error.message, issues: error.errors });
@@ -87,8 +88,8 @@ function DraftValidation({ studentId, body, disabled, canValidate, canProcess, b
         <h3 id="draft-validation-heading">{canValidate ? 'Draft validation' : 'Schedule processing'}</h3>
         {canValidate && <p className="muted">Check the current selections for issues before processing. The check includes unsaved changes and uses current academic rules and seat counts.</p>}
       </div>
-      {canValidate && <ActionButton type="button" className="secondary" disabled={Boolean(action) || disabled} onClick={() => run('check')}>
-        {action === 'check' ? 'Checking draft…' : 'Check draft for issues'}
+      {canValidate && <ActionButton type="button" className="secondary" disabled={Boolean(action) || disabled} loading={action === 'check'} onClick={() => run('check')}>
+        Check draft for issues
       </ActionButton>}
     </div>
     <div role="status" aria-atomic="true">
@@ -442,9 +443,7 @@ export default function AdvisingDraftSchedule({
           </ActionButton>
         )}
 
-        <p role="status">
-          Loading advising draft…
-        </p>
+        <LoadingIndicator label="Loading advising draft" />
       </section>
     );
   }
@@ -700,7 +699,7 @@ export default function AdvisingDraftSchedule({
           )}
         </div>
 
-        <div className="slot-availability-actions"><p className="muted">Seat counts are live availability, not a reservation until you save. Full and overlapping groups cannot be newly selected.</p><ActionButton type="button" className="secondary" disabled={saving || availabilityLoading} onClick={refreshAvailability}>{availabilityLoading ? 'Refreshing availability…' : 'Refresh seat availability'}</ActionButton></div>
+        <div className="slot-availability-actions"><p className="muted">Seat counts are live availability, not a reservation until you save. Full and overlapping groups cannot be newly selected.</p><ActionButton type="button" className="secondary" disabled={saving || availabilityLoading} loading={availabilityLoading} onClick={refreshAvailability}>Refresh seat availability</ActionButton></div>
         {availabilityMessage && <p className={`alert ${availabilityMessage.error ? 'error' : 'info'}`} role={availabilityMessage.error ? 'alert' : 'status'}>{availabilityMessage.text}</p>}
         {!!unavailableSelections.length && <p className="alert error" role="alert">{unavailableSelections.join(' ')} Choose another group or remove that component before saving.</p>}
         {!entries.length && (

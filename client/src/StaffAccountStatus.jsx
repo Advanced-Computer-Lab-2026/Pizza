@@ -54,7 +54,7 @@ export default function StaffAccountStatus({ accountId, onChange, onSessionError
     <form className="staff-account-form" onSubmit={findAccount}>
       <div><label htmlFor="staff-account-email">Staff GUC email</label><input id="staff-account-email" type="email" required value={email}
         onChange={event => { setEmail(event.target.value); setAccount(null); }} disabled={busy} /></div>
-      <ActionButton className="secondary" disabled={busy}>{busy ? 'Please wait…' : 'Find account'}</ActionButton>
+      <ActionButton className="secondary" disabled={busy} loading={busy && !account}>Find account</ActionButton>
     </form>
     {account && <div className="staff-account-result">
       <div><strong>{account.fullName}</strong><p>{account.email} · {account.role} · {account.accountStatus}</p></div>

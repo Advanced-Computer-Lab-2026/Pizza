@@ -1,3 +1,4 @@
+import LoadingIndicator from './ui/LoadingIndicator';
 import { useEffect, useState } from 'react';
 import { api } from './api';
 
@@ -8,7 +9,7 @@ export default function AdvisingSummary({ studentId }) {
     api(`/schedules/students/${encodeURIComponent(studentId)}/advising-summary`).then(data => active && setState({ data })).catch(error => active && setState({ error: error.message }));
     return () => { active = false; };
   }, [studentId]);
-  if (!state) return <p role="status">Loading academic eligibility…</p>;
+  if (!state) return <LoadingIndicator label="Loading academic eligibility" />;
   if (state.error) return <p role="alert" className="alert error">{state.error}</p>;
   const r = state.data;
   return <section className="profile-card" aria-label="Academic eligibility"><h3>Academic eligibility</h3><dl className="details">

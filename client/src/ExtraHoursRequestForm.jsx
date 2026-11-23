@@ -1,3 +1,4 @@
+import LoadingIndicator from './ui/LoadingIndicator';
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import ActionButton from './ui/ActionButton';
@@ -34,7 +35,7 @@ export default function ExtraHoursRequestForm({ studentId, onChanged }) {
     event.preventDefault();
     if (draft.blocker || busy) return;
     setBusy('review'); setResult(null);
-    try { setQuote(await api(`${base}/preview`, { method: 'POST', body: draft.body })); }
+    try { setQuote(await api(`${base}/preview`, { method: 'POST', body: draft.body, readOnly: true })); }
     catch (error) { setResult({ error: true, text: error.message }); }
     finally { setBusy(''); }
   }
@@ -55,7 +56,7 @@ export default function ExtraHoursRequestForm({ studentId, onChanged }) {
 
   if (loadError) return <div className="extra-hours-request"><p className="alert error" role="alert">{loadError}</p>
     <ActionButton type="button" className="secondary" onClick={() => setRevision(value => value + 1)}>Retry eligibility</ActionButton></div>;
-  if (!options) return <p role="status">Loading extra-hours eligibility…</p>;
+  if (!options) return <LoadingIndicator label="Loading extra-hours eligibility" />;
   const shown = options.courses.filter(course => `${course.courseCode} ${course.title}`.toLowerCase().includes(search.trim().toLowerCase()));
   return <div className="extra-hours-request" aria-busy={Boolean(busy)}>
     <p className="muted">Select whole courses for the request. Their full credit hours are billed at EGP 800/hour for new courses or EGP 1,000/hour for repeated courses. The increase above the allowance is calculated from your saved draft and requested courses.</p>
@@ -96,8 +97,8 @@ export default function ExtraHoursRequestForm({ studentId, onChanged }) {
       <p className="extra-hours-estimate" role="status">Course hours: <strong>{draft.totalHours}</strong> · Planned total: <strong>{draft.projectedTotalHours}</strong> · Allowance increase: <strong>{draft.additionalHours}</strong> · Estimated cost: <strong>{egp(draft.totalCost)}</strong></p>
       <p className="muted" id={`extra-hours-help-${studentId}`}>{draft.blocker || 'Review the itemized cost before submitting. No payment is taken when you submit.'}</p>
       <div className="draft-actions">
-        <ActionButton type="submit" className="primary" disabled={Boolean(busy || draft.blocker)} title={draft.blocker} aria-describedby={`extra-hours-help-${studentId}`}>
-          {busy === 'review' ? 'Checking eligibility…' : 'Review request'}</ActionButton>
+        <ActionButton type="submit" className="primary" disabled={Boolean(busy || draft.blocker)} loading={busy === 'review'} title={draft.blocker} aria-describedby={`extra-hours-help-${studentId}`}>
+          Review request</ActionButton>
         <ActionButton type="button" className="secondary" disabled={Boolean(busy) || !Object.keys(hours).length} onClick={reset}>Clear selection</ActionButton>
       </div>
     </form>}

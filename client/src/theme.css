@@ -180,9 +180,6 @@ input[type=checkbox], input[type=radio] { accent-color: var(--de-red); }
 .confirm-dialog::backdrop { background: #12121290; backdrop-filter: blur(3px); animation: fade-in .25s both; }
 .confirm-mark { background: var(--de-black); color: var(--de-gold); border-bottom: 3px solid var(--de-red); }
 
-/* ---------- Loading ---------- */
-.loading { display: flex; align-items: center; justify-content: center; gap: 14px; min-height: 60vh; color: var(--muted); font-weight: 600; }
-.loading-spinner { width: 28px; height: 28px; border-radius: 50%; border: 4px solid var(--de-black); border-right-color: var(--de-red); border-bottom-color: var(--de-gold); animation: spin .8s linear infinite; }
 [aria-busy=true]:not(button) { position: relative; }
 button.action-button:disabled { position: relative; }
 
@@ -198,7 +195,6 @@ button.action-button:disabled { position: relative; }
 @keyframes stripe-in { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @keyframes underline-in { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @keyframes float-ring { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(-14px, -10px); } }
-@keyframes spin { to { transform: rotate(360deg); } }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }

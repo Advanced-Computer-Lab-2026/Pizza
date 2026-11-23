@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import LoadingIndicator from './ui/LoadingIndicator';
 import { api } from './api';
 import ActionButton from './ui/ActionButton';
 import { askToConfirm } from './ui/feedback';
@@ -89,7 +90,7 @@ export default function ExtraHoursRequests({ role, onBack, onError }) {
       ← {selected ? 'Back to results' : 'Back to home'}</ActionButton>
       <ActionButton type="button" className="secondary" disabled={busy || !result} onClick={() => setRevision(value => value + 1)}>Refresh requests</ActionButton></div>
     {role === 'Student' && <p className="muted">Your Coordinator-approved requests, their itemized costs and settlement status. Approval alone does not activate additional hours or courses.</p>}
-    {!result && <p role="status">Loading {selected ? 'request details' : 'extra-hours requests'}…</p>}
+    {!result && <LoadingIndicator label={selected ? 'Loading request details' : 'Loading extra-hours requests'} />}
     {result?.error && <p className="alert error" role="alert">{result.error} <ActionButton type="button" className="secondary" onClick={() => setRevision(value => value + 1)}>Try again</ActionButton></p>}
     {actionError && <p className="alert error" role="alert">{actionError}</p>}
     {selected && request && <article className="profile-card extra-hours-detail">
@@ -131,7 +132,7 @@ export default function ExtraHoursRequests({ role, onBack, onError }) {
       <h4>Coordinator decision</h4>
       <p>{request.responseNote || (request.status === 'Withdrawn' ? 'Withdrawn before review.' : request.resolvedAt ? request.coordinatorDecision : 'Awaiting a Coordinator decision.')}</p>
       <h4>Decision and settlement history</h4>
-      {history?.key !== detailKey ? <p>Loading history…</p> : history.error ? <p role="alert">{history.error}</p> : !history.rows.length ? <p className="muted">No history recorded yet.</p> :
+      {history?.key !== detailKey ? <LoadingIndicator label="Loading history" /> : history.error ? <p role="alert">{history.error}</p> : !history.rows.length ? <p className="muted">No history recorded yet.</p> :
         <ol>{history.rows.map(event => <li key={event._id}>{date(event.createdAt)} · {event.action.replace(/^ExtraHour/, '').replace(/([a-z])([A-Z])/g, '$1 $2')}
           {event.newStatus && ' · ' + (labels[event.newStatus] || event.newStatus)}{event.performedBy?.fullName && ' · ' + event.performedBy.fullName}{event.note && ' · ' + event.note}</li>)}</ol>}
       {role === 'Advisor' && request.status === 'Pending' && <ActionButton className="secondary" disabled={busy} onClick={withdraw}>Withdraw request</ActionButton>}

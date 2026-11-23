@@ -27,7 +27,6 @@
 .workspace-page-heading h1 { font-size: clamp(28px, 3.4vw, 44px); letter-spacing: -.045em; line-height: 1.08; margin: 0; }
 .workspace-page-heading h1:focus { outline: none; box-shadow: none; }
 .workspace-page-heading .page-description { margin: 9px 0 0; font-size: 14px; }
-.workspace-page-loading { display: flex; align-items: center; gap: 12px; min-height: 100px; color: var(--muted); }
 .account-content th { background: #efede6; color: var(--ink); border-bottom: 1px solid #dad5c8; }
 .account-content tbody tr { animation: none; }
 .account-content tbody tr:hover td { background: #fff9ec; }

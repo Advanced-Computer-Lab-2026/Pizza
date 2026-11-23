@@ -1,3 +1,4 @@
+import LoadingIndicator from './ui/LoadingIndicator';
 import ActionButton from './ui/ActionButton';
 import { useEffect, useState } from 'react';
 import { api } from './api';
@@ -153,7 +154,7 @@ export default function CourseOfferingsView({ onError, draftOwner }) {
       <ActionButton type="button" className="secondary" disabled={deleting} onClick={() => { setOfferingId(''); setOffering(null); setDetailError(''); setDeleteError(''); }}>Back to term offerings</ActionButton>
       <ActionButton type="button" className="secondary" disabled={Boolean(loadingDetails || deleting)} onClick={() => { setOffering(null); setDetailError(''); setDeleteError(''); setDetailRefresh(value => value + 1); }}>Refresh details</ActionButton>
     </div>
-    {loadingDetails && <p role="status">Loading offering details…</p>}
+    {loadingDetails && <LoadingIndicator label="Loading offering details" />}
     {detailError && <p className="alert error" role="alert">{detailError}</p>}
     {deleteError && <p className="alert error" role="alert">{deleteError}</p>}
     {publicationError && <p className="alert error" role="alert">{publicationError}</p>}
@@ -228,13 +229,15 @@ export default function CourseOfferingsView({ onError, draftOwner }) {
       <ActionButton type="button" className="secondary" disabled={!termId || offerings === null} onClick={refreshList}>Refresh offerings</ActionButton>
       <ActionButton type="button" className="secondary" disabled={terms === null} onClick={() => { chooseTerm(''); setTerms(null); setTermError(''); setTermRefresh(value => value + 1); }}>Refresh terms</ActionButton>
     </div>
-    {terms === null && <p role="status">Loading academic terms…</p>}
+    {terms === null && <LoadingIndicator label="Loading academic terms" />}
     {termError && <p className="alert error" role="alert">{termError}</p>}
     {terms?.length === 0 && !termError && <div className="empty"><h2>No academic terms yet</h2><p>Create an academic term, then refresh the terms here.</p></div>}
     {Boolean(terms?.length) && !termId && <div className="empty"><h2>Choose an academic term</h2><p>View its published offerings and unpublished drafts.</p></div>}
     {termId && <><div className="catalogue-filter"><label>Search offerings<input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Course code, title or instructor" /></label><label>Publication status<select value={publication} onChange={event => setPublication(event.target.value)}><option value="">All statuses</option><option value="published">Published</option><option value="draft">Unpublished draft</option></select></label><ActionButton type="button" className="secondary" onClick={() => { setQuery(''); setPublication(''); }}>Clear filters</ActionButton></div>
-      <div className="list-heading"><span>{termLabel(selectedTerm)}</span><span role="status">{offerings === null ? 'Loading…' : `${filteredOfferings.length} of ${offerings.length} offerings`}</span></div>
-      {offerings === null && <p role="status">Loading course offerings…</p>}
+      <div className="list-heading"><span>{termLabel(selectedTerm)}</span>
+        {offerings !== null && <span role="status">{filteredOfferings.length} of {offerings.length} offerings</span>}
+      </div>
+      {offerings === null && <LoadingIndicator label="Loading course offerings" />}
       {listError && <p className="alert error" role="alert">{listError}</p>}
       {offerings?.length === 0 && !listError && <div className="empty"><h2>No offerings for this term</h2><p>Create a course offering from the catalogue or duplicate offerings from a previous term.</p></div>}
       {Boolean(offerings?.length) && !filteredOfferings.length && <div className="empty"><h2>No matching offerings</h2><p>Try another course code, title, instructor or publication status.</p><ActionButton type="button" className="secondary" onClick={() => { setQuery(''); setPublication(''); }}>Clear filters</ActionButton></div>}

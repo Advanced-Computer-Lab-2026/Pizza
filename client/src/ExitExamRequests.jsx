@@ -1,3 +1,4 @@
+import LoadingIndicator from './ui/LoadingIndicator';
 import { useEffect, useState } from 'react';
 import { api } from './api';
 import ActionButton from './ui/ActionButton';
@@ -61,7 +62,7 @@ export default function ExitExamRequests({ role, studentId, onBack, onError, ref
     <p className="muted">{role === 'Coordinator' ? 'Review the Advisor’s explanation and provide a response note when approving or rejecting a pending request.' : 'Only requests submitted by your account are shown.'}</p>
     {(error || (!loading && (selected ? details?.error : result?.error))) && <p className="alert error" role="alert">{error || (selected ? details?.error : result?.error)}</p>}
     {notice && <p className="alert success" role="status">{notice}</p>}
-    {loading && <p role="status">Loading exit-exam requests…</p>}
+    {loading && <LoadingIndicator label="Loading exit-exam requests" />}
     {request && <section className="profile-card">
       <h3>{request.course.courseCode || 'Unavailable course'} · {request.course.title}</h3>
       <dl className="details">

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import ActionButton from './ui/ActionButton';
+import LoadingIndicator from './ui/LoadingIndicator';
 import Icon from './ui/Icon';
 import WorkspaceOverview from './WorkspaceOverview';
 import RegisteredCourses from './RegisteredCourses';
@@ -14,8 +15,8 @@ import useSchedule from './useSchedule';
 import './WeeklySchedule.css';
 import './NormalStudentWorkspace.css';
 
-function ScheduleLoadStatus({ request, loadingText = 'Loading your schedule…' }) {
-  if (request.loading) return <p className="muted" role="status">{loadingText}</p>;
+function ScheduleLoadStatus({ request, label = 'Loading your schedule' }) {
+  if (request.loading) return <LoadingIndicator label={label} />;
   if (!request.error) return null;
   return <div className="student-schedule-error">
     <p role="alert">{request.error}</p>
@@ -40,7 +41,7 @@ function TodaySchedule({ request, date }) {
       </span>}
     </header>
     <div className="student-today-body">
-      {loading || error ? <ScheduleLoadStatus request={request} loadingText="Loading today’s schedule…" />
+      {loading || error ? <ScheduleLoadStatus request={request} label="Loading today’s schedule" />
         : !schedule ? <p>{data?.message || 'Your schedule is not available yet.'}</p>
           : meetings.length === 0 ? <p>No classes scheduled today.</p>
             : <ol className="student-today-meetings" role="list">{meetings.map((meeting, index) => <li key={meeting.id || index} data-meeting-type={meeting.type}>
@@ -117,7 +118,7 @@ export default function NormalStudentWorkspace({ page, profile, onNavigate, onEr
   const request = useSchedule('/schedules/me', onError, page);
   if (page === 'swaps') return <StudentSwaps request={request} onError={onError} />;
   if (page === 'registeredCourses') return request.loading || request.error
-    ? <ScheduleLoadStatus request={request} loadingText="Loading your registered courses…" />
+    ? <ScheduleLoadStatus request={request} label="Loading your registered courses" />
     : <RegisteredCourses standalone registration={request.data?.schedule?.registeredCourses} emptyMessage={request.data?.message} />;
 
   const scheduleStatus = formatScheduleStatus(request.data?.schedule?.status ?? profile.student?.scheduleStatus);

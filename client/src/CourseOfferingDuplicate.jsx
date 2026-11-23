@@ -33,7 +33,7 @@ export default function CourseOfferingDuplicate({ terms, initialTarget = '', onB
     if (!source || !target || pending.current) return;
     pending.current = true; setBusy('preview'); setError(''); setPreview(null);
     try {
-      const data = await api('/course-offerings/duplicate/preview', { method: 'POST', body: { sourceTerm: source._id, targetTerm: target._id } });
+      const data = await api('/course-offerings/duplicate/preview', { method: 'POST', body: { sourceTerm: source._id, targetTerm: target._id }, readOnly: true });
       if (mounted.current) setPreview(data);
     } catch (err) { if (mounted.current) { setError(err.message); if (err.status === 401) onError?.(err); } }
     finally { pending.current = false; if (mounted.current) setBusy(''); }
@@ -74,7 +74,7 @@ export default function CourseOfferingDuplicate({ terms, initialTarget = '', onB
       <div className="duplication-policy"><strong>Every copy starts as an unpublished draft.</strong>
         <p>Courses, instructors, eligible groups, meetings, rooms and maximum capacities are copied. Assigned students start at zero and remaining seats equal maximum capacity. Enrollments, schedules, requests and activity history are excluded.</p>
         <p>Courses already offered in the target term are skipped. Unavailable catalogue courses are listed and excluded. Room and instructor conflicts are flagged for review.</p></div>
-      <div className="offering-actions"><ActionButton className="primary" type="submit" disabled={!source || Boolean(busy)} title={!source ? 'Choose a target term, source year and source season.' : undefined}>{busy === 'preview' ? 'Loading preview…' : preview ? 'Refresh preview' : 'Preview duplication'}</ActionButton>
+      <div className="offering-actions"><ActionButton className="primary" type="submit" disabled={!source || Boolean(busy)} loading={busy === 'preview'} title={!source ? 'Choose a target term, source year and source season.' : undefined}>{preview ? 'Refresh preview' : 'Preview duplication'}</ActionButton>
         <ActionButton className="secondary" type="button" disabled={Boolean(busy)} onClick={onBack}>Cancel</ActionButton></div>
     </form>}
     {error && <p className="alert error" role="alert">{error} Preview again to check the latest source and target.</p>}

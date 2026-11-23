@@ -1,3 +1,4 @@
+import LoadingIndicator from './ui/LoadingIndicator';
 import { useEffect, useState } from 'react';
 import { api } from './api';
 import ActionButton from './ui/ActionButton';
@@ -39,7 +40,7 @@ export default function StudentExitExamRequests({ onBack, onError }) {
     <div className="list-heading"><h2>My exit-exam requests</h2><ActionButton type="button" className="secondary" disabled={loading}
       onClick={() => setRevision(n => n + 1)}>Refresh status</ActionButton></div>
     <p className="muted">Exit-exam requests submitted for you by an Advisor, with their status and the Coordinator’s response. This page is read-only.</p>
-    {loading && <p role="status">Loading your exit-exam requests…</p>}
+    {loading && <LoadingIndicator label="Loading your exit-exam requests" />}
     {current?.error && <p className="alert error" role="alert">{current.error}</p>}
     {request && <section className="profile-card">
       <h3>{request.course.courseCode || 'Unavailable course'} · {request.course.title || 'Course details unavailable'}</h3>

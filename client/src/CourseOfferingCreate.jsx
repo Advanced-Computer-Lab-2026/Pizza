@@ -1,3 +1,4 @@
+import LoadingIndicator from './ui/LoadingIndicator';
 import ActionButton from './ui/ActionButton';
 import { useEffect, useState } from 'react';
 import { api } from './api';
@@ -72,7 +73,7 @@ export default function CourseOfferingCreate({ onError, offering, slotId, onSave
   const selectedTerm = options.terms.find(term => term._id === form.term);
   const unavailable = !editing && (!options.courses.length || !options.terms.length || !options.instructors.length);
   const hasAssignments = editing && offering.slots.some(slot => slot.assignedCount > 0);
-  const invalidReason = checkingResources ? 'Checking existing room and instructor schedules…' : resources?.term === form.term && resources.error ? 'The conflict check could not load. Refresh choices before saving.' : clashes.length ? 'Resolve the meeting conflicts listed below.' : unavailable ? 'Create a catalogue course and academic term, then add an active instructor.'
+  const invalidReason = resources?.term === form.term && resources.error ? 'The conflict check could not load. Refresh choices before saving.' : clashes.length ? 'Resolve the meeting conflicts listed below.' : unavailable ? 'Create a catalogue course and academic term, then add an active instructor.'
     : !form.course || !form.term ? 'Choose a course and academic term.'
       : !editing && !selectedCourse?.recommendedSemester ? 'The selected course needs a recommended semester in the catalogue.'
         : !form.instructors.length ? 'Select at least one instructor.'
@@ -107,7 +108,9 @@ export default function CourseOfferingCreate({ onError, offering, slotId, onSave
   }
 
   async function submit(event) {
-    event.preventDefault(); setError(''); setCreated(null);
+    event.preventDefault();
+    if (checkingResources) return;
+    setError(''); setCreated(null);
     if (invalidReason) { showToast(invalidReason, 'error'); return; }
     if (!form.instructors.length) { setError('Select at least one instructor.'); return; }
     setSaving(true);
@@ -141,14 +144,14 @@ export default function CourseOfferingCreate({ onError, offering, slotId, onSave
     } finally { setSaving(false); }
   }
 
-  return <section className="offering-create" aria-busy={loading || saving}>
+  return <section className="offering-create" aria-busy={loading || checkingResources || saving}>
     <div className="list-heading">
       <span>{editing ? 'Update saved details. Assigned counts and remaining seats are calculated by the system.' : 'Create an offering from an existing course and academic term.'}</span>
       <ActionButton type="button" className="secondary" disabled={loading || saving} onClick={() => { setLoading(true); setRefresh(value => value + 1); }}>Refresh choices</ActionButton>
     </div>
     {error && <p className="alert error" role="alert">{error}</p>}
     {editing && error.includes('offering changed') && <ActionButton type="button" className="secondary" onClick={onReload}>Reload latest offering</ActionButton>}
-    {loading && <p role="status">Loading courses, terms and instructors…</p>}
+    {loading && <LoadingIndicator label="Loading courses, terms and instructors" />}
     {!loading && unavailable && <p className="alert error">Create at least one catalogue course and academic term, and ensure an active GUC staff account exists before creating an offering.</p>}
     {created && <div className="offering-summary">
       <p className="alert success" role="status">{created.course.courseCode} created for {created.term.year} {created.term.season} as an unpublished draft.</p>
@@ -164,7 +167,7 @@ export default function CourseOfferingCreate({ onError, offering, slotId, onSave
       </table></div>
     </div>}
     <DraftBar controller={localDraft} value={form} onRestore={setForm} disabled={loading || saving}/>
-    {checkingResources && <p className="field-hint" role="status">Checking room and instructor availability for this term…</p>}
+    {checkingResources && <LoadingIndicator label="Checking room and instructor availability for this term" />}
     {resources?.term === form.term && resources.error && <p className="alert error" role="alert">{resources.error} Use Refresh choices to retry the conflict check.</p>}
     {clashes.length > 0 && <section className="alert error" role="status"><strong>Scheduling conflicts</strong><p>Resolve these room, instructor or group overlaps before saving. Final availability is checked again when you submit.</p><ul>{clashes.map(clash => <li key={clash}>{clash}</li>)}</ul></section>}
     <form onSubmit={submit}>
@@ -239,7 +242,7 @@ export default function CourseOfferingCreate({ onError, offering, slotId, onSave
           {!editing && <ActionButton type="button" className="secondary" onClick={() => setForm({ ...form, slots: [...form.slots, newSlot()] })}>Add lecture / tutorial / lab group</ActionButton>}
           <ActionButton type="button" className="secondary" onClick={() => { setForm(editing ? editForm(offering, slotId) : newForm()); setError(''); setCreated(null); }}>{editing ? 'Reset changes' : 'Clear form'}</ActionButton>
           {onCancel && <ActionButton type="button" className="secondary" onClick={onCancel}>{editing ? 'Cancel editing' : 'Cancel and return to catalogue'}</ActionButton>}
-          <ActionButton type="submit" className="primary" disabled={Boolean(invalidReason) || saving} title={invalidReason || undefined} aria-describedby={invalidReason ? 'offering-save-reason' : undefined}>{saving ? (editing ? 'Saving…' : 'Creating…') : editing ? 'Save changes' : 'Create unpublished offering'}</ActionButton>
+          <ActionButton type="submit" className="primary" disabled={checkingResources || Boolean(invalidReason) || saving} aria-busy={checkingResources} title={invalidReason || undefined} aria-describedby={invalidReason ? 'offering-save-reason' : undefined}>{saving ? (editing ? 'Saving…' : 'Creating…') : editing ? 'Save changes' : 'Create unpublished offering'}</ActionButton>
         </div>
         {invalidReason && <p className="field-hint" id="offering-save-reason">{invalidReason}</p>}
       </fieldset>

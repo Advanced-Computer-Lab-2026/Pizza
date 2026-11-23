@@ -1,3 +1,4 @@
+import LoadingIndicator from './ui/LoadingIndicator';
 import { useEffect, useState } from 'react';
 import { api, saveFile } from './api';
 import { scheduleActivityCsv } from './scheduleActivityExport';
@@ -47,7 +48,7 @@ export default function ScheduleActivityHistory({ studentId, showFilters = true 
       setError('');
       setAttempt(value => value + 1);
     }}>Try again</button></div>
-      : !entries ? <p role="status">Loading schedule activity…</p>
+      : !entries ? <LoadingIndicator label="Loading schedule activity" />
       : !entries.length ? <p>No processing or reopening actions recorded yet.</p>
       : invalidRange ? <p role="alert">Choose a through date on or after the from date.</p>
       : !visibleEntries.length ? <p role="status">No schedule activity matches these filters.</p>

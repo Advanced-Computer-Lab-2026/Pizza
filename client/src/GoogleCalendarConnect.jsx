@@ -3,6 +3,7 @@ import { useEffect, useId, useState } from 'react';
 import { api } from './api';
 import ActionButton from './ui/ActionButton';
 import Icon from './ui/Icon';
+import LoadingIndicator from './ui/LoadingIndicator';
 
 export default function GoogleCalendarConnect({ compact = false }) {
   const headingId = useId();
@@ -84,9 +85,8 @@ export default function GoogleCalendarConnect({ compact = false }) {
       <span className="google-calendar-icon"><Icon name="calendar" size={21} /></span>
       <div>
         <h3 id={headingId}>Google Calendar</h3>
-        {(loading || connected || !error) && <p className="google-calendar-status" role="status">
-          {loading ? 'Checking connection…' : connected ? accountEmail || 'Connected' : 'Not connected'}
-        </p>}
+        {loading ? <LoadingIndicator label="Checking Google Calendar connection" variant="inline" /> :
+          (connected || !error) && <p className="google-calendar-status" role="status">{connected ? accountEmail || 'Connected' : 'Not connected'}</p>}
       </div>
     </div>
     {!loading && <div className="google-calendar-actions">
@@ -112,13 +112,10 @@ export default function GoogleCalendarConnect({ compact = false }) {
       <div>
         <h3>Google Calendar</h3>
 
-        <p>
-          {loading
-            ? 'Checking connection…'
-            : connected
+        {loading ? <LoadingIndicator label="Checking Google Calendar connection" /> :
+          <p>{connected
               ? accountEmail ? `Connected to ${accountEmail}.` : 'Your Google account is connected. Sync to show its address.'
-              : 'Connect Google Calendar to synchronize your university schedule.'}
-        </p>
+              : 'Connect Google Calendar to synchronize your university schedule.'}</p>}
         {connected && <p className="muted">Sync uses this saved connection. To use another Google account, choose Change Google account.</p>}
         <p className="muted">On Google's consent screen, select the Calendar access permission before continuing.</p>
         {connected && calendarUrl && <p><a href={calendarUrl} target="_blank" rel="noreferrer">Open connected Google Calendar</a></p>}

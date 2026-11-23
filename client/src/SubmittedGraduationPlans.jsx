@@ -1,3 +1,4 @@
+import LoadingIndicator from './ui/LoadingIndicator';
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import ActionButton from './ui/ActionButton';
@@ -206,7 +207,7 @@ export default function SubmittedGraduationPlans({ role, onError }) {
         ← Back to submitted plans
       </ActionButton>
       <div className="list-heading"><h2>Graduation plan details</h2></div>
-      {!details && !detailError && <p role="status">Loading graduation-plan details…</p>}
+      {!details && !detailError && <LoadingIndicator label="Loading graduation-plan details" />}
       {detailError && <div className="alert error" role="alert">{detailError}</div>}
       {details && <article className="profile-card submitted-plan-detail">
         <h3>{studentLabel(details.student)}</h3>
@@ -312,7 +313,7 @@ export default function SubmittedGraduationPlans({ role, onError }) {
         <ActionButton type="button" className="text-button" onClick={() => setDecisionOutcome(null)}>Dismiss</ActionButton>
       </div>}
       {error && <div className="alert error" role="alert">{error}</div>}
-      {loading && <p role="status">Loading submitted graduation plans…</p>}
+      {loading && <LoadingIndicator label="Loading submitted graduation plans" />}
       {!loading && !error && plans.length === 0 && <div className="empty">
         <h2>{role === 'Coordinator' && (search || Object.values(filters).some(Boolean)) ? 'No matching submitted graduation plans' : 'No submitted graduation plans'}</h2>
         <p>{role === 'Coordinator' && (search || Object.values(filters).some(Boolean))
@@ -332,8 +333,8 @@ export default function SubmittedGraduationPlans({ role, onError }) {
         </table>
       </div>}
       {!loading && hasMore && <div className="submitted-plans-more">
-        <ActionButton type="button" className="secondary" disabled={loadingMore} onClick={loadMore}>
-          {loadingMore ? 'Loading more plans…' : 'Load more plans'}
+        <ActionButton type="button" className="secondary" disabled={loadingMore} loading={loadingMore} onClick={loadMore}>
+          Load more plans
         </ActionButton>
       </div>}
     </>}

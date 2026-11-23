@@ -1,5 +1,6 @@
 import AdvisingSummary from './AdvisingSummary';
 import ActionButton from './ui/ActionButton';
+import LoadingIndicator from './ui/LoadingIndicator';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { googleCalendarError } from './googleCalendarFeedback';
@@ -1039,7 +1040,7 @@ function App() {
   useEffect(() => { if (!loading && error) showToast(error, 'error'); }, [error, loading]);
   useEffect(() => { if (!loading && notice) showToast(notice, 'success'); }, [notice, loading]);
 
-  if (loading) return <main className="loading" role="status"><span className="loading-spinner" aria-hidden="true" />Opening your account…</main>;
+  if (loading) return <main className="portal-loading-screen"><LoadingIndicator label="Opening your account" variant="page" /></main>;
 
   return <div className={profile ? 'portal has-workspace' : 'portal auth-portal'}>
     <FeedbackLayer />
@@ -1084,7 +1085,7 @@ function App() {
           {mode === 'login' && <ActionButton type="button" className="text-button auth-forgot-link" disabled={busy} onClick={() => switchMode('forgot')}>
             Forgot your password?
           </ActionButton>}
-          <ActionButton className="primary" disabled={busy}>{busy ? 'Please wait…' : mode === 'login' ? 'Log in' : mode === 'forgot' ? 'Send reset code' : 'Save new password'}</ActionButton>
+          <ActionButton className="primary" disabled={busy} loading={busy}>{mode === 'login' ? 'Log in' : mode === 'forgot' ? 'Send reset code' : 'Save new password'}</ActionButton>
         </form>
         {mode !== 'login' && <ActionButton className="text-button" disabled={busy} onClick={() => switchMode('login')}>Back to login</ActionButton>}
         {mode === 'reset' && <ActionButton className="text-button" disabled={busy} onClick={requestCode}>Resend code</ActionButton>}
@@ -1117,7 +1118,7 @@ function App() {
         {(!activeStudent || viewingStudentHistory) && <h1 ref={pageHeading} tabIndex={-1}>{tab === 'home' ? `${profile.role === 'Student' && profile.student?.studentType === 'Advising' ? 'Advising student' : profile.role} home` : studentPageTitle || pageTitles[tab] || 'Students'}</h1>}
         {tab !== 'home' && tab !== 'profile' && !activeStudent && <p className="muted page-description">{pageDescriptions[tab] || pageDescriptions.students}</p>}</div>
 
-        <Suspense fallback={<div className="workspace-page-loading" role="status"><span className="loading-spinner" aria-hidden="true" />Loading this page…</div>}>
+        <Suspense fallback={<LoadingIndicator label="Loading this page" variant="page" />}>
         {normalStudent && ['home', 'registeredCourses', 'swaps'].includes(tab) ? <NormalStudentWorkspace key={profile.id} page={tab}
           profile={profile} onNavigate={navigateWorkspace} onError={handleError} formatScheduleStatus={displayStatus} /> :
           tab === 'myExitExams' && canAccessPage(profile, tab) ? <StudentExitExamRequests key={profile.id} onError={handleError} onBack={() => setTab('home')} /> :
@@ -1148,7 +1149,7 @@ function App() {
               {tab === 'createOffering' ? <CourseOfferingCreate draftOwner={profile.id} onError={handleError} onCancel={() => { setTab('courses'); loadCourses(); }} /> : <CourseOfferingsView draftOwner={profile.id} onError={handleError} />}
             </> : tab === 'standardSchedules' ? <ScheduleTemplatesView draftOwner={profile.id} onError={handleError} /> : tab === 'home' ? <WorkspaceOverview
               profile={profile} onNavigate={navigateWorkspace} unread={unread} scheduleStatus={displayStatus(profile.student?.scheduleStatus)}>
-                {profile.role === 'Coordinator' && <Suspense fallback={<p className="workspace-page-loading" role="status">Loading pending work…</p>}>
+                {profile.role === 'Coordinator' && <Suspense fallback={<LoadingIndicator label="Loading pending work" variant="page" />}>
                   <PendingWorkDashboard />
                 </Suspense>}
               </WorkspaceOverview> : tab === 'profile' ? <MyProfileView profile={profile}
@@ -1183,7 +1184,7 @@ function App() {
                         </ActionButton>
                       </div>
 
-                      {lookupBusy && <p className="field-hint">Looking up staff member…</p>}
+                      {lookupBusy && <LoadingIndicator label="Looking up staff member" />}
                       {lookupError && <p className="field-hint" style={{ color: 'var(--danger)' }}>{lookupError}</p>}
 
                       {lookupUser && (
@@ -1517,7 +1518,7 @@ function App() {
                         <span className="catalogue-count" role="status">{visibleAcademicTerms.length} of {academicTerms.length} terms</span>
                       </div>
 
-                      {termListLoading ? <p role="status">Loading academic terms…</p> : !visibleAcademicTerms.length ? (
+                      {termListLoading ? <LoadingIndicator label="Loading academic terms" /> : !visibleAcademicTerms.length ? (
                         <div className="empty">
                           <h2>{academicTerms.length ? 'No matching terms' : 'No academic terms found'}</h2>
                           <p>{academicTerms.length ? 'Try another code, year or season.' : 'Create an academic term to get started.'}</p>
@@ -1909,7 +1910,7 @@ function App() {
                           </label>
                           <span className="catalogue-count" role="status">{visibleCourses.length} of {courses.length} courses</span>
                         </div>
-                        {courseListLoading ? <p role="status">Loading course catalogue…</p> : !visibleCourses.length ? (
+                        {courseListLoading ? <LoadingIndicator label="Loading course catalogue" /> : !visibleCourses.length ? (
                           <div className="empty">
                             <h2>{courses.length ? 'No matching courses' : 'No courses found'}</h2>
                             <p>{courses.length ? 'Try another search or course type.' : 'The course catalogue is currently empty.'}</p>
@@ -2281,7 +2282,7 @@ function App() {
                                 </section>
                               )}
                               {activeStudent.student.studentType === 'Advising' && canAccessPage(profile, 'scheduleActivity') &&
-                                <Suspense fallback={<p role="status">Loading schedule activity…</p>}>
+                                <Suspense fallback={<LoadingIndicator label="Loading schedule activity" />}>
                                   <ScheduleActivityHistory key={activeStudent.student._id} studentId={activeStudent.student._id} showFilters={false} />
                                 </Suspense>}
                           </StudentProfileView>
@@ -2289,9 +2290,8 @@ function App() {
                           <section className="student-results" aria-labelledby="student-results-title" aria-busy={busy}>
                             <div className="student-results-heading">
                               <h2 id="student-results-title">Results</h2>
-                              <span className="results-count-badge" role="status">
-                                {busy ? 'Loading students…' : `${students.length} ${students.length === 1 ? 'student' : 'students'} shown`}
-                              </span>
+                              {busy ? <LoadingIndicator label="Loading students" variant="inline" /> :
+                                <span className="results-count-badge" role="status">{students.length} {students.length === 1 ? 'student' : 'students'} shown</span>}
                             </div>
                             {students.length > 0 && <>
                               <p className="student-results-scroll-hint">Scroll for more columns</p>

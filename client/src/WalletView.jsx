@@ -1,3 +1,4 @@
+import LoadingIndicator from './ui/LoadingIndicator';
 import ActionButton from './ui/ActionButton';
 import { useEffect, useState } from 'react';
 import { api } from './api';
@@ -41,7 +42,7 @@ export default function WalletView({ onError }) {
       <ActionButton type="button" className="secondary" disabled={loading} onClick={() =>
         setRequest(current => ({ cursor: null, revision: current.revision + 1 }))}>Refresh</ActionButton>
     </div>
-    {loading && <p role="status">Loading wallet…</p>}
+    {loading && <LoadingIndicator label="Loading wallet" />}
     {!loading && result?.error && <p className="alert error" role="alert">{result.error}</p>}
     {data && (!data.wallet ? <p className="empty" role="status">{data.message}</p> : <>
       <p className="wallet-balance">{money(data.wallet.balance, currency)}</p>

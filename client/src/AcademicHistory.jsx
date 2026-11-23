@@ -1,3 +1,4 @@
+import LoadingIndicator from './ui/LoadingIndicator';
 import ActionButton from './ui/ActionButton';
 import { useEffect, useState } from 'react';
 import { api } from './api';
@@ -53,7 +54,7 @@ export default function AcademicHistory({ path, onError, showMandatoryCandidates
     <div className="list-heading"><h2>Academic history</h2>
       <ActionButton type="button" className="secondary" disabled={loading} onClick={() => setRevision(value => value + 1)}>Refresh</ActionButton>
     </div>
-    {loading && <p role="status">Loading academic history…</p>}
+    {loading && <LoadingIndicator label="Loading academic history" />}
     {!loading && result?.error && <p className="alert error" role="alert">{result.error}</p>}
     {data && <>
       <section className="profile-card academic-summary" aria-label="Academic summary">

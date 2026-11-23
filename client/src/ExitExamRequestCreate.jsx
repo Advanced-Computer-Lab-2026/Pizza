@@ -1,3 +1,4 @@
+import LoadingIndicator from './ui/LoadingIndicator';
 import { useEffect, useState } from 'react';
 import { api } from './api';
 import ActionButton from './ui/ActionButton';
@@ -35,7 +36,7 @@ export default function ExitExamRequestCreate({ studentId, onBack, onError }) {
     <div className="list-heading"><h2>Request an exit exam</h2><ActionButton type="button" className="secondary" disabled={loading || busy}
       onClick={() => { setRevision(n => n + 1); setError(''); }}>Refresh eligibility</ActionButton></div>
     <p className="muted">The student needs exactly one remaining failed course that cannot be repeated in the next Winter, Spring or Summer term. An unattended course alone does not qualify.</p>
-    {loading && <p role="status">Checking the student’s remaining failed courses and repeat placements…</p>}
+    {loading && <LoadingIndicator label="Checking the student’s remaining failed courses and repeat placements" />}
     {(error || (!loading && result?.error)) && <p className="alert error" role="alert">{error || result.error}</p>}
     {!loading && result?.error && planId && <ActionButton type="button" className="secondary" onClick={() => { setPlanId(''); setError(''); }}>Check without the unavailable draft</ActionButton>}
     {notice && <p className="alert success" role="status">{notice}</p>}

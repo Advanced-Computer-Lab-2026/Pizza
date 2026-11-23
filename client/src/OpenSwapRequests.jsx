@@ -1,3 +1,4 @@
+import LoadingIndicator from './ui/LoadingIndicator';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
 import { askToConfirm } from './ui/feedback';
@@ -78,7 +79,7 @@ export default function OpenSwapRequests({ onError, onCompleted }) {
         <p className="muted">Only requests you are eligible to complete are shown. Requesters remain anonymous.</p></div>
       <button type="button" onClick={refresh} disabled={loading}>Refresh requests</button>
     </div>
-    {loading && <p role="status">Checking open swap requests…</p>}
+    {loading && <LoadingIndicator label="Checking open swap requests" />}
     {!loading && error && <div role="alert" className="alert error">{error} <button type="button" onClick={refresh}>Try again</button></div>}
     {!loading && !error && requests.length === 0 && <p role="status">{data?.message || 'No eligible open swap requests are available.'}</p>}
     {!loading && !error && requests.length > 0 && <>

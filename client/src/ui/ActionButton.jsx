@@ -1,5 +1,6 @@
 import { Children, isValidElement } from 'react';
 import Icon from './Icon';
+import LoadingIndicator from './LoadingIndicator';
 
 function textOf(children) {
   return Children.toArray(children).map(child => typeof child === 'string' || typeof child === 'number' ? child : isValidElement(child) ? textOf(child.props.children) : '').join(' ');
@@ -21,10 +22,10 @@ function iconFor(label) {
   return null;
 }
 
-export default function ActionButton({ children, icon, className = '', disabled, title, ...props }) {
+export default function ActionButton({ children, icon, className = '', disabled, loading, title, ...props }) {
   const hasIcon = Children.toArray(children).some(child => isValidElement(child) && child.type === Icon);
   const name = icon || (!hasIcon && !/nav|brand|link|dismiss|remove-btn|clear-search/.test(className) ? iconFor(textOf(children)) : null);
-  return <button {...props} aria-current={props['aria-current'] || (/\bnav active\b/.test(className) ? 'page' : undefined)} disabled={disabled} title={title || (disabled ? 'Complete the required fields or wait for the current action to finish.' : undefined)} className={`${className} action-button`}>
-    {name && <Icon name={name} size={16} />}{children}
+  return <button {...props} aria-current={props['aria-current'] || (/\bnav active\b/.test(className) ? 'page' : undefined)} aria-busy={loading || props['aria-busy']} disabled={disabled} title={title || (disabled ? 'Complete the required fields or wait for the current action to finish.' : undefined)} className={`${className} action-button`}>
+    {loading ? <LoadingIndicator label={null} variant="inline" /> : name && <Icon name={name} size={16} />}{children}
   </button>;
 }

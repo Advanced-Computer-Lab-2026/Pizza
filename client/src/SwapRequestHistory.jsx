@@ -1,3 +1,4 @@
+import LoadingIndicator from './ui/LoadingIndicator';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
 import { askToConfirm } from './ui/feedback';
@@ -63,7 +64,7 @@ export default function SwapRequestHistory({ onError, onWithdrawn }) {
         <p className="muted">Whole-schedule swap requests you submitted or completed, with their groups and status.</p></div>
       <button type="button" className="swap-history-refresh" onClick={refresh} disabled={loading}>Refresh requests</button>
     </div>
-    {loading && <p role="status">Loading your swap requests…</p>}
+    {loading && <LoadingIndicator label="Loading your swap requests" />}
     {!loading && error && <div role="alert" className="alert error">{error} <button type="button" onClick={refresh}>Try again</button></div>}
     {!loading && !error && requests.length === 0 &&
       <p role="status" className="swap-history-empty">{data?.message || 'You have not submitted or completed any whole-schedule swap requests yet.'}</p>}

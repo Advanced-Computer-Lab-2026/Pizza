@@ -1,3 +1,4 @@
+import LoadingIndicator from './ui/LoadingIndicator';
 import ActionButton from './ui/ActionButton';
 import GoogleCalendarConnect from './GoogleCalendarConnect';
 import { useState } from 'react';
@@ -41,10 +42,10 @@ export default function WeeklySchedule({ role, studentId = '', onError, onBack }
     }}>
       <label htmlFor="schedule-student-id">Student ID{role === 'Advisor' ? ' (advising students)' : ''}</label>
       <div><input id="schedule-student-id" required pattern="[0-9]{2}-[0-9]{5}" maxLength={8} value={input} onChange={event => setInput(event.target.value)} placeholder="64-12345" />
-        <ActionButton className="primary" disabled={Boolean(loading) || !/^[0-9]{2}-[0-9]{5}$/.test(input.trim())} title={loading ? 'Loading the selected schedule' : !/^[0-9]{2}-[0-9]{5}$/.test(input.trim()) ? 'Enter a student ID in the format 64-12345' : undefined}>View schedule</ActionButton></div>
+        <ActionButton className="primary" disabled={Boolean(loading) || !/^[0-9]{2}-[0-9]{5}$/.test(input.trim())} aria-busy={loading} title={!/^[0-9]{2}-[0-9]{5}$/.test(input.trim()) ? 'Enter a student ID in the format 64-12345' : undefined}>View schedule</ActionButton></div>
       <p className="field-hint">Use the student ID format 64-12345.</p>
     </form>}
-    {loading && <p role="status">Loading weekly schedule…</p>}
+    {loading && <LoadingIndicator label="Loading weekly schedule" />}
     {!loading && error && <p className="alert error" role="alert">{error}</p>}
     {!target && <p className="empty">Enter a student ID to view their current weekly schedule.</p>}
     {data && <>

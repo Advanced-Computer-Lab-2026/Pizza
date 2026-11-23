@@ -1,3 +1,4 @@
+import LoadingIndicator from './ui/LoadingIndicator';
 import { useEffect, useState } from 'react';
 import { api } from './api';
 import ActionButton from './ui/ActionButton';
@@ -48,7 +49,7 @@ export default function GraduationPlanCreate({ studentId, onBack, onError }) {
       {!created && <ActionButton type="button" className="secondary" disabled={busy} onClick={() => {
         setResult(null); setRevision(n => n + 1); setErrors([]); setMessage('');
       }}>Refresh academic data</ActionButton>}</div>
-    {!result && <p role="status">Loading remaining courses and upcoming terms…</p>}
+    {!result && <LoadingIndicator label="Loading remaining courses and upcoming terms" />}
     {result?.error && <p className="alert error" role="alert">{result.error}</p>}
     {message && <p className={created ? 'alert success' : 'alert error'} role={created ? 'status' : 'alert'}>{message}</p>}
     {errors.length > 0 && <ul className="alert error" aria-label="Graduation-plan validation issues">{errors.map(error => <li key={error}>{error}</li>)}</ul>}

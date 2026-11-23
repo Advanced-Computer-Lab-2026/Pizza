@@ -1,3 +1,4 @@
+import LoadingIndicator from './ui/LoadingIndicator';
 import { useEffect, useState } from 'react';
 import { api } from './api';
 import ActionButton from './ui/ActionButton';
@@ -34,7 +35,7 @@ export default function PendingWorkDashboard() {
       </div>
     </header>
     <div className="pending-work-body">
-      {result.loading && !result.data && <p role="status">Loading pending work…</p>}
+      {result.loading && !result.data && <LoadingIndicator label="Loading pending work" />}
       {view === 'error' && <div className="alert error" role="alert"><p>{result.error}</p>
         <ActionButton type="button" className="secondary" onClick={refreshDashboard}>Try again</ActionButton></div>}
       {view === 'empty' && !result.loading && <div className="empty"><h3>No students found</h3><p>Student workflow information will appear here when students are registered.</p></div>}

@@ -1,4 +1,5 @@
 import ActionButton from './ui/ActionButton';
+import LoadingIndicator from './ui/LoadingIndicator';
 import { useEffect, useState } from 'react';
 import { api } from './api';
 import DraftBar from './ui/DraftBar';
@@ -249,9 +250,7 @@ export default function SchedulingPreferences({ onError, draftOwner }) {
 
   if (loading) {
     return (
-      <section className="empty">
-        <h2>Loading scheduling preferences…</h2>
-      </section>
+      <LoadingIndicator label="Loading scheduling preferences" variant="page" />
     );
   }
 

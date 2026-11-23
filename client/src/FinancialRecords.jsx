@@ -1,3 +1,4 @@
+import LoadingIndicator from './ui/LoadingIndicator';
 import { useEffect, useState } from 'react';
 import { csvBlob } from './csv';
 import { api, saveFile } from './api';
@@ -81,7 +82,7 @@ export default function FinancialRecords({ role, onBack }) {
             ...visible.map(r => [r.studentId, r.request, r.amount, r.option, r.reference, r.gatewayReference, formatDate(r.date), r.status])
           ])
         })}>Export displayed records (CSV)</ActionButton>}
-      {error ? <p role="alert">{error}</p> : !records ? <p role="status">Loading financial records…</p> : !visible.length ? <p>No matching financial records.</p> :
+      {error ? <p role="alert">{error}</p> : !records ? <LoadingIndicator label="Loading financial records" /> : !visible.length ? <p>No matching financial records.</p> :
         <div className="extra-hours-table"><table><thead><tr>{Object.keys(fields(visible[0])).map(k => <th key={k}>{k}</th>)}<th>Details</th></tr></thead>
           <tbody>{visible.map(r => <tr key={r._id}>{Object.entries(fields(r)).map(([k,v]) => <td key={k}>{v}</td>)}
             <td><ActionButton className="secondary" onClick={() => { select(r); setReason(''); setActionError(''); }}>View details</ActionButton></td></tr>)}</tbody></table></div>}

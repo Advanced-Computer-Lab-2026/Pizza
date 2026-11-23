@@ -1,3 +1,4 @@
+import LoadingIndicator from './ui/LoadingIndicator';
 import { useEffect, useState } from 'react';
 import { api } from './api';
 import ActionButton from './ui/ActionButton';
@@ -55,7 +56,7 @@ export default function GraduationPlanDraftEditor({ studentId, planId, onBack, o
         if (!await discard()) return;
         setLoading(true); setRevision(n => n + 1);
       }}>Refresh saved plan</ActionButton></div>
-    {loading && <p role="status">Loading your graduation plan…</p>}
+    {loading && <LoadingIndicator label="Loading your graduation plan" />}
     {error && <p className="alert error" role="alert">{error}</p>}
     {notice && <p className="alert success" role="status">{notice}</p>}
     {details && data && <>

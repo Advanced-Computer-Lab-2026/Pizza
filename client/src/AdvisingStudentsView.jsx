@@ -1,3 +1,4 @@
+import LoadingIndicator from './ui/LoadingIndicator';
 import AdvisingSummary from './AdvisingSummary';
 import ActionButton from './ui/ActionButton';
 import { useEffect, useState } from 'react';
@@ -53,7 +54,7 @@ function AdvisingStudentDetails({ id, advisorId, onBack, onViewSchedule, onViewD
   </div>;
   return <div className="detail-view">
     <ActionButton type="button" className="text-button" onClick={onBack}>← Return to advising student list</ActionButton>
-    {!result && <p role="status">Loading advising details…</p>}
+    {!result && <LoadingIndicator label="Loading advising details" />}
     {result?.error && <p className="alert error" role="alert">{result.error}</p>}
     {student && <section className="profile-card" aria-label="Advising details">
       <div className="profile-heading">
@@ -194,7 +195,7 @@ export default function AdvisingStudentsView({ advisorId, onError, onViewSchedul
       {data?.term ? ` the ${data.term.termCode} schedule` : ' the current term schedule'}; dates use your device’s local time.
       Select a student’s name to open their advising details.</p>
     {data && !data.term && <p className="alert error" role="status">No current academic term has been configured, so every workflow is shown as not started.</p>}
-    {loading && <p role="status">Loading advising students…</p>}
+    {loading && <LoadingIndicator label="Loading advising students" />}
     {!loading && result?.error && <p className="alert error" role="alert">{result.error}</p>}
     {data && request.search && <p className="muted" role="status">Showing advising students matching “{request.search}”.</p>}
     {data && filtered && <p className="muted" role="status">Filters applied; showing only advising students that match every selected filter.</p>}

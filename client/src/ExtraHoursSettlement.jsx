@@ -1,3 +1,4 @@
+import LoadingIndicator from './ui/LoadingIndicator';
 import { useEffect, useRef, useState } from 'react';
 import { api, apiDownload, saveFile } from './api';
 import ActionButton from './ui/ActionButton';
@@ -63,7 +64,7 @@ export default function ExtraHoursSettlement({ requestId, requestStatus, onChang
     <div className="schedule-heading"><h4 id={`settlement-${requestId}`}>Payment and settlement</h4>
       <ActionButton type="button" className="secondary" disabled={Boolean(busy) || result?.key !== key} onClick={() => setRevision(value => value + 1)}>Refresh payment status</ActionButton></div>
     {error && <p className="alert error" role="alert">{error}</p>}
-    {result?.key !== key && <p role="status">Checking payment status…</p>}
+    {result?.key !== key && <LoadingIndicator label="Checking payment status" />}
     {result?.key === key && result.error && <p className="alert error" role="alert">{result.error} <ActionButton type="button" className="secondary" onClick={() => setRevision(value => value + 1)}>Retry status check</ActionButton></p>}
     {view?.gatewayNotice && <p className="alert info" role="status">{view.gatewayNotice}</p>}
     {view?.canChoose && <>
@@ -92,7 +93,7 @@ export default function ExtraHoursSettlement({ requestId, requestStatus, onChang
       <p className={`alert ${receipt.paid ? '' : 'info'}`} role="status">{receipt.paid ? 'Payment confirmed. The approved hours and courses are now active.' : 'Outstanding on the next university installment. This confirmation is not a paid receipt. The approved hours and courses are now active.'}</p>
       <p className="extra-hours-estimate">{receipt.paid ? 'Amount paid' : 'Amount due'}: <strong>{egp(receipt.amount)}</strong></p>
       <div className="draft-actions"><ActionButton type="button" className="secondary" disabled={Boolean(busy)} onClick={() => setShowDocument(value => !value)}>{showDocument ? 'Hide confirmation details' : 'View confirmation details'}</ActionButton>
-        <ActionButton type="button" className="primary" disabled={Boolean(busy)} onClick={() => act('Download')}>{receipt.paid ? 'Download payment receipt' : 'Download deferral confirmation'}</ActionButton></div>
+        <ActionButton type="button" className="primary" disabled={Boolean(busy)} loading={busy === 'Download'} onClick={() => act('Download')}>{receipt.paid ? 'Download payment receipt' : 'Download deferral confirmation'}</ActionButton></div>
       {showDocument && <dl className="details">
         <div><dt>Student</dt><dd>{receipt.studentName} · {receipt.studentId}</dd></div><div><dt>Reference</dt><dd>{receipt.reference}</dd></div>
         <div><dt>Method</dt><dd>{receipt.method}</dd></div><div><dt>{receipt.paid ? 'Paid on' : 'Confirmed on'}</dt><dd>{new Date(receipt.date).toLocaleString()}</dd></div>

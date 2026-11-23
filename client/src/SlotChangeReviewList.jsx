@@ -1,3 +1,4 @@
+import LoadingIndicator from './ui/LoadingIndicator';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
 import ActionButton from './ui/ActionButton';
@@ -127,7 +128,7 @@ export default function SlotChangeReviewList({ role, onError }) {
         </dl>
         <section className="slot-change-comparison" aria-label="Current slot and alternatives" aria-busy={comparisonLoading}>
           <h4>Current slot and available alternatives</h4>
-          {detailId && !comparison && !comparisonError && <p role="status">Checking current seats and timetable clashes…</p>}
+          {detailId && !comparison && !comparisonError && <LoadingIndicator label="Checking current seats and timetable clashes" />}
           {comparisonError && <div className="alert error" role="alert">{comparisonError}
             <ActionButton type="button" className="secondary" onClick={() => setComparisonRevision(value => value + 1)}>Try again</ActionButton>
           </div>}
@@ -210,7 +211,7 @@ export default function SlotChangeReviewList({ role, onError }) {
       {hasFilters && <ActionButton type="button" className="secondary" onClick={clearFilters} disabled={loading}>Clear filters</ActionButton>}
     </div>
 
-    {loading && <p role="status">Loading slot-change requests…</p>}
+    {loading && <LoadingIndicator label="Loading slot-change requests" />}
     {!loading && result?.error && <div className="alert error" role="alert">{result.error}{' '}
       <ActionButton type="button" className="secondary" onClick={refresh}>Try again</ActionButton></div>}
 

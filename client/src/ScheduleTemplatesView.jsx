@@ -1,3 +1,4 @@
+import LoadingIndicator from './ui/LoadingIndicator';
 import ActionButton from './ui/ActionButton';
 import { useEffect, useState } from 'react';
 import { api } from './api';
@@ -307,7 +308,7 @@ export default function ScheduleTemplatesView({ onError, draftOwner }) {
 
       {termId && (
         <>
-          {termLoading && <p role="status" className="muted">Loading published offerings, templates and students…</p>}
+          {termLoading && <LoadingIndicator label="Loading published offerings, templates and students" />}
           {templates.length > 0 && (
             <div className="profile-card">
               <h2>Existing standard schedule templates</h2>

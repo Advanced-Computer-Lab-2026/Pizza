@@ -1,3 +1,4 @@
+import LoadingIndicator from './ui/LoadingIndicator';
 import { useEffect, useState } from 'react';
 import { api } from './api';
 import ActionButton from './ui/ActionButton';
@@ -33,7 +34,7 @@ export default function GraduationPlanDrafts({ studentId, onBack, onError }) {
     <p className="muted">These drafts belong to you. Other Advisors, the student and Coordinators cannot view them. Save an unfinished plan now and return to it later.</p>
     {(error || result?.error) && <p className="alert error" role="alert">{error || result.error}</p>}
     {notice && <p className="alert success" role="status">{notice}</p>}
-    {loading && <p role="status">Loading your saved drafts…</p>}
+    {loading && <LoadingIndicator label="Loading your saved drafts" />}
     <ActionButton type="button" className="primary" disabled={busy || loading} onClick={async () => {
       setBusy(true); setError(''); setNotice('');
       try {
