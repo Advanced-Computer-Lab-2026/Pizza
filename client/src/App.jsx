@@ -62,6 +62,7 @@ const pageDescriptions = {
   myExitExams: 'View the status and Coordinator response for exit-exam requests submitted for you.',
   myGraduationPlan: 'View your graduation plan after it has been accepted by the Coordinator.',
   submittedGraduationPlans: 'View submitted graduation plans and their current status.',
+  financialRecords: 'Review extra-hours payments, deferred charges, and reversals.',
   scheduleActivity: 'Processing and reopening actions for all advising students, newest first.',
   home: 'Your academic workspace, with the tools and next steps for your role.',
   weeklySchedule: 'Your current term, weekly meetings and available days off.',
@@ -1181,7 +1182,7 @@ function App() {
             setNotice('');
           }}
         /> : tab === 'advisingDraft' && ['Advisor', 'Coordinator'].includes(profile.role) ? (<AdvisingDraftSchedule role={profile.role} draftOwner={profile.id} key={`${profile.id}-${advisingDraftStudentId}`} studentId={advisingDraftStudentId} onError={handleError} onBack={() => { setTab(profile.role === 'Advisor' ? 'advisingStudents' : 'students'); setError(''); setNotice(''); }} />
-        ) : tab === 'scheduleActivity' && canAccessPage(profile, tab) ? <ScheduleActivityHistory />
+        ) : tab === 'scheduleActivity' && canAccessPage(profile, tab) ? <ScheduleActivityHistory themed={profile.role === 'Coordinator'} />
           : tab === 'weeklySchedule' ? <WeeklySchedule key={`${profile.id}-${scheduleStudentId}`}
             role={profile.role} studentId={scheduleStudentId} onError={handleError} onBack={scheduleStudentId ? () => setTab(profile.role === 'Advisor' ? 'advisingStudents' : 'students') : undefined} /> : ['createOffering', 'offerings'].includes(tab) ? <>
               <ActionButton type="button" className="secondary back-action" onClick={() => { setTab('courses'); setError(''); setNotice(''); loadCourses(); }}><Icon name="arrow" />Return to course catalogue</ActionButton>
