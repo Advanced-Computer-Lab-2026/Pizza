@@ -115,7 +115,7 @@
   scrollbar-color: #a29b88 #f0ede4;
 }
 
-.student-directory .student-table { min-width: 1040px; border-collapse: separate; border-spacing: 0; }
+.student-directory .student-table { min-width: var(--directory-table-width, 1040px); border-collapse: separate; border-spacing: 0; }
 .student-directory .student-table :is(th, td) { padding: 10px 12px; }
 .student-directory .student-table th { background: #f5eee1; }
 .student-directory .student-table tbody tr:nth-child(even) td { background: #fdfbf6; }

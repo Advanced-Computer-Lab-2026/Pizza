@@ -147,10 +147,10 @@ export default function ExtraHoursRequests({ role, onBack, onError }) {
       {role === 'Student' && <ExtraHoursSettlement key={request._id} requestId={request._id} requestStatus={request.status} onError={onError} onBusyChange={setBusy} onChanged={() => setRevision(value => value + 1)}/>}
     </article>}
     {!selected && <>
-      <form className={role === 'Coordinator' ? 'advising-request-toolbar' : 'profile-card'} aria-label="Filter extra-hours requests" onSubmit={event => { event.preventDefault(); setQuery({ ...filters }); setPage(1); setRevision(value => value + 1); }}>
+      <form className={role === 'Student' ? 'profile-card' : 'advising-request-toolbar'} aria-label="Filter extra-hours requests" onSubmit={event => { event.preventDefault(); setQuery({ ...filters }); setPage(1); setRevision(value => value + 1); }}>
         <div className="advising-filters advising-request-filter-fields">
           {role !== 'Student' && <label className="advising-request-search-label">Search by student ID
-            {role === 'Coordinator' && <Icon name="search" size={16} className="advising-request-search-icon" />}
+            <Icon name="search" size={16} className="advising-request-search-icon" />
             <input type="search" maxLength={100} placeholder="e.g. 64-10007" value={filters.search} onChange={event => setFilters({ ...filters, search: event.target.value })} />
           </label>}
           {role === 'Coordinator' && <label>Requesting Advisor<select value={filters.advisor} onChange={event => setFilters({ ...filters, advisor: event.target.value })}><option value="">All Advisors</option>{data?.advisors?.map(advisor => <option value={advisor._id} key={advisor._id}>{advisor.fullName} · {advisor.email}</option>)}</select></label>}

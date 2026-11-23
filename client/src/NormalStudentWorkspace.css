@@ -5,129 +5,6 @@
   align-items: start;
 }
 
-.student-today {
-  min-width: 0;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: #fffefa;
-  box-shadow: var(--shadow);
-}
-
-.student-today-heading {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  padding: 15px clamp(12px, 1.6vw, 20px) 19px;
-  border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0;
-  background:
-    var(--flag) bottom / 100% 4px no-repeat,
-    linear-gradient(125deg, transparent 70%, #ffce421f 70% 70.5%, transparent 70.5% 78%, #ffce4210 78%),
-    linear-gradient(120deg, var(--de-black), #33271f);
-  color: #fffefa;
-}
-
-.student-today-icon {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  flex: none;
-  border-radius: 10px;
-  background: var(--de-gold);
-  color: var(--de-black);
-}
-
-.student-today-heading h2 { margin: 0; color: inherit; font-size: clamp(17px, 1.8vw, 22px); line-height: 1.2; letter-spacing: -.025em; }
-.student-today-heading p { margin: 3px 0 0; color: #f6e6be; font-size: 12px; }
-
-.student-today-count {
-  margin-inline-start: auto;
-  padding: 4px 9px;
-  border: 1px solid #ffce4266;
-  border-radius: 999px;
-  background: var(--de-black);
-  color: var(--de-gold);
-  font-size: 12px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.student-today-body { padding: clamp(10px, 1.4vw, 16px); }
-.student-today-body > p, .student-today-body > .student-schedule-error {
-  margin: 0;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--gold-soft);
-  color: var(--ink-soft);
-  overflow-wrap: anywhere;
-}
-.student-today-body > .student-schedule-error { background: #fff1ef; border-color: #efd2cd; }
-.student-schedule-error > p { margin-bottom: 10px; color: var(--de-red-deep); }
-
-.student-today-meetings {
-  display: grid;
-  gap: 8px;
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-
-.student-today-meetings > li {
-  --meeting-accent: var(--de-black);
-  --meeting-label: #fffefa;
-  --meeting-surface: #f3f1ec;
-  --meeting-border: #e1ded5;
-  --meeting-ink: var(--ink-soft);
-  display: grid;
-  grid-template-columns: minmax(56px, max-content) minmax(0, 1fr);
-  align-items: center;
-  gap: clamp(8px, 1.1vw, 14px);
-  padding: 10px clamp(8px, 1vw, 12px);
-  border: 1px solid var(--meeting-border);
-  border-inline-start: 4px solid var(--meeting-accent);
-  border-radius: 10px;
-  background: var(--meeting-surface);
-}
-
-.student-today-meetings > [data-meeting-type="Lecture" i] {
-  --meeting-accent: var(--de-red);
-  --meeting-surface: #fff1ef;
-  --meeting-border: #efd2cd;
-  --meeting-ink: var(--de-red-deep);
-}
-
-.student-today-meetings > [data-meeting-type="Tutorial" i] {
-  --meeting-accent: var(--de-gold);
-  --meeting-label: var(--de-black);
-  --meeting-surface: var(--gold-soft);
-  --meeting-border: #efdfa2;
-  --meeting-ink: #664b00;
-}
-
-.student-meeting-time {
-  display: grid;
-  gap: 3px;
-  padding-inline-end: 8px;
-  border-inline-end: 1px solid var(--meeting-border);
-  color: var(--meeting-ink);
-  font-size: 15px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.2;
-  white-space: nowrap;
-}
-
-.student-meeting-time > span { font-size: 11px; font-weight: 600; }
-.student-meeting-details { overflow-wrap: anywhere; }
-.student-meeting-code { display: block; margin-bottom: 2px; color: var(--meeting-ink); font-size: 11px; font-weight: 750; letter-spacing: .035em; }
-.student-meeting-details strong { display: block; font-size: 14px; line-height: 1.25; }
-.student-meeting-meta { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 6px; color: var(--ink-soft); font-size: 12px; }
-.student-meeting-type { padding: 2px 7px; border-radius: 6px; background: var(--meeting-accent); color: var(--meeting-label); font-size: 11px; font-weight: 700; }
-.student-meeting-room { display: inline-flex; align-items: center; gap: 4px; }
-.student-meeting-room svg { flex: none; color: var(--meeting-ink); }
-
 .student-week {
   margin-top: 16px;
   border: 1px solid var(--line);
@@ -220,14 +97,8 @@
 
 @media (max-width: 480px) {
   .student-week-content { padding-inline: 10px; }
-  .student-week-content .agenda-event { grid-template-columns: 52px minmax(0, 1fr); gap: 8px; overflow-wrap: anywhere; }
   .google-calendar-card { padding: 12px; }
   .google-calendar-actions { width: 100%; }
   .google-calendar-actions > .primary { flex-basis: 100%; }
   .google-calendar-actions > :is(.secondary, .google-calendar-link) { flex: 1 1 auto; }
-}
-
-@media (forced-colors: active) {
-  .student-today-heading { border-bottom: 1px solid CanvasText; }
-  .student-meeting-type { outline: 1px solid CanvasText; }
 }

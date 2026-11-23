@@ -25,7 +25,6 @@ import './portalExperience.css';
 import './StudentDirectory.css';
 
 const AdvisingRequests = lazy(() => import('./AdvisingRequests'));
-const ExitExamRequests = lazy(() => import('./ExitExamRequests'));
 const SubmittedGraduationPlans = lazy(() => import('./SubmittedGraduationPlans'));
 const StudentExitExamRequests = lazy(() => import('./StudentExitExamRequests'));
 const MyGraduationPlan = lazy(() => import('./MyGraduationPlan'));
@@ -46,7 +45,6 @@ const AdvisingDraftSchedule = lazy(() => import('./AdvisingDraftSchedule'));
 const pageTitles = {
   myExitExams: 'My exit-exam requests',
   myGraduationPlan: 'My graduation plan',
-  exitExams: 'Exit-exam requests',
   submittedGraduationPlans: 'Graduation plans',
   financialRecords: 'Extra-hours financial records',
   scheduleActivity: 'Schedule activity history',
@@ -63,7 +61,6 @@ const pageTitles = {
 const pageDescriptions = {
   myExitExams: 'View the status and Coordinator response for exit-exam requests submitted for you.',
   myGraduationPlan: 'View your graduation plan after it has been accepted by the Coordinator.',
-  exitExams: 'Track exit-exam requests and review Coordinator decisions.',
   submittedGraduationPlans: 'View submitted graduation plans and their current status.',
   scheduleActivity: 'Processing and reopening actions for all advising students, newest first.',
   home: 'Your academic workspace, with the tools and next steps for your role.',
@@ -84,6 +81,11 @@ const pageDescriptions = {
   standardSchedules: 'Build schedule templates and assign normal student groups.',
   advisors: 'Manage the advisors who support students through scheduling.',
   students: 'Search and manage students across the university.'
+};
+
+const staffRequestDescriptions = {
+  Advisor: 'Review slot changes from your students and track your submitted requests.',
+  Coordinator: 'Review student requests and record your decisions.',
 };
 
 const displayStatus = value => ({
@@ -1042,6 +1044,10 @@ function App() {
 
   if (loading) return <main className="portal-loading-screen"><LoadingIndicator label="Opening your account" variant="page" /></main>;
 
+  const pageDescription = tab === 'weeklySchedule' && profile?.role === 'Advisor'
+    ? 'Look up an advising student’s timetable by student ID.'
+    : (tab === 'advisingRequests' && staffRequestDescriptions[profile?.role]) || pageDescriptions[tab] || pageDescriptions.students;
+
   return <div className={profile ? 'portal has-workspace' : 'portal auth-portal'}>
     <FeedbackLayer />
     <a className="skip-link" href="#main-content">Skip to main content</a>
@@ -1116,11 +1122,7 @@ function App() {
           ] : tab !== 'home' ? [{ label: tab === 'courses' && courseEditorOpen ? selectedCourse ? 'Edit course' : 'Create course' : tab === 'academicTerms' && termEditorOpen ? selectedAcademicTerm ? 'Edit academic term' : 'Create academic term' : pageTitles[tab] }] : [])
         ]} />
         {(!activeStudent || viewingStudentHistory) && <h1 ref={pageHeading} tabIndex={-1}>{tab === 'home' ? `${profile.role === 'Student' && profile.student?.studentType === 'Advising' ? 'Advising student' : profile.role} home` : studentPageTitle || pageTitles[tab] || 'Students'}</h1>}
-        {tab !== 'home' && tab !== 'profile' && !activeStudent && <p className="muted page-description">
-          {tab === 'advisingRequests' && profile.role === 'Coordinator'
-            ? 'Review student requests and record your decisions.'
-            : pageDescriptions[tab] || pageDescriptions.students}
-        </p>}</div>
+        {tab !== 'home' && tab !== 'profile' && !activeStudent && <p className="muted page-description">{pageDescription}</p>}</div>
 
         <Suspense fallback={<LoadingIndicator label="Loading this page" variant="page" />}>
         {normalStudent && ['home', 'registeredCourses', 'swaps'].includes(tab) ? <NormalStudentWorkspace key={profile.id} page={tab}
@@ -1128,10 +1130,10 @@ function App() {
           tab === 'myExitExams' && canAccessPage(profile, tab) ? <StudentExitExamRequests key={profile.id} onError={handleError} onBack={() => setTab('home')} /> :
           tab === 'myGraduationPlan' && canAccessPage(profile, tab) ? <MyGraduationPlan key={profile.id} onError={handleError} onBack={() => setTab('home')} /> :
           tab === 'submittedGraduationPlans' && canAccessPage(profile, tab) ? <SubmittedGraduationPlans key={profile.id} role={profile.role} onError={handleError} /> :
-          tab === 'exitExams' && canAccessPage(profile, tab) ? <ExitExamRequests key={profile.id} role={profile.role} onError={handleError} onBack={() => setTab('home')} /> :
           tab === 'financialRecords' && canAccessPage(profile, tab) ? <FinancialRecords role={profile.role} onBack={() => setTab('home')} /> : tab === 'advisingRequests' ? <AdvisingRequests role={profile.role} onError={handleError} onBack={() => setTab('home')} /> : tab === 'wallet' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <WalletView key={profile.id} onError={handleError} /> : tab === 'academicHistory' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <AcademicHistory key={profile.id} path="/academic-history/me" onError={handleError} /> : tab === 'schedulingPreferences' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <SchedulingPreferences draftOwner={profile.id} key={profile.id} onError={handleError} /> : tab === 'advisingStudents' && profile.role === 'Advisor' ? <AdvisingStudentsView
           key={profile.id}
           advisorId={profile.id}
+          scheduleStatusClass={statusBadgeClass}
           onError={handleError}
           onViewSchedule={studentId => {
             setScheduleStudentId(studentId);

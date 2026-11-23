@@ -186,7 +186,7 @@ export default function SlotChangeReviewList({ role, onError }) {
       <form className="advising-search slot-change-review-search" role="search" onSubmit={event => { event.preventDefault(); applySearch(searchInput); }}>
         <label htmlFor="slot-change-search-input">Search slot-change requests</label>
         <div className="advising-search-row">
-          {showAdvisor && <Icon name="search" size={16} className="advising-request-search-icon" />}
+          <Icon name="search" size={16} className="advising-request-search-icon" />
           <input id="slot-change-search-input" className="search-input" type="search" maxLength={SEARCH_LIMIT} value={searchInput}
             placeholder="Student ID, name or code" onChange={event => {
               setSearchInput(event.target.value);
@@ -199,7 +199,7 @@ export default function SlotChangeReviewList({ role, onError }) {
         </div>
       </form>
 
-      {showAdvisor && <div className="advising-request-filter-caption"><Icon name="filter" size={15} />Filters</div>}
+      <div className="advising-request-filter-caption"><Icon name="filter" size={15} />Filters</div>
       <div className="slot-change-review-filters advising-request-filter-fields" role="group" aria-label="Filter slot-change requests">
         <label>Status<select value={filters.status} onChange={event => updateFilter('status', event.target.value)}>
           <option value="">All statuses</option>{Object.keys(slotChangeStatusInfo).map(status => <option key={status}>{status}</option>)}

@@ -29,13 +29,12 @@ test('109 form: decided requests, unsupported statuses and empty notes cannot be
   assert.throws(() => exitDecisionBody({ status: 'Pending', version: 0 }, 'Paid', 'Reason'));
   assert.throws(() => exitDecisionBody({ status: 'Pending', version: 0 }, 'Approved', ' '));
 });
-test('Advisors retain the standalone exit-exam page and Coordinators use Advising requests', () => {
+test('Advisors and Coordinators access their exit-exam workflows from Advising requests', () => {
   const advisor = { role: 'Advisor' };
   const coordinator = { role: 'Coordinator' };
-  assert.equal(canAccessPage(advisor, 'exitExams'), true);
-  assert(navigationFor(advisor).some(page => page.tab === 'exitExams'));
+  assert.equal(canAccessPage(advisor, 'advisingRequests'), true);
   assert.equal(canAccessPage(coordinator, 'advisingRequests'), true);
-  for (const profile of [coordinator, { role: 'Administrator' }, { role: 'Student', student: { studentType: 'Normal' } },
+  for (const profile of [advisor, coordinator, { role: 'Administrator' }, { role: 'Student', student: { studentType: 'Normal' } },
     { role: 'Student', student: { studentType: 'Advising' } }]) {
     assert.equal(canAccessPage(profile, 'exitExams'), false);
     assert(navigationFor(profile).every(page => page.tab !== 'exitExams'));

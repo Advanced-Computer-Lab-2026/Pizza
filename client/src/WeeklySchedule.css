@@ -30,6 +30,22 @@
 .schedule-search button { white-space: nowrap; }
 .schedule-heading { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin: 24px 0 16px; }
 .schedule-heading h2 { margin-bottom: 6px; }
+.advisor-schedule-search {
+  --directory-padding: clamp(13px, 2.25vw, 21px);
+  margin: 0 0 16px;
+}
+.advisor-schedule-search + .empty { margin-top: 16px; }
+.advisor-weekly-schedule > .schedule-heading {
+  gap: 8px 16px;
+  margin-block: 16px 10px;
+  padding: 12px 15px;
+  border: 1px solid var(--line);
+  border-inline-start: 4px solid var(--de-gold);
+  border-radius: 10px;
+  background: #fffefa;
+}
+.advisor-weekly-schedule > .schedule-heading p { margin: 0; }
+.advisor-weekly-schedule .student-today { margin-block-end: 16px; }
 .week-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: white; margin-top: 20px; }
 .week-scroll:focus-visible { outline: 2px solid var(--crimson); outline-offset: 3px; }
 .week-calendar { display: grid; grid-template-columns: repeat(7, minmax(155px, 1fr)); min-width: 1085px; }
@@ -45,3 +61,7 @@
 .day-off { text-align: center; color: var(--muted); font-size: 13px; padding: 24px 0; }
 @media (max-width: 800px) { .account-layout > aside { flex-wrap: wrap; } }
 @media (max-width: 600px) { .schedule-search > div { flex-direction: column; align-items: stretch; } }
+@media (max-width: 520px) { .advisor-schedule-search .search-bar-row { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 480px) {
+  :is(.student-week-content, .advisor-weekly-schedule) .agenda-event { grid-template-columns: 52px minmax(0, 1fr); gap: 8px; overflow-wrap: anywhere; }
+}

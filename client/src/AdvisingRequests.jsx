@@ -11,9 +11,9 @@ import './AdvisingWorkflow.css';
 import './AdvisingRequests.css';
 
 const requestTypes = [
-  { value: 'SlotChange', label: 'Slot changes', option: 'Slot-change requests', icon: 'swap' },
-  { value: 'MandatoryRemoval', label: 'Course removals', option: 'Mandatory-course removal', icon: 'book' },
-  { value: 'ExtraHour', label: 'Extra hours', option: 'Extra hours', icon: 'clock' },
+  { value: 'SlotChange', label: 'Slot changes', icon: 'swap' },
+  { value: 'MandatoryRemoval', label: 'Course removals', icon: 'book' },
+  { value: 'ExtraHour', label: 'Extra hours', icon: 'clock' },
   { value: 'ExitExam', label: 'Exit exams', icon: 'check' },
 ];
 const empty = { search: '', advisor: '', status: '', from: '', to: '' };
@@ -89,12 +89,12 @@ function MandatoryRemovalRequests({ role, visible, onBack, onError }) {
         </div>
       </>}
     </section> : <>
-      <form className={role === 'Coordinator' ? 'advising-request-toolbar' : 'profile-card'} aria-label="Filter mandatory-course removal requests" onSubmit={event => {
+      <form className="advising-request-toolbar" aria-label="Filter mandatory-course removal requests" onSubmit={event => {
         event.preventDefault(); setPage(1); setQuery({ ...filters }); setLoading(true);
       }}>
         <div className="advising-filters advising-request-filter-fields">
           <label className="advising-request-search-label">Search
-            {role === 'Coordinator' && <Icon name="search" size={16} className="advising-request-search-icon" />}
+            <Icon name="search" size={16} className="advising-request-search-icon" />
             <input type="search" maxLength={100} placeholder="Student ID, course code, advisor name or email" value={filters.search} onChange={event => setFilters({ ...filters, search: event.target.value })} />
           </label>
           {role === 'Coordinator' && <label>Advisor<select value={filters.advisor} onChange={event => setFilters({ ...filters, advisor: event.target.value })}>
@@ -136,9 +136,8 @@ function MandatoryRemovalRequests({ role, visible, onBack, onError }) {
 }
 
 export default function AdvisingRequests({ role, onBack, onError }) {
-  const coordinator = role === 'Coordinator';
-  const [type, setType] = useState(role === 'Student' ? 'ExtraHour' : 'SlotChange');
-  const [openedTypes, setOpenedTypes] = useState([type]);
+  const [type, setType] = useState('SlotChange');
+  const [openedTypes, setOpenedTypes] = useState(['SlotChange']);
 
   function openType(value) {
     setType(value);
@@ -158,28 +157,20 @@ export default function AdvisingRequests({ role, onBack, onError }) {
       <h2>Extra-hours requests</h2>
       <ExtraHoursRequests role={role} onBack={onBack} onError={onError} />
     </>,
-    ExitExam: coordinator ? <ExitExamRequests role={role} onError={onError} /> : null,
+    ExitExam: <ExitExamRequests role={role} onError={onError} />,
   };
 
-  return <section className={`advising-requests${coordinator ? ' coordinator-advising-requests' : ''}`} aria-label="Advising requests">
-    {coordinator ? <>
-      <div className="advising-request-switch" role="group" aria-label="Request type">
-        {requestTypes.map(request => <button key={request.value} type="button" className="advising-request-choice"
-          data-request-type={request.value} aria-pressed={type === request.value}
-          onClick={() => openType(request.value)}>
-          <span className="advising-request-choice-icon"><Icon name={request.icon} size={18} /></span>
-          <span>{request.label}</span>
-        </button>)}
-      </div>
-      {openedTypes.map(value => <div key={value} className="advising-request-panel" hidden={type !== value}>{panels[value]}</div>)}
-    </> : <>
-      {role !== 'Student' && <label>Request type
-        <select value={type} onChange={event => openType(event.target.value)}>
-          {requestTypes.filter(request => request.option).map(request => <option key={request.value} value={request.value}>{request.option}</option>)}
-        </select>
-      </label>}
-      {type !== 'MandatoryRemoval' && panels[type]}
-      {openedTypes.includes('MandatoryRemoval') && <div hidden={type !== 'MandatoryRemoval'}>{panels.MandatoryRemoval}</div>}
-    </>}
+  if (role === 'Student') return <section className="advising-requests" aria-label="Advising requests">{panels.ExtraHour}</section>;
+
+  return <section className="advising-requests staff-advising-requests" aria-label="Advising requests">
+    <div className="advising-request-switch" role="group" aria-label="Request type">
+      {requestTypes.map(request => <button key={request.value} type="button" className="advising-request-choice"
+        data-request-type={request.value} aria-pressed={type === request.value}
+        onClick={() => openType(request.value)}>
+        <span className="advising-request-choice-icon"><Icon name={request.icon} size={18} /></span>
+        <span>{request.label}</span>
+      </button>)}
+    </div>
+    {openedTypes.map(value => <div key={value} className="advising-request-panel" hidden={type !== value}>{panels[value]}</div>)}
   </section>;
 }

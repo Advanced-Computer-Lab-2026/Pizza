@@ -55,7 +55,7 @@ async function main() {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= 391), 'Mobile page should not overflow');
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.getByRole('button', { name: 'Advising requests', exact: true }).click();
-    await page.getByLabel('Request type').selectOption('MandatoryRemoval');
+    await page.getByRole('button', { name: 'Course removals', exact: true }).click();
     await page.getByRole('button', { name: 'Open request', exact: true }).click();
     await page.getByRole('heading', { name: 'Request details' }).waitFor();
     await page.getByRole('button', { name: 'Back to results' }).click();

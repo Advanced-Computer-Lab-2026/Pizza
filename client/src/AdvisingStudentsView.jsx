@@ -1,6 +1,7 @@
 import LoadingIndicator from './ui/LoadingIndicator';
 import AdvisingSummary from './AdvisingSummary';
 import ActionButton from './ui/ActionButton';
+import Icon from './ui/Icon';
 import { useEffect, useState } from 'react';
 import { api } from './api';
 import AcademicHistory from './AcademicHistory';
@@ -19,6 +20,8 @@ const optionNames = { MultipleFailures: 'Multiple failures', UnattendedCourses: 
   MandatoryRemoval: 'Mandatory course removal', ExitExam: 'Exit exam' };
 const label = value => statusNames[value] || optionNames[value] || value.replace(/([a-z])([A-Z])/g, '$1 $2');
 const noFilters = { advisor: '', major: '', advisingReason: '', scheduleStatus: '', pendingRequestType: '' };
+const filterLabels = { advisor: 'Advisor', major: 'Major', advisingReason: 'Advising reason',
+  scheduleStatus: 'Schedule status', pendingRequestType: 'Pending request' };
 const viewState = new Map();
 
 function dateLabel(value) {
@@ -96,7 +99,7 @@ function AdvisingStudentDetails({ id, advisorId, onBack, onViewSchedule, onViewD
   </div>;
 }
 
-export default function AdvisingStudentsView({ advisorId, onError, onViewSchedule, onViewDraft }) {
+export default function AdvisingStudentsView({ advisorId, scheduleStatusClass, onError, onViewSchedule, onViewDraft }) {
   const previous = viewState.get(advisorId);
   const [selectedId, setSelectedId] = useState(() => previous?.selectedId ?? null);
   const [request, setRequest] = useState(() => previous?.request ?? { cursor: null, search: '', filters: noFilters, revision: 0 });
@@ -128,8 +131,12 @@ export default function AdvisingStudentsView({ advisorId, onError, onViewSchedul
     api('/advising-students' + (query.size ? '?' + query : ''))
       .then(data => {
         if (!active) return;
-        setResult(current => ({ key, data: { ...data, students: request.cursor
-          ? [...(current?.data?.students || []), ...data.students] : data.students }, error: '' }));
+        setResult(current => {
+          const students = request.cursor
+            ? [...new Map([...(current?.data?.students || []), ...data.students].map(student => [student.id, student])).values()]
+            : data.students;
+          return { key, data: { ...data, students }, error: '' };
+        });
       }).catch(err => {
         if (!active) return;
         setResult(current => ({ key, data: request.cursor ? current?.data : null, error: err.message }));
@@ -140,90 +147,161 @@ export default function AdvisingStudentsView({ advisorId, onError, onViewSchedul
 
   const loading = result?.key !== key;
   const data = request.cursor || !loading ? result?.data : null;
+  const term = result?.data?.term;
+  const termLabel = term ? [[term.season, term.year].filter(Boolean).join(' '), term.termCode].filter(Boolean).join(' · ') : 'No current term';
   // REQ 51: searching restarts the list from the first page with the trimmed term.
   const search = value => setRequest(current => ({ ...current, cursor: null, search: value.trim(), revision: current.revision + 1 }));
   // REQ 52: changing or clearing filters also restarts from the first page; the search is kept.
   const filter = filters => setRequest(current => ({ ...current, cursor: null, filters, revision: current.revision + 1 }));
-  const filtered = Object.values(request.filters).some(Boolean);
-  const select = (name, text, values, optionLabel = label) => <label key={name}>{text}
-    <select value={request.filters[name]} disabled={loading || !options.data}
-      onChange={event => filter({ ...request.filters, [name]: event.target.value })}>
+  const activeFilters = Object.entries(request.filters).filter(([, value]) => value);
+  const filtered = activeFilters.length > 0;
+  const advisorName = advisor => advisor.id === advisorId ? 'My assigned students' : advisor.fullName;
+  const filterValue = (name, value) => {
+    if (name === 'major') return value;
+    if (name !== 'advisor') return label(value);
+    const advisor = options.data?.advisors.find(item => item.id === value);
+    return advisor ? advisorName(advisor) : 'Selected advisor';
+  };
+  const updateFilter = (name, value) => filter({ ...request.filters, [name]: value });
+  const select = (name, values) => <div className="filter-group">
+    <label htmlFor={`advising-filter-${name}`}>{filterLabels[name]}</label>
+    <select id={`advising-filter-${name}`} value={request.filters[name]} disabled={loading || !options.data}
+      onChange={event => updateFilter(name, event.target.value)}>
       <option value="">All</option>
-      {values.map(value => <option key={value} value={value}>{optionLabel(value)}</option>)}
-    </select></label>;
+      {values.map(value => <option key={value} value={value}>{filterValue(name, value)}</option>)}
+    </select>
+  </div>;
+
+  function clearSearch() {
+    setSearchInput('');
+    search('');
+  }
+
+  function resetDirectory() {
+    setSearchInput('');
+    setRequest(current => ({ cursor: null, search: '', filters: noFilters, revision: current.revision + 1 }));
+  }
+
   return <section className="advising-students" aria-label="Advising students" aria-busy={loading}>
     {selectedId && <AdvisingStudentDetails key={selectedId} id={selectedId} advisorId={advisorId} onError={onError}
       onViewSchedule={onViewSchedule} onViewDraft={onViewDraft} onBack={() => setSelectedId(null)} />}
     {/* The list stays mounted while details are open, so going back keeps the search, filters and loaded rows. */}
-    <div hidden={Boolean(selectedId)}>
-    <div className="list-heading"><h2>All advising students</h2>
-      <ActionButton type="button" className="secondary" disabled={loading} onClick={() =>
-        setRequest(current => ({ ...current, cursor: null, revision: current.revision + 1 }))}>Refresh</ActionButton>
-    </div>
-    <form className="advising-search" role="search" onSubmit={event => { event.preventDefault(); search(searchInput); }}>
-      <label htmlFor="advising-search-input">Search advising students</label>
-      <div className="advising-search-row">
-        <input id="advising-search-input" className="search-input" type="search" maxLength={100} value={searchInput}
-          placeholder="Student ID (e.g. 64-12345), full name or GUC email" onChange={event => {
-            setSearchInput(event.target.value);
-            // Emptying the box (typing or the browser's clear button) brings back the full list.
-            if (!event.target.value.trim() && request.search) search('');
-          }} />
-        <ActionButton type="submit" className="primary" disabled={loading}>Search</ActionButton>
-        {(request.search || searchInput.trim()) && <ActionButton type="button" className="secondary" disabled={loading}
-          onClick={() => { setSearchInput(''); search(''); }}>Clear search</ActionButton>}
-      </div>
-    </form>
-    <div className="advising-filters" role="group" aria-label="Filter advising students">
-      <label>Advisor
-        <select value={request.filters.advisor} disabled={loading || !options.data}
-          onChange={event => filter({ ...request.filters, advisor: event.target.value })}>
-          <option value="">All advisors</option>
-          {options.data?.advisors.filter(advisor => advisor.id === advisorId).map(advisor =>
-            <option key={advisor.id} value={advisor.id}>My assigned students</option>)}
-          {options.data?.advisors.filter(advisor => advisor.id !== advisorId).map(advisor =>
-            <option key={advisor.id} value={advisor.id}>{advisor.fullName}</option>)}
-        </select></label>
-      {select('major', 'Major', options.data?.majors || [], value => value)}
-      {select('advisingReason', 'Advising reason', options.data?.advisingReasons || [])}
-      {select('scheduleStatus', 'Schedule status', options.data?.scheduleStatuses || [])}
-      {select('pendingRequestType', 'Pending request', options.data?.pendingRequestTypes || [])}
-      {filtered && <ActionButton type="button" className="secondary" disabled={loading} onClick={() => filter(noFilters)}>Clear filters</ActionButton>}
-    </div>
-    {options.error && <p className="alert error" role="alert">{options.error}</p>}
-    <p className="muted">Includes students assigned to other advisors. Workflow status is calculated from
-      {data?.term ? ` the ${data.term.termCode} schedule` : ' the current term schedule'}; dates use your device’s local time.
-      Select a student’s name to open their advising details.</p>
-    {data && !data.term && <p className="alert error" role="status">No current academic term has been configured, so every workflow is shown as not started.</p>}
-    {loading && <LoadingIndicator label="Loading advising students" />}
-    {!loading && result?.error && <p className="alert error" role="alert">{result.error}</p>}
-    {data && request.search && <p className="muted" role="status">Showing advising students matching “{request.search}”.</p>}
-    {data && filtered && <p className="muted" role="status">Filters applied; showing only advising students that match every selected filter.</p>}
-    {data && (!data.students.length ? request.search || filtered ? <div className="empty"><h2>No matching advising students</h2>
-      <p>{request.search ? `No advising student has a student ID, full name or GUC email matching “${request.search}”` : 'No advising student matches'}
-        {filtered ? `${request.search ? ' with' : ''} the selected filters.` : '.'}</p></div> :
-      <div className="empty"><h2>No advising students found</h2>
-      <p>Advising students will appear here once they are registered.</p></div> :
-      <div className="advising-students-scroll" tabIndex={0} role="region" aria-label="Advising student list">
-        <table className="student-table">
-          <thead><tr><th scope="col">Student ID</th><th scope="col">Full name</th><th scope="col">GUC email</th>
-            <th scope="col">Assigned advisor</th><th scope="col">Workflow status</th><th scope="col">Blocking step</th>
-            <th scope="col">Last update</th></tr></thead>
-          <tbody>{data.students.map(student => <tr key={student.id}>
-            <td>{student.studentId}</td>
-            <td><ActionButton type="button" className="student-link" onClick={() => setSelectedId(student.id)}
-              aria-label={`Open advising details for ${student.fullName} (${student.studentId})`}>{student.fullName}</ActionButton></td>
-            <td>{student.email}</td>
-            <td>{student.assignedAdvisor ? <>{student.assignedAdvisor.fullName}
-              {student.assignedAdvisor.id === advisorId && <span className="you-tag"> (you)</span>}</> : 'Not assigned'}</td>
-            <td>{statusNames[student.workflowStatus] || student.workflowStatus}</td>
-            <td>{student.blockingStep || 'None'}</td>
-            <td><time dateTime={student.lastUpdatedAt || undefined}>{dateLabel(student.lastUpdatedAt)}</time></td>
-          </tr>)}</tbody>
-        </table>
-      </div>)}
-    {data?.nextCursor && <ActionButton type="button" className="secondary" disabled={loading} onClick={() =>
-      setRequest(current => ({ ...current, cursor: data.nextCursor, revision: current.revision + 1 }))}>Load more students</ActionButton>}
+    <div className="student-management advising-student-directory" hidden={Boolean(selectedId)}>
+      <section className="student-search-panel" role="search" aria-labelledby="advising-search-title">
+        <div className="student-search-heading">
+          <h2 id="advising-search-title"><label htmlFor="advising-search-input">Search advising students</label></h2>
+          {result?.data && <span className="term-badge"><Icon name="calendar" size={14} />{termLabel}</span>}
+        </div>
+        <form className="search-bar-row" onSubmit={event => { event.preventDefault(); search(searchInput); }}>
+          <div className="search-input-wrapper">
+            <Icon name="search" className="search-icon" size={18} />
+            <input id="advising-search-input" className="search-input-field" type="search" maxLength={100} value={searchInput}
+              placeholder="ID, name, or email" onChange={event => {
+                setSearchInput(event.target.value);
+                if (!event.target.value.trim() && request.search) search('');
+              }} />
+            {(request.search || searchInput.trim()) && <ActionButton type="button" className="clear-search-btn" aria-label="Clear search"
+              title="Clear search" disabled={loading} onClick={clearSearch}><Icon name="close" size={16} /></ActionButton>}
+          </div>
+          <button type="submit" className="primary search-btn" disabled={loading}>Search</button>
+        </form>
+      </section>
+
+      <section className="student-filter-card" aria-labelledby="advising-filter-title">
+        <div className="student-filter-heading">
+          <span className="student-filter-icon"><Icon name="filter" size={18} /></span>
+          <h2 id="advising-filter-title">Filters</h2>
+          {filtered && <span className="active-filter-badge">{activeFilters.length} selected</span>}
+        </div>
+        <div className="student-filter-groups">
+          <fieldset className="student-filter-group">
+            <legend>Student details</legend>
+            <div className="filters-grid">
+              <div className="filter-group">
+                <label htmlFor="advising-filter-advisor">Advisor</label>
+                <select id="advising-filter-advisor" value={request.filters.advisor} disabled={loading || !options.data}
+                  onChange={event => updateFilter('advisor', event.target.value)}>
+                  <option value="">All advisors</option>
+                  {options.data?.advisors.filter(advisor => advisor.id === advisorId).map(advisor =>
+                    <option key={advisor.id} value={advisor.id}>{advisorName(advisor)}</option>)}
+                  {options.data?.advisors.filter(advisor => advisor.id !== advisorId).map(advisor =>
+                    <option key={advisor.id} value={advisor.id}>{advisorName(advisor)}</option>)}
+                </select>
+              </div>
+              {select('major', options.data?.majors || [])}
+            </div>
+          </fieldset>
+          <fieldset className="student-filter-group">
+            <legend>Advising workflow</legend>
+            <div className="filters-grid">
+              {select('advisingReason', options.data?.advisingReasons || [])}
+              {select('scheduleStatus', options.data?.scheduleStatuses || [])}
+              {select('pendingRequestType', options.data?.pendingRequestTypes || [])}
+            </div>
+          </fieldset>
+        </div>
+        {options.error && <p className="alert error" role="alert">{options.error}</p>}
+        {filtered && <div className="filter-footer-row">
+          <div className="active-tags-container" aria-label="Active filters">
+            {activeFilters.map(([name, value]) => <span className="active-tag-chip" key={name}>
+              <span className="tag-val">{filterLabels[name]} · {filterValue(name, value)}</span>
+              <ActionButton type="button" className="tag-remove-btn" aria-label={`Remove ${filterLabels[name].toLowerCase()} filter`}
+                disabled={loading} onClick={() => updateFilter(name, '')}><Icon name="close" size={14} /></ActionButton>
+            </span>)}
+          </div>
+          <div className="filter-action-buttons">
+            <ActionButton type="button" className="secondary" disabled={loading} onClick={() => filter(noFilters)}>Clear filters</ActionButton>
+          </div>
+        </div>}
+      </section>
+
+      <section className="student-results" aria-labelledby="advising-results-title">
+        <div className="student-results-heading">
+          <h2 id="advising-results-title">Results</h2>
+          {data && <span className="results-count-badge" role="status">{data.students.length} {data.students.length === 1 ? 'student' : 'students'} shown</span>}
+          <ActionButton type="button" className="secondary" disabled={loading} onClick={() =>
+            setRequest(current => ({ ...current, cursor: null, revision: current.revision + 1 }))}>Refresh</ActionButton>
+        </div>
+        <p className="muted advising-directory-note">Includes students assigned to other advisors. Workflow status reflects the {term?.termCode ? `${term.termCode} schedule` : 'current term schedule'}.</p>
+        {data && !data.term && <p className="alert error" role="status">No current academic term has been configured, so every workflow is shown as not started.</p>}
+        {loading && <LoadingIndicator label="Loading advising students" />}
+        {!loading && result?.error && <p className="alert error" role="alert">{result.error}</p>}
+        {data && request.search && <p className="muted advising-directory-note" role="status">Showing advising students matching “{request.search}”.</p>}
+        {data && !data.students.length && <div className="empty">
+          <h3>{request.search || filtered ? 'No matching advising students' : 'No advising students found'}</h3>
+          <p>{request.search || filtered ? 'Try changing your search or filters.' : 'Advising students will appear here once they are registered.'}</p>
+          {(request.search || filtered) && <ActionButton type="button" className="secondary" onClick={resetDirectory}>Reset filters and search</ActionButton>}
+        </div>}
+        {Boolean(data?.students.length) && <>
+          <p className="student-results-scroll-hint">Scroll for more columns</p>
+          <div className="student-directory" tabIndex={0} role="region" aria-label="Advising student list">
+            <table className="student-table">
+              <thead><tr>
+                <th scope="col" className="student-identity-column">Student</th>
+                <th scope="col">Assigned advisor</th><th scope="col">Workflow status</th><th scope="col">Blocking step</th>
+                <th scope="col">Last update</th>
+              </tr></thead>
+              <tbody>{data.students.map(student => <tr key={student.id}>
+                <td className="student-identity-column"><div className="student-identity">
+                  <ActionButton type="button" className="student-link" onClick={() => setSelectedId(student.id)}
+                    aria-label={`Open advising details for ${student.fullName} (${student.studentId})`}>{student.fullName}<Icon name="chevron" size={13} /></ActionButton>
+                  <span className="student-id-pill">{student.studentId}</span>
+                  <a className="email-link" href={`mailto:${student.email}`}>{student.email}</a>
+                </div></td>
+                <td>{student.assignedAdvisor ? <>{student.assignedAdvisor.fullName}
+                  {student.assignedAdvisor.id === advisorId && <span className="you-tag"> (you)</span>}</> : <span className="muted">Not assigned</span>}</td>
+                <td><span className={`status-badge ${scheduleStatusClass(student.workflowStatus)}`}>{statusNames[student.workflowStatus] || student.workflowStatus}</span></td>
+                <td>{student.blockingStep ? <span className="blocking-step-badge">{student.blockingStep}</span> : <span className="muted">None</span>}</td>
+                <td><time dateTime={student.lastUpdatedAt || undefined}>{dateLabel(student.lastUpdatedAt)}</time></td>
+              </tr>)}</tbody>
+            </table>
+          </div>
+        </>}
+        {data?.nextCursor && <div className="load-more-container">
+          <ActionButton type="button" className="secondary" disabled={loading} onClick={() =>
+            setRequest(current => ({ ...current, cursor: data.nextCursor, revision: current.revision + 1 }))}>Load more students</ActionButton>
+        </div>}
+      </section>
     </div>
   </section>;
 }
