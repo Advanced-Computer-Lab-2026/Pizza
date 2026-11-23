@@ -54,6 +54,7 @@
 
 .student-profile-overview > .student-profile-panel { border-top: 3px solid var(--de-red-deep); }
 .student-profile-overview > .student-profile-scheduling,
+.student-profile-advising,
 .student-profile > .profile-card { border-top: 3px solid #bc8b22; }
 
 .student-profile-panel h2,

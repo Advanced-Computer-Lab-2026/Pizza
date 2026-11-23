@@ -8,6 +8,7 @@ import AcademicHistory from './AcademicHistory';
 import GraduationPlanCreate from './GraduationPlanCreate';
 import GraduationPlanDrafts from './GraduationPlanDrafts';
 import ExitExamRequestCreate from './ExitExamRequestCreate';
+import StudentProfileView from './StudentProfileView';
 import './AdvisingStudentsView.css';
 
 const statusNames = { 'Not Started': 'Not started', ReadyForReview: 'Ready for student review',
@@ -30,12 +31,14 @@ function dateLabel(value) {
 }
 
 // REQ 53: the advising details of one student opened from the displayed results.
-function AdvisingStudentDetails({ id, advisorId, onBack, onViewSchedule, onViewDraft, onError }) {
+function AdvisingStudentDetails({
+  studentView, advisorId, academicStandingClass, scheduleStatusClass, headingRef,
+  onBack, onSelectSection, onViewSchedule, onViewDraft, onError
+}) {
+  const { student: selectedStudent, section } = studentView;
+  const { id } = selectedStudent;
   const [result, setResult] = useState(null);
-  const [showHistory, setShowHistory] = useState(false);
-  const [showGraduationPlan, setShowGraduationPlan] = useState(false);
-  const [showGraduationDrafts, setShowGraduationDrafts] = useState(false);
-  const [showExitExam, setShowExitExam] = useState(false);
+
   useEffect(() => {
     let active = true;
     api('/advising-students/' + encodeURIComponent(id)).then(data => active && setResult({ data, error: '' })).catch(err => {
@@ -47,61 +50,73 @@ function AdvisingStudentDetails({ id, advisorId, onBack, onViewSchedule, onViewD
   }, [id, onError]);
 
   const student = result?.data?.student;
-  if (showExitExam) return <ExitExamRequestCreate studentId={id} onError={onError} onBack={() => setShowExitExam(false)} />;
-  if (showGraduationDrafts) return <GraduationPlanDrafts studentId={id} onError={onError} onBack={() => setShowGraduationDrafts(false)} />;
-  if (showGraduationPlan) return <GraduationPlanCreate studentId={id} onError={onError} onBack={() => setShowGraduationPlan(false)} />;
-  // REQ 54: the academic history opens in place of the details; going back keeps the loaded details.
-  if (showHistory) return <div className="detail-view">
-    <ActionButton type="button" className="text-button" onClick={() => setShowHistory(false)}>← Back to advising details</ActionButton>
+  useEffect(() => {
+    if (student && !section) headingRef.current?.focus({ preventScroll: true });
+  }, [student, section, headingRef]);
+
+  const backToProfile = () => onSelectSection('');
+  if (section === 'exitExam') return <ExitExamRequestCreate studentId={id} onError={onError} onBack={backToProfile} />;
+  if (section === 'graduationDrafts') return <GraduationPlanDrafts studentId={id} onError={onError} onBack={backToProfile} />;
+  if (section === 'graduationPlan') return <GraduationPlanCreate studentId={id} onError={onError} onBack={backToProfile} />;
+  if (section === 'history') return <div className="detail-view">
+    <ActionButton type="button" className="text-button" icon="arrow" onClick={backToProfile}>Back to advising details</ActionButton>
     <AcademicHistory path={'/academic-history/students/' + encodeURIComponent(id)} onError={onError} showMandatoryCandidates />
   </div>;
-  return <div className="detail-view">
-    <ActionButton type="button" className="text-button" onClick={onBack}>← Return to advising student list</ActionButton>
+
+  return <div className="student-record-view">
+    <ActionButton type="button" className="secondary back-action" onClick={onBack}>Return to advising student list</ActionButton>
     {!result && <LoadingIndicator label="Loading advising details" />}
-    {result?.error && <p className="alert error" role="alert">{result.error}</p>}
-    {student && <section className="profile-card" aria-label="Advising details">
-      <div className="profile-heading">
-        <div className="avatar">{student.fullName.split(' ').map(part => part[0]).slice(0, 2).join('')}</div>
-        <div><h2>{student.fullName}</h2><p className="muted">Advising student</p></div>
-      </div>
-      <AdvisingSummary studentId={id}/>
-      <dl className="details">
-        <div><dt>Student ID</dt><dd>{student.studentId}</dd></div>
-        <div><dt>GUC email</dt><dd><a href={'mailto:' + student.email}>{student.email}</a></dd></div>
-        <div><dt>Major</dt><dd>{student.major || 'Not recorded'}</dd></div>
-        <div><dt>Current semester</dt><dd>{student.currentSemester ?? 'Not recorded'}</dd></div>
-        <div><dt>Academic standing</dt><dd>{student.academicStanding || 'Not recorded'}</dd></div>
-        <div><dt>Advising reasons</dt><dd>{student.advisingReasons.length ? student.advisingReasons.map(label).join(', ') : 'None recorded'}</dd></div>
-        <div><dt>Assigned advisor</dt><dd>{student.assignedAdvisor ? <>{student.assignedAdvisor.fullName}
-          {student.assignedAdvisor.id === advisorId && <span className="you-tag"> (you)</span>}<br />
-          <a href={'mailto:' + student.assignedAdvisor.email}>{student.assignedAdvisor.email}</a></> : 'Not assigned'}</dd></div>
-        <div><dt>Workflow status</dt><dd>{label(student.workflowStatus)}
-          {result.data.term && <span className="muted"> ({result.data.term.termCode})</span>}</dd></div>
-        <div><dt>Blocking step</dt><dd>{student.blockingStep || 'None'}</dd></div>
+    {result?.error && <>
+      <h1 ref={headingRef} tabIndex={-1}>{selectedStudent.fullName || 'Student profile'}</h1>
+      <p className="alert error" role="alert">{result.error}</p>
+    </>}
+    {student && <StudentProfileView
+      record={{ student: { ...student, studentType: 'Advising' }, user: { fullName: student.fullName, email: student.email } }}
+      headingRef={headingRef}
+      advisorId={advisorId}
+      workflowStatus={label(student.workflowStatus || '')}
+      workflowClass={scheduleStatusClass(student.workflowStatus)}
+      standingClass={academicStandingClass(student.academicStanding)}
+      scheduleFacts={<>
+        {result.data.term?.termCode && <div><dt>Academic term</dt><dd>{result.data.term.termCode}</dd></div>}
         <div><dt>Last update</dt><dd><time dateTime={student.lastUpdatedAt || undefined}>{dateLabel(student.lastUpdatedAt)}</time></dd></div>
-        <div><dt>Pending requests</dt><dd>{student.pendingRequests.length ? <ul className="pending-requests">
-          {student.pendingRequests.map(request => <li key={request.id}>{label(request.type)}
-            <span className="muted"> · submitted {dateLabel(request.submittedAt)}</span></li>)}</ul> : 'None'}</dd></div>
-        <div><dt>Current schedule</dt><dd><ActionButton type="button" className="secondary"
-          onClick={() => onViewSchedule(student.studentId)}>View weekly schedule</ActionButton></dd></div>
-        <div><dt>Draft schedule</dt><dd><ActionButton type="button" className="secondary"
-          onClick={() => onViewDraft(student.id)}>Edit draft schedule</ActionButton></dd></div>
-        <div><dt>Academic history</dt><dd><ActionButton type="button" className="secondary"
-          onClick={() => setShowHistory(true)}>View academic history</ActionButton></dd></div>
-        <div><dt>Graduation plan</dt><dd><ActionButton type="button" className="secondary"
-          onClick={() => setShowGraduationPlan(true)}>Create graduation plan</ActionButton></dd></div>
-        <div><dt>My graduation-plan drafts</dt><dd><ActionButton type="button" className="secondary"
-          onClick={() => setShowGraduationDrafts(true)}>Manage my private drafts</ActionButton></dd></div>
-        <div><dt>Exit exam</dt><dd><ActionButton type="button" className="secondary"
-          onClick={() => setShowExitExam(true)}>Request an exit exam</ActionButton></dd></div>
-      </dl>
-    </section>}
+      </>}
+      scheduleActions={<>
+        <ActionButton type="button" className="secondary" icon="calendar"
+          onClick={() => onViewSchedule(student.studentId)}>View weekly schedule</ActionButton>
+        <ActionButton type="button" className="secondary" icon="edit"
+          onClick={() => onViewDraft(id)}>Edit draft schedule</ActionButton>
+        <ActionButton type="button" className="secondary" icon="book"
+          onClick={() => onSelectSection('history')}>View academic history</ActionButton>
+      </>}>
+      <AdvisingSummary studentId={id} showReasons={false} />
+      <section className="student-profile-panel student-profile-advising" aria-labelledby="student-advising-details-title">
+        <h2 id="student-advising-details-title"><Icon name="people" size={18} />Advising</h2>
+        <dl className="student-profile-facts">
+          <div><dt>Advising reasons</dt><dd>{student.advisingReasons?.length ? student.advisingReasons.map(label).join(', ') : 'None recorded'}</dd></div>
+          <div><dt>Pending requests</dt><dd>{student.pendingRequests?.length ? <ul className="pending-requests">
+            {student.pendingRequests.map(request => <li key={request.id}>{label(request.type)}
+              <span className="muted"> · submitted {dateLabel(request.submittedAt)}</span></li>)}
+          </ul> : 'None'}</dd></div>
+        </dl>
+        <div className="student-profile-actions">
+          <ActionButton type="button" className="secondary" icon="plus"
+            onClick={() => onSelectSection('graduationPlan')}>Create graduation plan</ActionButton>
+          <ActionButton type="button" className="secondary" icon="save"
+            onClick={() => onSelectSection('graduationDrafts')}>Manage my private drafts</ActionButton>
+          <ActionButton type="button" className="secondary" icon="check"
+            onClick={() => onSelectSection('exitExam')}>Request an exit exam</ActionButton>
+        </div>
+      </section>
+    </StudentProfileView>}
   </div>;
 }
 
-export default function AdvisingStudentsView({ advisorId, scheduleStatusClass, onError, onViewSchedule, onViewDraft }) {
+export default function AdvisingStudentsView({
+  advisorId, studentView, onSelectStudent, onSelectSection, headingRef, scheduleStatusClass,
+  academicStandingClass, onError, onViewSchedule, onViewDraft
+}) {
   const previous = viewState.get(advisorId);
-  const [selectedId, setSelectedId] = useState(() => previous?.selectedId ?? null);
   const [request, setRequest] = useState(() => previous?.request ?? { cursor: null, search: '', filters: noFilters, revision: 0 });
   const [searchInput, setSearchInput] = useState(() => previous?.searchInput ?? '');
   const [result, setResult] = useState(() => previous?.result ?? null);
@@ -109,8 +124,8 @@ export default function AdvisingStudentsView({ advisorId, scheduleStatusClass, o
   const key = `${request.revision}:${request.cursor || ''}`;
 
   useEffect(() => {
-    viewState.set(advisorId, { selectedId, request, searchInput, result });
-  }, [advisorId, selectedId, request, searchInput, result]);
+    viewState.set(advisorId, { request, searchInput, result });
+  }, [advisorId, request, searchInput, result]);
 
   useEffect(() => {
     let active = true;
@@ -183,10 +198,12 @@ export default function AdvisingStudentsView({ advisorId, scheduleStatusClass, o
   }
 
   return <section className="advising-students" aria-label="Advising students" aria-busy={loading}>
-    {selectedId && <AdvisingStudentDetails key={selectedId} id={selectedId} advisorId={advisorId} onError={onError}
-      onViewSchedule={onViewSchedule} onViewDraft={onViewDraft} onBack={() => setSelectedId(null)} />}
+    {studentView && <AdvisingStudentDetails key={studentView.student.id} studentView={studentView} advisorId={advisorId}
+      academicStandingClass={academicStandingClass} scheduleStatusClass={scheduleStatusClass} headingRef={headingRef}
+      onError={onError} onSelectSection={onSelectSection} onViewSchedule={onViewSchedule} onViewDraft={onViewDraft}
+      onBack={() => onSelectStudent(null)} />}
     {/* The list stays mounted while details are open, so going back keeps the search, filters and loaded rows. */}
-    <div className="student-management advising-student-directory" hidden={Boolean(selectedId)}>
+    <div className="student-management advising-student-directory" hidden={Boolean(studentView)}>
       <section className="student-search-panel" role="search" aria-labelledby="advising-search-title">
         <div className="student-search-heading">
           <h2 id="advising-search-title"><label htmlFor="advising-search-input">Search advising students</label></h2>
@@ -283,7 +300,7 @@ export default function AdvisingStudentsView({ advisorId, scheduleStatusClass, o
               </tr></thead>
               <tbody>{data.students.map(student => <tr key={student.id}>
                 <td className="student-identity-column"><div className="student-identity">
-                  <ActionButton type="button" className="student-link" onClick={() => setSelectedId(student.id)}
+                  <ActionButton type="button" className="student-link" onClick={() => onSelectStudent(student)}
                     aria-label={`Open advising details for ${student.fullName} (${student.studentId})`}>{student.fullName}<Icon name="chevron" size={13} /></ActionButton>
                   <span className="student-id-pill">{student.studentId}</span>
                   <a className="email-link" href={`mailto:${student.email}`}>{student.email}</a>

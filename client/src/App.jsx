@@ -88,6 +88,13 @@ const staffRequestDescriptions = {
   Coordinator: 'Review student requests and record your decisions.',
 };
 
+const advisingStudentSectionTitles = {
+  history: 'Academic history',
+  graduationPlan: 'Create graduation plan',
+  graduationDrafts: 'My graduation-plan drafts',
+  exitExam: 'Request an exit exam',
+};
+
 const displayStatus = value => ({
   'Not Started': 'Not started',
   Draft: 'Draft',
@@ -162,12 +169,13 @@ function App() {
     return params.has('google_calendar') ? 'weeklySchedule' : 'home';
   });
   const normalStudent = isNormalStudent(profile);
-  const tab = normalStudent && selectedTab === 'weeklySchedule' ? 'home' : selectedTab;
+  const [scheduleStudentId, setScheduleStudentId] = useState('');
+  const requiresStudentProfile = profile?.role === 'Advisor' && !scheduleStudentId;
+  const tab = selectedTab === 'weeklySchedule' && (normalStudent || requiresStudentProfile) ? 'home' : selectedTab;
   const [courseEditorOpen, setCourseEditorOpen] = useState(false);
   const [termEditorOpen, setTermEditorOpen] = useState(false);
   const [csvImportOpen, setCsvImportOpen] = useState(false);
   const pageHeading = useRef(null);
-  const [scheduleStudentId, setScheduleStudentId] = useState('');
   const [advisingDraftStudentId, setAdvisingDraftStudentId] = useState('');
   const [notificationFeed, setNotificationFeed] = useState(emptyNotificationFeed);
   const { notifications, nextCursor, unread } = notificationFeed;
@@ -223,12 +231,17 @@ function App() {
   const [studentCursor, setStudentCursor] = useState(null);
   const [studentsTerm, setStudentsTerm] = useState(null);
   const [selectedStudent, setSelectedStudent] = useState(null);
+  const [advisingStudentView, setAdvisingStudentView] = useState(null);
   const [studentHistoryOpen, setStudentHistoryOpen] = useState(false);
   const activeStudent = tab === 'students' ? selectedStudent : null;
   const studentName = activeStudent?.user.fullName || 'Student profile';
   const coordinatorAdvisingStudent = profile?.role === 'Coordinator' && activeStudent?.student.studentType === 'Advising';
   const viewingStudentHistory = coordinatorAdvisingStudent && studentHistoryOpen;
-  const studentPageTitle = activeStudent ? viewingStudentHistory ? 'Academic history' : studentName : null;
+  const activeAdvisingStudent = tab === 'advisingStudents' && profile?.role === 'Advisor' ? advisingStudentView : null;
+  const advisingSectionTitle = advisingStudentSectionTitles[activeAdvisingStudent?.section];
+  const studentPageTitle = activeStudent ? viewingStudentHistory ? 'Academic history' : studentName :
+    advisingSectionTitle || activeAdvisingStudent?.student.fullName;
+  const showProfileHeading = (activeStudent && !viewingStudentHistory) || (activeAdvisingStudent && !advisingSectionTitle);
   const [assignmentAdvisorId, setAssignmentAdvisorId] = useState('');
   const [filters, setFilters] = useState({
     search: '', studentType: '', assignedAdvisor: '', major: '', semester: '', standing: '', workflowStatus: '', blockingStep: '', accountStatus: ''
@@ -304,6 +317,8 @@ function App() {
   const handleError = useCallback(err => {
     if (err.status === 401) {
       setProfile(null);
+      setAdvisingStudentView(null);
+      setScheduleStudentId('');
       clearNotifications();
       setMode('login');
       setPassword('');
@@ -381,7 +396,7 @@ function App() {
     setBusy(true); setError('');
     try {
       await api('/auth/logout', { method: 'POST' });
-      setProfile(null); clearNotifications(); setPassword('');
+      setProfile(null); setAdvisingStudentView(null); setScheduleStudentId(''); clearNotifications(); setPassword('');
       setMode('login'); setNotice('You have been logged out.');
     } catch (err) { handleError(err); } finally { setBusy(false); }
   }
@@ -1027,11 +1042,20 @@ function App() {
   const termInvalidReason = Object.entries(academicTermForm).some(([, value]) => !value) ? 'Complete all term details and required dates.' : academicTermForm.termStart >= academicTermForm.termEnd ? 'The term end must follow the term start.' : academicTermForm.teachingStart > academicTermForm.teachingEnd || academicTermForm.teachingStart < academicTermForm.termStart || academicTermForm.teachingEnd > academicTermForm.termEnd ? 'Teaching dates must be ordered and fall within the term.' : '';
   const courseInvalidReason = !courseForm.courseCode.trim() || !courseForm.title.trim() || !Number.isInteger(Number(courseForm.credits)) || Number(courseForm.credits) < 1 || !Number.isInteger(Number(courseForm.recommendedSemester)) || Number(courseForm.recommendedSemester) < 1 ? 'Enter a course code, title, positive credit hours and a recommended semester.' : '';
 
+  function selectAdvisingStudent(student) {
+    setAdvisingStudentView(student ? { student, section: '' } : null);
+  }
+
+  function selectAdvisingStudentSection(section) {
+    setAdvisingStudentView(current => current ? { ...current, section } : null);
+  }
+
   function navigateWorkspace(page) {
     if (!canAccessPage(profile, page)) return;
     setTab(page); setError(''); setNotice('');
     if (page === 'weeklySchedule') setScheduleStudentId('');
     if (page === 'students') { setSelectedStudent(null); setStudentHistoryOpen(false); loadStudents(); loadStudentFilterOptions(); }
+    if (page === 'advisingStudents') selectAdvisingStudent(null);
     if (page === 'courses') loadCourses();
     if (page === 'academicTerms') loadAcademicTerms();
     if (page === 'advisors') loadAdvisors();
@@ -1119,10 +1143,14 @@ function App() {
             { label: 'Students', onClick: closeStudentProfile },
             { label: studentName, onClick: () => setStudentHistoryOpen(false) },
             ...(viewingStudentHistory ? [{ label: 'Academic history' }] : [])
+          ] : activeAdvisingStudent ? [
+            { label: 'Advising students', onClick: () => selectAdvisingStudent(null) },
+            { label: activeAdvisingStudent.student.fullName || 'Student profile', onClick: () => selectAdvisingStudentSection('') },
+            ...(advisingSectionTitle ? [{ label: advisingSectionTitle }] : [])
           ] : tab !== 'home' ? [{ label: tab === 'courses' && courseEditorOpen ? selectedCourse ? 'Edit course' : 'Create course' : tab === 'academicTerms' && termEditorOpen ? selectedAcademicTerm ? 'Edit academic term' : 'Create academic term' : pageTitles[tab] }] : [])
         ]} />
-        {(!activeStudent || viewingStudentHistory) && <h1 ref={pageHeading} tabIndex={-1}>{tab === 'home' ? `${profile.role === 'Student' && profile.student?.studentType === 'Advising' ? 'Advising student' : profile.role} home` : studentPageTitle || pageTitles[tab] || 'Students'}</h1>}
-        {tab !== 'home' && tab !== 'profile' && !activeStudent && <p className="muted page-description">{pageDescription}</p>}</div>
+        {!showProfileHeading && <h1 ref={pageHeading} tabIndex={-1}>{tab === 'home' ? `${profile.role === 'Student' && profile.student?.studentType === 'Advising' ? 'Advising student' : profile.role} home` : studentPageTitle || pageTitles[tab] || 'Students'}</h1>}
+        {tab !== 'home' && tab !== 'profile' && !activeStudent && !activeAdvisingStudent && <p className="muted page-description">{pageDescription}</p>}</div>
 
         <Suspense fallback={<LoadingIndicator label="Loading this page" variant="page" />}>
         {normalStudent && ['home', 'registeredCourses', 'swaps'].includes(tab) ? <NormalStudentWorkspace key={profile.id} page={tab}
@@ -1133,7 +1161,12 @@ function App() {
           tab === 'financialRecords' && canAccessPage(profile, tab) ? <FinancialRecords role={profile.role} onBack={() => setTab('home')} /> : tab === 'advisingRequests' ? <AdvisingRequests role={profile.role} onError={handleError} onBack={() => setTab('home')} /> : tab === 'wallet' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <WalletView key={profile.id} onError={handleError} /> : tab === 'academicHistory' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <AcademicHistory key={profile.id} path="/academic-history/me" onError={handleError} /> : tab === 'schedulingPreferences' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <SchedulingPreferences draftOwner={profile.id} key={profile.id} onError={handleError} /> : tab === 'advisingStudents' && profile.role === 'Advisor' ? <AdvisingStudentsView
           key={profile.id}
           advisorId={profile.id}
+          studentView={activeAdvisingStudent}
+          onSelectStudent={selectAdvisingStudent}
+          onSelectSection={selectAdvisingStudentSection}
+          headingRef={pageHeading}
           scheduleStatusClass={statusBadgeClass}
+          academicStandingClass={standingBadgeClass}
           onError={handleError}
           onViewSchedule={studentId => {
             setScheduleStudentId(studentId);

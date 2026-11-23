@@ -38,15 +38,14 @@ test('normal students get separate course and swap links in the sidebar', () => 
   }
 });
 
-test('administrators and coordinators can view student schedules without a sidebar entry', () => {
+test('staff can view student schedules without a sidebar entry', () => {
   const hasWeeklyScheduleTab = account => navigationGroupsFor(account)
     .some(group => group.pages.some(page => page.tab === 'weeklySchedule'));
 
-  for (const account of [profile('Administrator'), profile('Coordinator')]) {
+  for (const account of [profile('Administrator'), profile('Coordinator'), profile('Advisor')]) {
     assert.equal(hasWeeklyScheduleTab(account), false);
     assert.equal(canAccessPage(account, 'weeklySchedule'), true);
   }
-  assert.equal(hasWeeklyScheduleTab(profile('Advisor')), true);
   assert.equal(hasWeeklyScheduleTab(profile('Student', 'Advising')), true);
 });
 

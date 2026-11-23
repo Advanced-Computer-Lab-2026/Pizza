@@ -1,7 +1,7 @@
 import Icon from './ui/Icon';
 import './StudentProfile.css';
 
-export default function StudentProfileView({ record, headingRef, workflowStatus, workflowClass, standingClass, scheduleActions, children }) {
+export default function StudentProfileView({ record, headingRef, workflowStatus, workflowClass, standingClass, advisorId, scheduleFacts, scheduleActions, children }) {
   const { student, user } = record;
   const name = user.fullName || 'Student profile';
   const initials = user.fullName?.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join('');
@@ -15,7 +15,7 @@ export default function StudentProfileView({ record, headingRef, workflowStatus,
         <div className="student-profile-identity">
           <span className="student-profile-id">{student.studentId}</span>
           <span>{student.studentType} student</span>
-          <span className={`status-badge ${user.accountStatus === 'Active' ? 'badge-active' : 'badge-inactive'}`}>{user.accountStatus}</span>
+          {user.accountStatus && <span className={`status-badge ${user.accountStatus === 'Active' ? 'badge-active' : 'badge-inactive'}`}>{user.accountStatus}</span>}
         </div>
       </div>
     </header>
@@ -37,8 +37,10 @@ export default function StudentProfileView({ record, headingRef, workflowStatus,
           <div><dt>Workflow status</dt><dd><span className={`status-badge ${workflowClass}`}>{workflowStatus || 'Not recorded'}</span></dd></div>
           <div><dt>Blocking step</dt><dd>{student.blockingStep || 'None'}</dd></div>
           {student.studentType === 'Advising' && <div className="student-profile-advisor"><dt>Assigned advisor</dt><dd>{advisor
-            ? <>{advisor.fullName}{advisor.email && <a href={`mailto:${advisor.email}`}>{advisor.email}</a>}</>
+            ? <>{advisor.fullName}{advisorId && advisor.id === advisorId && <span className="you-tag"> (you)</span>}
+              {advisor.email && <a href={`mailto:${advisor.email}`}>{advisor.email}</a>}</>
             : 'Not assigned'}</dd></div>}
+          {scheduleFacts}
         </dl>
         <div className="student-profile-actions">{scheduleActions}</div>
       </section>

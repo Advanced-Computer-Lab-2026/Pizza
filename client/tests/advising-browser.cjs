@@ -28,6 +28,9 @@ async function main() {
       else if (path === '/advising-students/filters') data = { advisors: [], majors: ['CS'], advisingReasons: [], scheduleStatuses: [], pendingRequestTypes: [] };
       else if (path === '/advising-students') data = { students: [student], term };
       else if (path === `/advising-students/${studentId}`) data = { student, term };
+      else if (path === `/schedules/students/${student.studentId}`) data = {
+        student, term, schedule: { status: 'Processed', isFinal: true, issues: [], daysOff: [], events: [] }
+      };
       else if (path.endsWith('/advising-summary')) data = { ...rules, workflowStatus: schedule ? 'Draft' : 'Not Started' };
       else if (path.endsWith('/draft-options')) data = { offerings: [offering, ...(rules.bachelorEligible ? [project] : [])] };
       else if (path.endsWith('/draft')) {
@@ -37,8 +40,20 @@ async function main() {
       await route.fulfill({ json: data });
     });
     await page.goto(process.env.TEST_BASE_URL || 'http://localhost:5173');
+    const sidebar = page.getByRole('navigation', { name: 'Workspace pages' });
+    await sidebar.getByRole('button', { name: 'Advising students', exact: true }).waitFor();
+    assert.equal(await sidebar.getByRole('button', { name: 'Weekly schedules', exact: true }).count(), 0);
     await page.getByRole('button', { name: 'Advising students', exact: true }).first().click();
     await page.getByRole('button', { name: 'Open advising details for Test Student (64-12345)' }).click();
+    const advisorProfile = page.getByRole('article', { name: 'Test Student' });
+    await advisorProfile.getByRole('heading', { name: 'Test Student', level: 1 }).waitFor();
+    await advisorProfile.getByRole('heading', { name: 'Academic details' }).waitFor();
+    await advisorProfile.getByRole('heading', { name: 'Scheduling' }).waitFor();
+    await advisorProfile.getByRole('button', { name: 'View weekly schedule', exact: true }).click();
+    await page.getByRole('region', { name: 'Today’s schedule', exact: true }).waitFor();
+    await page.getByRole('region', { name: 'Weekly timetable', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Back to student details' }).click();
+    await advisorProfile.getByRole('heading', { name: 'Test Student', level: 1 }).waitFor();
     await page.getByRole('button', { name: 'Edit draft schedule', exact: true }).click();
     await page.getByRole('button', { name: 'Select mandatory course', exact: true }).click();
     await page.getByRole('button', { name: 'Create draft', exact: true }).click();
