@@ -29,25 +29,35 @@ function TodaySchedule({ request, date }) {
   const meetings = meetingsForCampusDate(schedule?.events || [], date);
 
   return <section className="student-today" aria-labelledby="student-today-title">
-    <div className="student-today-heading">
-      <span className="student-today-icon"><Icon name="calendar" size={18} /></span>
+    <header className="student-today-heading">
+      <span className="student-today-icon"><Icon name="calendar" size={21} /></span>
       <div>
         <h2 id="student-today-title">Today’s schedule</h2>
         <p>Campus local time</p>
       </div>
-    </div>
-    {loading || error ? <ScheduleLoadStatus request={request} loadingText="Loading today’s schedule…" />
-      : !schedule ? <p className="student-today-empty">{data?.message || 'Your schedule is not available yet.'}</p>
-        : meetings.length === 0 ? <p className="student-today-empty">No classes scheduled today.</p>
-          : <ol className="student-today-meetings">{meetings.map((meeting, index) => <li key={meeting.id || index}>
-            <div className="student-meeting-time"><time dateTime={meeting.startTime}>{meeting.startTime}</time><span>–<time dateTime={meeting.endTime}>{meeting.endTime}</time></span></div>
-            <div className="student-meeting-details"><strong>{meeting.courseCode} · {meeting.courseName}</strong>
-              <div className="student-meeting-meta">
-                <span>{meeting.type}{meeting.groupNumber != null && ` · Group ${meeting.groupNumber}`}</span>
-                <span className="student-meeting-room"><Icon name="location" size={13} />{meeting.room || 'Room unavailable'}</span>
+      {!loading && !error && meetings.length > 0 && <span className="student-today-count">
+        {meetings.length} {meetings.length === 1 ? 'class' : 'classes'}
+      </span>}
+    </header>
+    <div className="student-today-body">
+      {loading || error ? <ScheduleLoadStatus request={request} loadingText="Loading today’s schedule…" />
+        : !schedule ? <p>{data?.message || 'Your schedule is not available yet.'}</p>
+          : meetings.length === 0 ? <p>No classes scheduled today.</p>
+            : <ol className="student-today-meetings" role="list">{meetings.map((meeting, index) => <li key={meeting.id || index} data-meeting-type={meeting.type}>
+              <div className="student-meeting-time">
+                <time dateTime={meeting.startTime}>{meeting.startTime}</time>
+                <span>– <time dateTime={meeting.endTime}>{meeting.endTime}</time></span>
               </div>
-            </div>
-          </li>)}</ol>}
+              <div className="student-meeting-details">
+                <span className="student-meeting-code">{meeting.courseCode}</span>
+                <strong>{meeting.courseName}</strong>
+                <div className="student-meeting-meta">
+                  <span className="student-meeting-type">{meeting.type}{meeting.groupNumber != null && ` · Group ${meeting.groupNumber}`}</span>
+                  <span className="student-meeting-room"><Icon name="location" size={13} />{meeting.room || 'Room unavailable'}</span>
+                </div>
+              </div>
+            </li>)}</ol>}
+    </div>
   </section>;
 }
 
