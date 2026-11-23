@@ -1,0 +1,223 @@
+.advising-request-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-block: 0 12px;
+}
+
+.advising-request-heading h2 { margin: 0; }
+.coordinator-advising-requests { min-width: 0; container-type: inline-size; }
+
+.advising-request-switch {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  padding: 12px 12px 16px;
+  border-radius: var(--radius);
+  background:
+    var(--flag) bottom / 100% 4px no-repeat,
+    linear-gradient(125deg, transparent 76%, #ffce4224 76% 76.5%, transparent 76.5% 84%, #ffce4214 84%),
+    linear-gradient(110deg, var(--de-black), #35291f);
+  box-shadow: var(--shadow);
+}
+
+.advising-request-choice {
+  --choice-surface: #fff2ed;
+  --choice-accent: var(--de-red-deep);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  min-height: 56px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: var(--choice-surface);
+  color: var(--de-black);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: start;
+}
+
+.advising-request-choice[data-request-type="MandatoryRemoval"] { --choice-surface: #f9e7d2; --choice-accent: #733f27; }
+.advising-request-choice[data-request-type="ExtraHour"] { --choice-surface: #f3efe5; --choice-accent: var(--de-black); }
+.advising-request-choice[data-request-type="ExitExam"] { --choice-surface: #ffe7a1; --choice-accent: var(--de-black); }
+.advising-request-choice:hover { border-color: var(--de-gold); }
+.advising-request-choice[aria-pressed="true"] {
+  border-color: var(--de-gold);
+  background: var(--de-red-deep);
+  color: #fffefa;
+  box-shadow: inset 0 -3px var(--de-gold);
+}
+
+.advising-request-choice-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 7px;
+  background: var(--choice-accent);
+  color: #fffefa;
+}
+
+.advising-request-choice[aria-pressed="true"] .advising-request-choice-icon {
+  background: var(--de-gold);
+  color: var(--de-black);
+}
+
+.advising-request-panel {
+  min-width: 0;
+  margin-block-start: 14px;
+  padding: clamp(12px, 2.5cqi, 24px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #fffefa;
+  box-shadow: var(--shadow);
+}
+
+.advising-request-panel h2 { font-size: clamp(18px, 2.3cqi, 23px); letter-spacing: -.025em; }
+.advising-request-panel .slot-change-review { margin-top: 0; }
+.advising-request-panel .slot-change-review-heading { margin-bottom: 12px; }
+.advising-request-panel .slot-change-review-heading .action-button { width: auto; }
+.advising-request-panel .exit-exams > :is(.list-heading, .muted) { margin: 0; }
+.advising-request-panel .extra-hours-review-page > .schedule-heading { margin: 0 0 12px; }
+.advising-request-panel .slot-change-review-summary {
+  padding: 9px 12px;
+  border-inline-start: 3px solid var(--de-gold);
+  border-radius: 6px;
+  background: var(--gold-soft);
+  font-size: 13px;
+}
+
+.coordinator-advising-requests .advising-request-toolbar {
+  margin-block: 12px;
+  padding: 12px 14px;
+  border: 1px solid #ecdbaf;
+  border-radius: 11px;
+  background: linear-gradient(130deg, #fff4d7, #fffaf0 72%);
+}
+
+.advising-request-panel .advising-request-toolbar .advising-search { margin: 0; }
+.advising-request-panel .advising-request-toolbar label {
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.advising-request-panel .advising-search-row,
+.advising-request-panel .advising-request-search-label { position: relative; }
+
+.advising-request-panel .advising-search-row { flex-wrap: wrap; }
+
+.advising-request-panel .advising-request-search-icon {
+  position: absolute;
+  inset-inline-start: 10px;
+  inset-block-end: 10px;
+  color: var(--de-red-deep);
+  pointer-events: none;
+}
+
+.advising-request-panel .advising-search-row .advising-request-search-icon { inset-block: 10px auto; }
+
+.advising-request-panel .advising-request-toolbar :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  margin: 0;
+  padding: 5px 9px;
+  border: 1px solid #d9cdb5;
+  border-radius: 8px;
+  background: #fffefa;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.2;
+}
+
+.advising-request-panel .advising-request-toolbar input[type="search"] { padding-inline-start: 34px; }
+.advising-request-panel .advising-search-row input[type="search"] { flex: 0 1 350px; }
+.advising-request-panel .advising-request-toolbar .action-button { min-height: 36px; padding: 5px 10px; font-size: 13px; }
+
+.advising-request-panel .advising-request-toolbar .advising-request-filter-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr));
+  align-items: end;
+  gap: 8px 10px;
+  margin: 0;
+  background: transparent;
+}
+
+.advising-request-panel .advising-request-filter-fields > label { display: grid; gap: 4px; min-width: 0; margin: 0; }
+.advising-request-panel .advising-request-toolbar .advising-request-filter-fields :is(input, select) { margin: 0; }
+.advising-request-panel .advising-request-filter-fields > .advising-request-search-label { grid-column: 1 / -1; width: min(100%, 350px); }
+.advising-request-panel .advising-request-filter-fields > .action-button { justify-self: start; }
+.advising-request-panel .advising-request-filter-caption {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 11px 0 7px;
+  padding-top: 9px;
+  border-top: 1px solid #ecdbaf;
+  color: var(--de-red-deep);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.advising-request-panel .advising-request-toolbar .advising-request-filter-actions {
+  margin-top: 8px;
+  padding-top: 0;
+  border: 0;
+}
+
+.advising-request-panel :is(.advising-students-scroll, .extra-hours-table, .exit-exams-scroll) {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.advising-request-panel .slot-change-review-summary + .advising-students-scroll { margin-top: 8px; }
+.advising-request-panel .slot-change-review-table td:first-child { min-width: 9rem; }
+.advising-request-panel :is(.slot-change-review-table, .mandatory-removal-table, .exit-exams-scroll .student-table) td:last-child .action-button { white-space: nowrap; }
+
+.advising-request-panel :is(.slot-change-review-table, .mandatory-removal-table, .exit-exams-scroll table, .extra-hours-review-page > .extra-hours-table table) > thead th {
+  background: var(--de-black);
+  color: #fffefa;
+  border-bottom: 2px solid var(--de-gold);
+}
+
+.advising-request-panel [data-request-status] {
+  display: inline-block;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.advising-request-panel [data-request-status="Pending"] { border-color: #efd078; background: var(--gold-soft); color: #634900; }
+.advising-request-panel [data-request-status="Approved"] { border-color: #bfe0cc; background: #e9f6ee; color: var(--success); }
+.advising-request-panel [data-request-status="Rejected"] { border-color: #f1c3c3; background: #fff0f0; color: var(--de-red-deep); }
+
+@container (max-width: 640px) {
+  .advising-request-switch { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .advising-request-panel .advising-search-row input[type="search"] { flex-basis: 100%; max-width: 350px; }
+}
+
+@container (max-width: 360px) {
+  .advising-request-choice { gap: 6px; min-height: 50px; padding: 7px; font-size: 13px; }
+  .advising-request-choice-icon { width: 26px; height: 26px; }
+  .advising-request-panel .advising-request-toolbar { padding-inline: 10px; }
+  .advising-request-panel .advising-request-toolbar :is(input, select) { font-size: 16px; }
+  .advising-request-panel .advising-request-toolbar .advising-request-filter-fields { grid-template-columns: 1fr; }
+}
+
+@media (forced-colors: active) {
+  .advising-request-choice { border-color: ButtonText; }
+  .advising-request-choice[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
+}

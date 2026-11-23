@@ -20,6 +20,8 @@ async function main() {
       const req = route.request(), url = new URL(req.url()), endpoint = url.pathname.replace('/api', '');
       let data = {};
       if (endpoint === '/me') data = { profile: { id: 'user', role, fullName: role === 'Student' ? 'Mostafa Ibrahim' : 'Coordinator', email: role === 'Student' ? 'mostafa@student.guc.edu.eg' : 'coordinator@guc.edu.eg', ...(role === 'Student' ? { student: { studentType: 'Advising' } } : {}) } };
+      else if (endpoint === '/notifications') data = { notifications: [], unreadCount: 0 };
+      else if (endpoint === '/pending-work-dashboard') data = { totals: { students: 0, requests: 0 }, studentGroups: [], requestGroups: [] };
       else if (endpoint === '/schedules/extra-hours-requests') {
         const query = Object.fromEntries(url.searchParams); queries.push(query);
         const shown = requests.filter(row => (role !== 'Student' || row.student.studentId === '64-10009' && row.coordinatorDecision === 'Approved') &&
@@ -42,7 +44,7 @@ async function main() {
     const open = async () => {
       await page.goto(process.env.TEST_BASE_URL || 'http://127.0.0.1:5174');
       await page.getByRole('button', { name: 'Advising requests', exact: true }).first().click();
-      if (role !== 'Student') await page.getByRole('combobox', { name: /^Request type/ }).selectOption('ExtraHour');
+      if (role === 'Coordinator') await page.getByRole('button', { name: 'Extra hours', exact: true }).click();
     };
     await open(); const screen = page.locator('.extra-hours-review-page');
     await screen.getByText('3 requests found · Page 1').waitFor();

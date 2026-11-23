@@ -1,6 +1,6 @@
 // Browser smoke test against the Vite development server, using isolated API fixtures.
 // Run with Playwright available on NODE_PATH: node tests/advising-browser.cjs
-const { chromium } = require('playwright');
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const studentId = '111111111111111111111111';
@@ -21,6 +21,8 @@ async function main() {
       const request = route.request(); const url = new URL(request.url()); const path = url.pathname.replace('/api', ''); let data = {};
       if (path.endsWith('/decision')) { decision = request.postDataJSON(); data = { message: 'Decision saved.' }; }
       else if (path === '/me') data = { profile: { id: 'advisor', role, fullName: 'Dr Test Advisor', email: 'advisor@guc.edu.eg' } };
+      else if (path === '/notifications') data = { notifications: [], unreadCount: 0 };
+      else if (path === '/pending-work-dashboard') data = { totals: { students: 0, requests: 0 }, studentGroups: [], requestGroups: [] };
       else if (path === '/students') data = { students: [{ ...student, user }], term };
       else if (path === `/students/${studentId}`) data = { student, user };
       else if (path === '/advising-students/filters') data = { advisors: [], majors: ['CS'], advisingReasons: [], scheduleStatuses: [], pendingRequestTypes: [] };
@@ -64,7 +66,7 @@ async function main() {
     role = 'Coordinator';
     await page.reload();
     await page.getByRole('button', { name: 'Advising requests', exact: true }).click();
-    await page.getByLabel('Request type').selectOption('MandatoryRemoval');
+    await page.getByRole('button', { name: 'Course removals', exact: true }).click();
     await page.getByRole('button', { name: 'Open request', exact: true }).click();
     await page.getByLabel('Response note').fill('First makeup eligibility confirmed.');
     await page.getByRole('button', { name: 'Approve', exact: true }).click();

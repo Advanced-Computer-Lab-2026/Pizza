@@ -68,7 +68,7 @@ export default function ExitExamRequests({ role, studentId, onBack, onError, ref
       <dl className="details">
         <div><dt>Student</dt><dd>{request.student.studentId} · {request.student.fullName}</dd></div>
         <div><dt>Requesting Advisor</dt><dd>{request.advisor.fullName}<br />{request.advisor.email}</dd></div>
-        <div><dt>Status</dt><dd>{request.status}</dd></div>
+        <div><dt>Status</dt><dd><span data-request-status={request.status}>{request.status}</span></dd></div>
         <div><dt>Submitted</dt><dd>{date(request.submittedAt)}</dd></div>
         <div><dt>Advisor’s explanation</dt><dd className="exit-exam-note">{request.reason}</dd></div>
         <div><dt>Coordinator response</dt><dd className="exit-exam-note">{request.responseNote || 'Awaiting decision.'}</dd></div>
@@ -82,10 +82,10 @@ export default function ExitExamRequests({ role, studentId, onBack, onError, ref
         </div>
       </div>}
     </section>}
-    {data && <>{data.requests.length ? <div className="exit-exams-scroll"><table className="student-table">
+    {data && <>{data.requests.length ? <div className="exit-exams-scroll" tabIndex={0} role="region" aria-label="Exit-exam requests table"><table className="student-table">
       <thead><tr><th scope="col">Student</th><th scope="col">Course</th><th scope="col">Advisor</th><th scope="col">Status</th><th scope="col">Submitted</th><th scope="col">Details</th></tr></thead>
       <tbody>{data.requests.map(row => <tr key={row.id}>
-        <td>{row.student.studentId}</td><td>{row.course.courseCode}</td><td>{row.advisor.fullName}</td><td>{row.status}</td><td>{date(row.submittedAt)}</td>
+        <td>{row.student.studentId}</td><td>{row.course.courseCode}</td><td>{row.advisor.fullName}</td><td><span data-request-status={row.status}>{row.status}</span></td><td>{date(row.submittedAt)}</td>
         <td><ActionButton type="button" className="secondary" onClick={() => { setSelected(row.id); setNote(''); setError(''); setNotice(''); }}>Open request</ActionButton></td>
       </tr>)}</tbody>
     </table></div> : <p>No exit-exam requests to display.</p>}

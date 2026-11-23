@@ -1116,7 +1116,11 @@ function App() {
           ] : tab !== 'home' ? [{ label: tab === 'courses' && courseEditorOpen ? selectedCourse ? 'Edit course' : 'Create course' : tab === 'academicTerms' && termEditorOpen ? selectedAcademicTerm ? 'Edit academic term' : 'Create academic term' : pageTitles[tab] }] : [])
         ]} />
         {(!activeStudent || viewingStudentHistory) && <h1 ref={pageHeading} tabIndex={-1}>{tab === 'home' ? `${profile.role === 'Student' && profile.student?.studentType === 'Advising' ? 'Advising student' : profile.role} home` : studentPageTitle || pageTitles[tab] || 'Students'}</h1>}
-        {tab !== 'home' && tab !== 'profile' && !activeStudent && <p className="muted page-description">{pageDescriptions[tab] || pageDescriptions.students}</p>}</div>
+        {tab !== 'home' && tab !== 'profile' && !activeStudent && <p className="muted page-description">
+          {tab === 'advisingRequests' && profile.role === 'Coordinator'
+            ? 'Review student requests and record your decisions.'
+            : pageDescriptions[tab] || pageDescriptions.students}
+        </p>}</div>
 
         <Suspense fallback={<LoadingIndicator label="Loading this page" variant="page" />}>
         {normalStudent && ['home', 'registeredCourses', 'swaps'].includes(tab) ? <NormalStudentWorkspace key={profile.id} page={tab}

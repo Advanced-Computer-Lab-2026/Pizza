@@ -2,6 +2,7 @@ import LoadingIndicator from './ui/LoadingIndicator';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
 import ActionButton from './ui/ActionButton';
+import Icon from './ui/Icon';
 import { askToConfirm } from './ui/feedback';
 import {
   slotChangeStatusInfo, formatDateTime, termLabel, responderLabel, slotLabel
@@ -181,34 +182,38 @@ export default function SlotChangeReviewList({ role, onError }) {
         </section>
       </article>
     </> : <>
-    <form className="advising-search slot-change-review-search" role="search" onSubmit={event => { event.preventDefault(); applySearch(searchInput); }}>
-      <label htmlFor="slot-change-search-input">Search slot-change requests</label>
-      <div className="advising-search-row">
-        <input id="slot-change-search-input" className="search-input" type="search" maxLength={SEARCH_LIMIT} value={searchInput}
-          placeholder="Student ID (e.g. 64-12345), student name or course code (e.g. MATH103)" onChange={event => {
-            setSearchInput(event.target.value);
-            // Emptying the box (typing or the browser's clear button) brings back the full list.
-            if (!event.target.value.trim() && search) applySearch('');
-          }} />
-        <ActionButton type="submit" className="primary" disabled={loading}>Search</ActionButton>
-        {(search || searchInput.trim()) && <ActionButton type="button" className="secondary" disabled={loading}
-          onClick={() => { setSearchInput(''); applySearch(''); }}>Clear search</ActionButton>}
-      </div>
-    </form>
+    <div className="advising-request-toolbar">
+      <form className="advising-search slot-change-review-search" role="search" onSubmit={event => { event.preventDefault(); applySearch(searchInput); }}>
+        <label htmlFor="slot-change-search-input">Search slot-change requests</label>
+        <div className="advising-search-row">
+          {showAdvisor && <Icon name="search" size={16} className="advising-request-search-icon" />}
+          <input id="slot-change-search-input" className="search-input" type="search" maxLength={SEARCH_LIMIT} value={searchInput}
+            placeholder="Student ID, name or code" onChange={event => {
+              setSearchInput(event.target.value);
+              // Emptying the box (typing or the browser's clear button) brings back the full list.
+              if (!event.target.value.trim() && search) applySearch('');
+            }} />
+          <ActionButton type="submit" className="primary" disabled={loading}>Search</ActionButton>
+          {(search || searchInput.trim()) && <ActionButton type="button" className="secondary" disabled={loading}
+            onClick={() => { setSearchInput(''); applySearch(''); }}>Clear search</ActionButton>}
+        </div>
+      </form>
 
-    <div className="slot-change-review-filters" aria-label="Filter slot-change requests">
-      <label>Status<select value={filters.status} onChange={event => updateFilter('status', event.target.value)}>
-        <option value="">All statuses</option>{Object.keys(slotChangeStatusInfo).map(status => <option key={status}>{status}</option>)}
-      </select></label>
-      <label>Advisor<select value={filters.advisor} onChange={event => updateFilter('advisor', event.target.value)}>
-        <option value="">All advisors</option>{(data?.filters?.advisors || []).map(advisor => <option key={advisor._id} value={advisor._id}>{advisor.fullName}</option>)}
-      </select></label>
-      <label>Course<select value={filters.course} onChange={event => updateFilter('course', event.target.value)}>
-        <option value="">All courses</option>{(data?.filters?.courses || []).map(course => <option key={course._id} value={course._id}>{course.courseCode} — {course.title}</option>)}
-      </select></label>
-      <label>Submitted from<input type="date" value={filters.from} onChange={event => updateFilter('from', event.target.value)} /></label>
-      <label>Submitted to<input type="date" value={filters.to} onChange={event => updateFilter('to', event.target.value)} /></label>
-      {hasFilters && <ActionButton type="button" className="secondary" onClick={clearFilters} disabled={loading}>Clear filters</ActionButton>}
+      {showAdvisor && <div className="advising-request-filter-caption"><Icon name="filter" size={15} />Filters</div>}
+      <div className="slot-change-review-filters advising-request-filter-fields" role="group" aria-label="Filter slot-change requests">
+        <label>Status<select value={filters.status} onChange={event => updateFilter('status', event.target.value)}>
+          <option value="">All statuses</option>{Object.keys(slotChangeStatusInfo).map(status => <option key={status}>{status}</option>)}
+        </select></label>
+        <label>Advisor<select value={filters.advisor} onChange={event => updateFilter('advisor', event.target.value)}>
+          <option value="">All advisors</option>{(data?.filters?.advisors || []).map(advisor => <option key={advisor._id} value={advisor._id}>{advisor.fullName}</option>)}
+        </select></label>
+        <label>Course<select value={filters.course} onChange={event => updateFilter('course', event.target.value)}>
+          <option value="">All courses</option>{(data?.filters?.courses || []).map(course => <option key={course._id} value={course._id}>{course.courseCode} — {course.title}</option>)}
+        </select></label>
+        <label>Submitted from<input type="date" value={filters.from} onChange={event => updateFilter('from', event.target.value)} /></label>
+        <label>Submitted to<input type="date" value={filters.to} onChange={event => updateFilter('to', event.target.value)} /></label>
+        {hasFilters && <ActionButton type="button" className="secondary" onClick={clearFilters} disabled={loading}>Clear filters</ActionButton>}
+      </div>
     </div>
 
     {loading && <LoadingIndicator label="Loading slot-change requests" />}

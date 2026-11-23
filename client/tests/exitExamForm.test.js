@@ -29,11 +29,15 @@ test('109 form: decided requests, unsupported statuses and empty notes cannot be
   assert.throws(() => exitDecisionBody({ status: 'Pending', version: 0 }, 'Paid', 'Reason'));
   assert.throws(() => exitDecisionBody({ status: 'Pending', version: 0 }, 'Approved', ' '));
 });
-test('108/109 navigation is restricted to Advisors and Coordinators; student REQ115 is not added yet', () => {
-  for (const role of ['Advisor', 'Coordinator']) {
-    assert.equal(canAccessPage({ role }, 'exitExams'), true);
-    assert(navigationFor({ role }).some(page => page.tab === 'exitExams'));
+test('Advisors retain the standalone exit-exam page and Coordinators use Advising requests', () => {
+  const advisor = { role: 'Advisor' };
+  const coordinator = { role: 'Coordinator' };
+  assert.equal(canAccessPage(advisor, 'exitExams'), true);
+  assert(navigationFor(advisor).some(page => page.tab === 'exitExams'));
+  assert.equal(canAccessPage(coordinator, 'advisingRequests'), true);
+  for (const profile of [coordinator, { role: 'Administrator' }, { role: 'Student', student: { studentType: 'Normal' } },
+    { role: 'Student', student: { studentType: 'Advising' } }]) {
+    assert.equal(canAccessPage(profile, 'exitExams'), false);
+    assert(navigationFor(profile).every(page => page.tab !== 'exitExams'));
   }
-  for (const profile of [{ role: 'Administrator' }, { role: 'Student', student: { studentType: 'Normal' } },
-    { role: 'Student', student: { studentType: 'Advising' } }]) assert.equal(canAccessPage(profile, 'exitExams'), false);
 });

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import LoadingIndicator from './ui/LoadingIndicator';
 import { api } from './api';
 import ActionButton from './ui/ActionButton';
+import Icon from './ui/Icon';
 import { askToConfirm } from './ui/feedback';
 import { egp } from './extraHoursRequest';
 import ExtraHoursSettlement from './ExtraHoursSettlement';
@@ -146,21 +147,24 @@ export default function ExtraHoursRequests({ role, onBack, onError }) {
       {role === 'Student' && <ExtraHoursSettlement key={request._id} requestId={request._id} requestStatus={request.status} onError={onError} onBusyChange={setBusy} onChanged={() => setRevision(value => value + 1)}/>}
     </article>}
     {!selected && <>
-      <form className="profile-card" aria-label="Filter extra-hours requests" onSubmit={event => { event.preventDefault(); setQuery({ ...filters }); setPage(1); setRevision(value => value + 1); }}>
-        <div className="advising-filters">
-          {role !== 'Student' && <label>Search by student ID<input type="search" maxLength={100} placeholder="e.g. 64-10007" value={filters.search} onChange={event => setFilters({ ...filters, search: event.target.value })}/></label>}
+      <form className={role === 'Coordinator' ? 'advising-request-toolbar' : 'profile-card'} aria-label="Filter extra-hours requests" onSubmit={event => { event.preventDefault(); setQuery({ ...filters }); setPage(1); setRevision(value => value + 1); }}>
+        <div className="advising-filters advising-request-filter-fields">
+          {role !== 'Student' && <label className="advising-request-search-label">Search by student ID
+            {role === 'Coordinator' && <Icon name="search" size={16} className="advising-request-search-icon" />}
+            <input type="search" maxLength={100} placeholder="e.g. 64-10007" value={filters.search} onChange={event => setFilters({ ...filters, search: event.target.value })} />
+          </label>}
           {role === 'Coordinator' && <label>Requesting Advisor<select value={filters.advisor} onChange={event => setFilters({ ...filters, advisor: event.target.value })}><option value="">All Advisors</option>{data?.advisors?.map(advisor => <option value={advisor._id} key={advisor._id}>{advisor.fullName} · {advisor.email}</option>)}</select></label>}
           {role !== 'Student' && <label>Coordinator decision<select value={filters.decision} onChange={event => setFilters({ ...filters, decision: event.target.value })}><option value="">All decisions</option>{['Pending', 'Approved', 'Rejected'].map(value => <option key={value}>{value}</option>)}</select></label>}
           <label>Settlement option<select value={filters.settlementOption} onChange={event => setFilters({ ...filters, settlementOption: event.target.value })}><option value="">All options</option><option value="None">Not chosen</option><option value="Wallet">Wallet</option><option value="Gateway">Payment gateway</option><option value="Deferred">Next installment</option></select></label>
           <label>Settlement status<select value={filters.settlementStatus} onChange={event => setFilters({ ...filters, settlementStatus: event.target.value })}><option value="">All statuses</option>{Object.entries(labels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
         </div>
-        <div className="draft-actions"><ActionButton className="primary" type="submit" disabled={busy}>Apply filters</ActionButton><ActionButton className="secondary" type="button" onClick={() => { setFilters(empty); setQuery(empty); setPage(1); setRevision(value => value + 1); }}>Clear filters</ActionButton></div>
+        <div className="draft-actions advising-request-filter-actions"><ActionButton className="primary" type="submit" disabled={busy}>Apply filters</ActionButton><ActionButton className="secondary" type="button" onClick={() => { setFilters(empty); setQuery(empty); setPage(1); setRevision(value => value + 1); }}>Clear filters</ActionButton></div>
       </form>
       {data && <><p role="status">{data.total} {data.total === 1 ? 'request' : 'requests'} found · Page {data.page}</p>
         {!data.requests.length ? <p className="empty">{data.message || 'No requests match these filters.'}</p> : <div className="extra-hours-table" tabIndex={0} role="region" aria-label="Extra-hours request results"><table>
           <thead><tr><th scope="col">Student</th><th scope="col">Advisor</th><th scope="col">Course hours / cost</th><th scope="col">Decision</th><th scope="col">Settlement</th><th scope="col">Submitted</th><th scope="col">Details</th></tr></thead>
           <tbody>{data.requests.map(row => <tr key={row._id}><td>{row.student?.user?.fullName}<small>{row.student?.studentId}</small></td><td>{row.submittedBy?.fullName || 'Unavailable'}</td>
-            <td>{row.totalHours} hours<small>{egp(row.totalCost)}</small></td><td>{row.coordinatorDecision}</td><td>{labels[row.settlementStage] || row.settlementStage}<small>{row.settlementOption || 'Not chosen'}</small></td><td>{date(row.submittedAt)}</td>
+            <td>{row.totalHours} hours<small>{egp(row.totalCost)}</small></td><td><span data-request-status={row.coordinatorDecision}>{row.coordinatorDecision}</span></td><td>{labels[row.settlementStage] || row.settlementStage}<small>{row.settlementOption || 'Not chosen'}</small></td><td>{date(row.submittedAt)}</td>
             <td><ActionButton type="button" className="secondary" onClick={() => open(row._id)} aria-label={`Open extra-hours request for ${row.student?.studentId}`}>View details</ActionButton></td></tr>)}</tbody>
         </table></div>}
         <div className="draft-actions"><ActionButton type="button" className="secondary" disabled={page === 1} onClick={() => setPage(value => value - 1)}>Previous page</ActionButton><span>Page {page}</span><ActionButton type="button" className="secondary" disabled={!data.hasMore} onClick={() => setPage(value => value + 1)}>Next page</ActionButton></div>
