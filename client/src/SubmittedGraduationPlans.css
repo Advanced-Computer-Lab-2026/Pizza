@@ -1,27 +1,113 @@
-.submitted-graduation-plans { display: grid; gap: 1rem; min-width: 0; }
-.submitted-plans-scroll { overflow-x: auto; max-width: 100%; border: 1px solid var(--line); border-radius: 9px; }
-.submitted-plan-status { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 999px; padding: .25rem .65rem; background: #f8f8fb; color: var(--ink); font-size: 12px; font-weight: 650; }
-.submitted-plan-detail h3 { margin-top: 0; }
-.submitted-plan-terms { margin-top: 1.5rem; }
-.submitted-plan-terms > ul, .submitted-plan-terms ul ul { display: grid; gap: .75rem; padding-left: 1.25rem; }
-.submitted-plan-terms li { overflow-wrap: anywhere; }
-.submitted-plans-more { display: flex; justify-content: center; }
-.submitted-plan-controls { display: grid; gap: 1rem; padding: 1rem; border: 1px solid var(--line); border-radius: 9px; background: #fff; }
-.submitted-plan-search, .submitted-plan-filters { display: grid; gap: .75rem; }
-.submitted-plan-search label, .submitted-plan-filters label { display: grid; gap: .35rem; color: var(--ink); font-weight: 600; }
-.submitted-plan-search-row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
-.submitted-plan-search-row input { flex: 1 1 18rem; min-width: 0; }
-.submitted-plan-filters { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); align-items: end; }
-.submitted-plan-filter-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
-@media (max-width: 600px) {
-  .submitted-plan-controls { padding: .75rem; }
-  .submitted-plan-search-row > button { flex: 1 1 auto; }
+.submitted-graduation-plans .submitted-plan-search {
+  grid-template-columns: auto minmax(0, 470px);
+  margin: 0;
 }
-.submitted-plan-decision, .submitted-plan-decision-history { display: grid; gap: .75rem; margin-top: 1.25rem; }
-.submitted-plan-decision textarea { width: 100%; min-height: 6rem; resize: vertical; }
-.submitted-plan-decision-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
-.submitted-plan-decision-history ol { display: grid; gap: .75rem; padding-left: 1.25rem; }
-.submitted-plan-decision-history li { padding-left: .25rem; }
-.submitted-plan-decision-history time { display: block; color: var(--muted); font-size: .9rem; }
-.submitted-plan-decision-history p, .submitted-plan-decision-outcome p { margin: .35rem 0; }
-.submitted-plan-decision-outcome { display: grid; gap: .25rem; }
+
+.submitted-plan-search-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.submitted-plan-search-row .search-btn { min-height: 38px; padding: 5px 12px; }
+.submitted-plan-filter-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-inline-start: auto; }
+.submitted-plan-filter-actions .secondary { min-height: 34px; padding: 5px 10px; }
+.submitted-plan-controls .records-filter-panel .alert { margin: 0; }
+
+.submitted-plan-banner {
+  --directory-padding: var(--records-padding);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+
+.submitted-plan-banner-title { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.submitted-plan-banner-title > div { min-width: 0; }
+.submitted-plan-banner h2 {
+  margin: 0;
+  color: inherit;
+  font-size: clamp(18px, 2.4vw, 26px);
+  letter-spacing: -.025em;
+  overflow-wrap: anywhere;
+}
+.submitted-plan-banner p { margin: 4px 0 0; color: #f6e6be; font-size: 13px; }
+
+.submitted-plan-banner-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 9px;
+  background: var(--de-gold);
+  color: var(--de-black);
+}
+
+.submitted-plan-identity { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 6px; }
+.submitted-plan-status[data-status="Submitted"] { background: var(--gold-soft); border-color: #efd078; color: #604800; }
+.submitted-plan-status[data-status="Accepted"] { background: #e9f6ee; border-color: #bfe0cc; color: var(--success); }
+.submitted-plan-status[data-status="Rejected"] { background: #fff0f0; border-color: #efc4c4; color: var(--de-red-deep); }
+
+.submitted-plans-results .records-table-scroll > table { min-width: 640px; }
+.submitted-plans-results td:first-child { min-width: 128px; }
+.submitted-plan-student-id { display: block; margin-top: 2px; color: var(--de-red-deep); font: 600 11px Consolas, monospace; }
+.submitted-plans-more { display: flex; justify-content: center; padding-top: 12px; }
+
+.submitted-graduation-plans > :is(.alert, .submitted-plan-error) { margin: 0; }
+.submitted-plan-error { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.submitted-graduation-plans :is(.submitted-plan-overview, .submitted-plan-terms, .submitted-plan-decision, .submitted-plan-decision-history) h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  font-size: 18px;
+  letter-spacing: -.02em;
+}
+.submitted-graduation-plans .records-results h3 > svg { flex: none; color: var(--de-red-deep); }
+.submitted-plan-overview .student-profile-facts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); }
+.submitted-plan-email { display: block; margin-top: 4px; font-size: 12px; }
+.submitted-plan-terms, .submitted-plan-decision-history { border-top-color: var(--de-gold); }
+
+.submitted-plan-term-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 10px;
+}
+.submitted-plan-term-grid, .submitted-plan-courses, .submitted-plan-history-list { list-style: none; padding: 0; margin: 0; }
+.submitted-plan-term { min-width: 0; border: 1px solid #e8dcc3; border-radius: 10px; background: #fdfbf6; }
+.submitted-plan-term h4 {
+  margin: 0;
+  padding: 9px 12px;
+  border-bottom: 1px solid #e8dcc3;
+  border-radius: 9px 9px 0 0;
+  background: var(--gold-soft);
+  color: #604800;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.submitted-plan-courses li { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px 12px; padding: 10px 12px; }
+.submitted-plan-courses li + li { border-top: 1px solid var(--line); }
+.submitted-plan-course-info { display: grid; justify-items: start; gap: 3px; min-width: 0; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+.submitted-plan-course-info .term-badge { white-space: normal; }
+.submitted-plan-course-code { color: var(--de-red-deep); font-weight: 750; font-size: 12px; }
+.submitted-plan-credits { flex: none; color: var(--muted); font-size: 12px; }
+.submitted-plan-term-empty { margin: 0; padding: 10px 12px; color: var(--muted); font-size: 13px; }
+
+.submitted-plan-history-list { display: grid; gap: 8px; }
+.submitted-plan-history-list li { padding: 10px 12px; border: 1px solid var(--line); border-inline-start: 3px solid var(--de-gold); border-radius: 8px; background: #fdfbf6; }
+.submitted-plan-history-list li > div, .submitted-plan-decision-outcome > div { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 10px; }
+.submitted-plan-history-list time, .submitted-plan-decision-outcome time { color: var(--muted); font-size: 12px; }
+.submitted-plan-history-list p, .submitted-plan-decision-outcome p { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.submitted-plan-decision-outcome { display: grid; gap: 4px; }
+.submitted-plan-decision-outcome > button { justify-self: start; margin-top: 4px; }
+
+.submitted-plan-decision label { display: block; margin-bottom: 5px; }
+.submitted-plan-decision textarea { width: 100%; min-height: 86px; resize: vertical; }
+.submitted-plan-decision .muted { margin: 4px 0 8px; font-size: 13px; }
+.submitted-plan-decision-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+
+@container (max-width: 640px) {
+  .submitted-graduation-plans .submitted-plan-search { grid-template-columns: minmax(0, 1fr); }
+}
+
+@container (max-width: 400px) {
+  .submitted-plan-search-row { grid-template-columns: minmax(0, 1fr); }
+  .submitted-plan-search-row .search-btn { justify-self: start; }
+}
