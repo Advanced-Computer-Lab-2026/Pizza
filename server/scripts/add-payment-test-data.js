@@ -18,7 +18,6 @@ const { getExtraHourDetail, decideExtraHours } = require('../services/extraHourR
 const { settlementView } = require('../services/extraHourSettlement');
 const transaction = require('../services/transactions');
 const lock = require('../services/schedulingLock');
-const draftSeats = require('../services/draftSeats');
 
 const password = 'PaymentTest123456!';
 const fixtures = [
@@ -39,8 +38,7 @@ async function main() {
   const originalWallet = await Wallet.findOne({ student: source._id }).lean();
   const sourceHistory = await AcademicHistory.findOne({ student: source._id }).lean();
   const sourceSchedule = await Schedule.findOne({ student: source._id, term: term._id }).lean();
-  const projectEntries = sourceSchedule?.courses.filter(entry => entry.category === 'BachelorProject').map(withoutId);
-  assert(sourceHistory && projectEntries?.length === 1, 'Existing bachelor project and eligible history are required.');
+  assert(sourceHistory && sourceSchedule?.bachelorSeason, 'Eligible history and a saved bachelor project season are required.');
   const advisor = await User.findById(source.assignedAdvisor).lean();
   assert(advisor?.role === 'Advisor' && advisor.accountStatus === 'Active' && advisor.inAdvisingSystem);
   const coordinator = await User.findOne({ role: 'Coordinator', accountStatus: 'Active' }).lean();
@@ -67,9 +65,8 @@ async function main() {
         academicStanding: source.academicStanding, assignedAdvisor: advisor._id, advisingReasons: ['Transfer'] }], { session });
       await AcademicHistory.create([{ student: student._id, records: sourceHistory.records.map(withoutId),
         cumulativeGPA: sourceHistory.cumulativeGPA, totalHoursCompleted: sourceHistory.totalHoursCompleted }], { session });
-      await draftSeats([], projectEntries, session);
       const [draft] = await Schedule.create([{ student: student._id, term: term._id, scheduleType: 'Advising',
-        status: 'Draft', courses: projectEntries, bachelorSeason: sourceSchedule.bachelorSeason,
+        status: 'Draft', courses: [], bachelorSeason: sourceSchedule.bachelorSeason,
         lastUpdatedBy: advisor._id }], { session });
       const [wallet] = await Wallet.create([{ student: student._id, balance: fixture.balance, currency: 'EGP' }], { session });
       if (fixture.balance) await WalletTransaction.create([{ wallet: wallet._id, student: student._id,

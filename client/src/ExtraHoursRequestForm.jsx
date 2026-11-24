@@ -9,7 +9,7 @@ export default function ExtraHoursRequestForm({ studentId, onChanged }) {
   const [loadError, setLoadError] = useState('');
   const [revision, setRevision] = useState(0);
   const [hours, setHours] = useState({});
-  const [bachelor, setBachelor] = useState(false);
+  const [bachelorOverride, setBachelorOverride] = useState(null);
   const [search, setSearch] = useState('');
   const [quote, setQuote] = useState(null);
   const [busy, setBusy] = useState('');
@@ -28,9 +28,11 @@ export default function ExtraHoursRequestForm({ studentId, onChanged }) {
     return () => { active = false; };
   }, [base, revision]);
 
+  const canRequestCompanions = Boolean(options?.bachelorEligible && options?.bachelorSeason);
+  const bachelor = canRequestCompanions && bachelorOverride !== false;
   const draft = extraHoursDraft(options, hours, bachelor);
   const change = callback => { callback(); setQuote(null); setResult(null); };
-  const reset = () => { setHours({}); setBachelor(false); setQuote(null); setSearch(''); setResult(null); };
+  const reset = () => { setHours({}); setQuote(null); setSearch(''); setResult(null); };
   async function review(event) {
     event.preventDefault();
     if (draft.blocker || busy) return;
@@ -71,9 +73,11 @@ export default function ExtraHoursRequestForm({ studentId, onChanged }) {
     <div ref={resultRef} tabIndex={-1}>{result && <p className={`alert${result.error ? ' error' : ''}`} role={result.error ? 'alert' : 'status'}>{result.text}</p>}</div>
     {options.blockedReason && <p className="alert info" role="status">{options.blockedReason}</p>}
     {!options.blockedReason && !quote && <form onSubmit={review}>
-      <label className="extra-hours-companions"><input type="checkbox" checked={bachelor} disabled={Boolean(busy) || !options.bachelorEligible || !options.projectHours}
-        onChange={event => change(() => { setBachelor(event.target.checked); setHours({}); })}/>
-        <span>Bachelor-project companion courses<small>All companion hours require approval. Save the project in the draft first; the same overall hour limits apply.</small></span></label>
+      <label className="extra-hours-companions"><input type="checkbox" checked={bachelor} disabled={Boolean(busy) || !canRequestCompanions}
+        onChange={event => change(() => setBachelorOverride(event.target.checked))}/>
+        <span>Bachelor-project companion courses<small>{canRequestCompanions
+          ? 'Select all companion courses before reviewing the request. All companion hours require approval.'
+          : 'Save the project season in the draft to request companion courses.'}</small></span></label>
       <label>Find an eligible course<input type="search" value={search} disabled={Boolean(busy)} onChange={event => setSearch(event.target.value)} placeholder="Course code or name" /></label>
       <fieldset disabled={Boolean(busy)} className="extra-hours-courses"><legend>Courses and requested hours</legend>
         {shown.map(course => {
@@ -94,7 +98,7 @@ export default function ExtraHoursRequestForm({ studentId, onChanged }) {
         })}
         {!shown.length && <p className="muted">{options.courses.length ? 'No eligible courses match your search.' : 'No eligible published courses are available for this student and term.'}</p>}
       </fieldset>
-      <p className="extra-hours-estimate" role="status">Course hours: <strong>{draft.totalHours}</strong> · Planned total: <strong>{draft.projectedTotalHours}</strong> · Allowance increase: <strong>{draft.additionalHours}</strong> · Estimated cost: <strong>{egp(draft.totalCost)}</strong></p>
+      <p className="extra-hours-estimate" role="status">Selected courses <strong>{draft.items.length}</strong> · Course hours <strong>{draft.totalHours}</strong> · Planned total <strong>{draft.projectedTotalHours}</strong> · Allowance increase <strong>{draft.additionalHours}</strong> · Estimated cost <strong>{egp(draft.totalCost)}</strong></p>
       <p className="muted" id={`extra-hours-help-${studentId}`}>{draft.blocker || 'Review the itemized cost before submitting. No payment is taken when you submit.'}</p>
       <div className="draft-actions">
         <ActionButton type="submit" className="primary" disabled={Boolean(busy || draft.blocker)} loading={busy === 'review'} title={draft.blocker} aria-describedby={`extra-hours-help-${studentId}`}>

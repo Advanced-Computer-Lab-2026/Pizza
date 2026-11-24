@@ -6,7 +6,7 @@ the former fixtures; run the creation script explicitly only if new test data is
 
 Four independent synthetic Advising Students have one approved, unsettled request
 each for **CSEN703 — Analysis and Design of Algorithms, 4 full credits, EGP 3,200**.
-They use existing courses/offerings and an existing bachelor project. Mona is their
+They use existing courses/offerings and a saved bachelor project season. Mona is their
 assigned Advisor. The setup does not pay, defer or create Stripe sessions.
 
 All four passwords: **PaymentTest123456!**

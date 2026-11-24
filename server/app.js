@@ -37,6 +37,7 @@ const AdvisorAssignmentHistory = require('./models/AdvisorAssignmentHistory');
 const transaction = require('./services/transactions');
 const { hashPassword, verifyPassword, validatePassword } = require('./utils/passwords');
 const { getCurrentTerm } = require('./utils/currentTerm');
+const { isBachelorProjectCourse } = require('./utils/bachelorProject');
 const { studentWorkflowStages, studentListItem } = require('./services/studentDirectory');
 const sendResetEmail = require('./services/resetEmail');
 const { generateAdvisorPassword, nameFromEmail, sendAdvisingSystemEmail } = require('./services/advisingEmail');
@@ -153,6 +154,9 @@ function validateCourseCsv(csvText) {
         row: rowNumber,
         message: 'Course name is required.'
       });
+    }
+    if (isBachelorProjectCourse({ courseCode, title: name })) {
+      errors.push({ row: rowNumber, message: 'Set the bachelor project season in the advising draft.' });
     }
 
     const credits = Number(creditHours);
@@ -1180,6 +1184,10 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
         return res.status(400).json({
           message: 'Course code, title, credits, and course type are required.'
         });
+      }
+
+      if (isBachelorProjectCourse({ courseCode, title })) {
+        return res.status(400).json({ message: 'Set the bachelor project season in the advising draft.' });
       }
 
       const existingCourse = await Course.findOne({

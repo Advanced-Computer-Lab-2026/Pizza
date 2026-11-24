@@ -15,8 +15,8 @@ async function main() {
   const browser = await chromium.launch({ headless: true, channel: process.env.PLAYWRIGHT_CHANNEL || 'chrome' });
   try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
-    let pending = false, probation = false, failOptions = false, stalePrice = false;
-    const writes = [], errors = [];
+    let pending = false, probation = false, failOptions = false, stalePrice = false, bachelorSeason = null;
+    const writes = [], previews = [], errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.route('**/api/**', async route => {
       const request = route.request(); const endpoint = new URL(request.url()).pathname.replace('/api', '');
@@ -25,19 +25,21 @@ async function main() {
       else if (endpoint === '/advising-students/filters') data = { advisors: [], majors: [], advisingReasons: [], scheduleStatuses: [], pendingRequestTypes: [] };
       else if (endpoint === '/advising-students') data = { students: [student], term };
       else if (endpoint === `/advising-students/${studentId}`) data = { student, term };
-      else if (endpoint.endsWith('/advising-summary')) data = { allowed: 30, approvedHours: 0, probation: false, reasons: [], workflowStatus: 'Draft', bachelorEligible: false, mandatory: [], mandatoryCourses: [] };
+      else if (endpoint.endsWith('/advising-summary')) data = { allowed: 30, approvedHours: 0, probation: false, reasons: [], workflowStatus: 'Draft', bachelorEligible: Boolean(bachelorSeason), mandatory: [], mandatoryCourses: [] };
       else if (endpoint.endsWith('/draft-options')) data = { offerings: [] };
-      else if (endpoint.endsWith('/draft')) data = { student, term, schedule: { _id: 'schedule', status: 'Draft', version: 1, courses: [] }, preferences: { items: [] } };
+      else if (endpoint.endsWith('/draft')) data = { student, term, schedule: { _id: 'schedule', status: 'Draft', version: 1, courses: [], bachelorSeason }, preferences: { items: [] } };
       else if (endpoint.endsWith('/extra-hours/options')) {
         if (failOptions) return route.fulfill({ status: 409, json: { message: 'Eligibility is temporarily unavailable.' } });
         data = { term, allowedHours: 30, standardHours: 30, committedHours: 0, maximumTotalHours: 33, availableHours: 3,
-          bachelorEligible: false, projectHours: 0, bachelorAvailableHours: 0, plannedCourses: [{ course: 'base', credits: 25 }], courses,
+          bachelorEligible: Boolean(bachelorSeason), bachelorSeason, bachelorAvailableHours: bachelorSeason ? 33 : 0,
+          plannedCourses: bachelorSeason ? [] : [{ course: 'base', credits: 25 }], courses,
           graduation: { withinOneYear: false, explanation: 'No accepted graduation plan establishes completion within one year. The three-hour increase limit applies.' },
           blockedReason: probation ? 'Probation students cannot receive extra hours.' : pending ? 'Resolve the existing pending extra-hours request before submitting another.' : null };
       } else if (endpoint.endsWith('/extra-hours/preview')) {
         const body = request.postDataJSON();
+        previews.push(body);
         const items = body.items.map(item => ({ ...courses.find(course => course.course === item.course), ...item, subtotal: item.hours * courses.find(course => course.course === item.course).pricePerHour }));
-        data = { items, totalHours: items.reduce((n, item) => n + item.hours, 0), additionalHours: 3, totalCost: items.reduce((n, item) => n + item.subtotal, 0), eligibility: { projectedTotalHours: 33, maximumTotalHours: 33 } };
+        data = { items, totalHours: items.reduce((n, item) => n + item.hours, 0), additionalHours: body.bachelorCompanions ? 0 : 3, totalCost: items.reduce((n, item) => n + item.subtotal, 0), eligibility: { projectedTotalHours: body.bachelorCompanions ? 8 : 33, maximumTotalHours: 33 } };
       } else if (endpoint.endsWith('/extra-hours')) {
         if (stalePrice) return route.fulfill({ status: 409, json: { message: 'The itemized cost changed. Review the request again before submitting.' } });
         writes.push(request.postDataJSON()); pending = true;
@@ -98,8 +100,27 @@ async function main() {
     failOptions = false;
     await form.getByRole('button', { name: 'Retry eligibility' }).click();
     await form.getByRole('button', { name: 'Review request', exact: true }).waitFor();
+
+    bachelorSeason = 'Spring';
+    await open();
+    const companionMode = form.getByRole('checkbox', { name: /Bachelor-project companion courses/ });
+    await companionMode.waitFor();
+    assert(await companionMode.isChecked(), 'A saved bachelor season should enable companion mode by default.');
+    const search = form.getByLabel('Find an eligible course');
+    await search.fill('CSEN501');
+    await form.getByRole('checkbox', { name: /CSEN501/ }).check();
+    await companionMode.uncheck();
+    await companionMode.check();
+    assert(await form.getByRole('checkbox', { name: /CSEN501/ }).isChecked());
+    await search.fill('MATH301');
+    await form.getByRole('checkbox', { name: /MATH301/ }).check();
+    await form.getByRole('status').filter({ hasText: 'Selected courses 2' }).waitFor();
+    await review.click();
+    await form.getByRole('heading', { name: 'Review your request' }).waitFor();
+    assert.deepEqual(previews.at(-1), { items: courses.map(course => ({ course: course.course, hours: 4 })), bachelorCompanions: true });
+    assert.equal(writes.length, 1, 'The companion review must not submit another request.');
     assert.deepEqual(errors, []);
-    console.log('PASS: desktop/mobile selection, mixed pricing, review/back, stale-price error, submission, pending/probation blockers and retry. Intercepted APIs only.');
+    console.log('PASS: desktop/mobile selection, mixed pricing, review/back, stale-price error, submission, pending/probation blockers, retry, and two companions in one request.');
   } finally { await browser.close(); }
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

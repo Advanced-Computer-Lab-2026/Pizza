@@ -1,5 +1,5 @@
 
-const { google } = require('googleapis');
+const googleCalendar = require('@googleapis/calendar');
 const StudentProfile = require('../models/StudentProfile');
 const Schedule = require('../models/Schedule');
 const CalendarIntegration = require('../models/CalendarIntegration');
@@ -237,7 +237,7 @@ async function syncGoogleCalendar(userId) {
   }
   integration.providerAccountEmail = account.email;
 
-  const calendarApi = google.calendar({
+  const calendarApi = googleCalendar.calendar({
     version: 'v3',
     auth: oauth2Client
   });

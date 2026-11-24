@@ -1,5 +1,5 @@
 
-const { google } = require('googleapis');
+const googleOAuth = require('@googleapis/oauth2');
 const { encryptToken } = require('./tokenEncryption');
 const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.events';
 const CALENDAR_PERMISSION_MESSAGE = 'Google Calendar access was not granted. Choose Change Google account, select your account again, and select the Calendar permission checkbox on Google\'s consent screen before continuing.';
@@ -44,7 +44,7 @@ function createGoogleOAuthClient() {
     throw new Error('Google Calendar OAuth configuration is incomplete.');
   }
 
-  return new google.auth.OAuth2(
+  return new googleOAuth.auth.OAuth2(
     GOOGLE_CLIENT_ID,
     GOOGLE_CLIENT_SECRET,
     GOOGLE_REDIRECT_URI
@@ -67,7 +67,7 @@ function createAuthorizationUrl(state) {
 }
 
 async function getGoogleAccountInfo(oauth2Client) {
-  const oauth2 = google.oauth2({
+  const oauth2 = googleOAuth.oauth2({
     version: 'v2',
     auth: oauth2Client
   });

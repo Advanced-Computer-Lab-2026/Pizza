@@ -5,19 +5,21 @@
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
-    "dev": "node --watch index.js"
+    "dev": "node index.js",
+    "dev:watch": "node --watch --watch-preserve-output index.js"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
+    "@googleapis/calendar": "^20.2.0",
+    "@googleapis/oauth2": "^10.0.1",
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.6",
     "csv-parse": "^7.0.3",
     "dotenv": "^18.0.5",
     "express": "^5.2.1",
-    "googleapis": "^190.0.0",
     "mongodb": "^7.7.0",
     "mongoose": "^9.10.2",
     "nodemailer": "^10.0.13",

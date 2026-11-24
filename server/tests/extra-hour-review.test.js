@@ -80,6 +80,29 @@ test('REQ83 bills a whole course and derives the actual increase, with atomic re
   assert.equal(api.audit[0].action, 'ExtraHourPending'); assert.equal(api.locks.length, 1);
   assert.equal(api.seatWrites.mock.callCount(), 0); assert.equal(api.scheduleWrites.mock.callCount(), 0);
 });
+test('REQ60 prices two core companions in one request using the saved season', async t => {
+  const api = await endpoint(t, { schedule: { status: 'Draft', courses: [] } });
+  api.state.catalogue[0].recommendedSemester = undefined;
+  api.state.catalogue[1].recommendedSemester = 4;
+  api.state.catalogue.push({ _id: ids.other, courseCode: 'RPW', title: 'Research Paper Writing' });
+  const secondCourse = '888888888888888888888888';
+  api.state.catalogue.push({ ...api.state.catalogue[0], _id: secondCourse, courseCode: 'CSEN502' });
+  api.state.offerings = [ids.course, secondCourse].map(course => ({ course, isPublished: true, eligibleGroups: [{ major: 'CS', semester: 5 }] }));
+  api.state.history.records = [ids.base, ids.other].map(course => ({ course, resultStatus: 'Passed' }));
+  const body = { items: [...input().items, { course: secondCourse, hours: 4 }], bachelorCompanions: true };
+  const missing = await api.request(body);
+  assert.equal(missing.status, 409);
+  assert.match(missing.body.message, /bachelor project season/i);
+
+  api.state.schedule.bachelorSeason = 'Spring';
+  const result = await api.request(body);
+  assert.equal(result.status, 201, result.body.message);
+  assert.equal(result.body.items.length, 2);
+  assert.equal(result.body.totalHours, 8);
+  assert.equal(result.body.totalCost, 6400);
+  assert.equal(result.body.eligibility.projectedTotalHours, 8);
+  assert.equal(result.body.additionalHours, 0);
+});
 test('REQ83 rejects arbitrary partial credits, tampering and unnecessary overload requests', async t => {
   const api = await endpoint(t);
   for (const body of [input(3), input(0), input(-1), input('4'), input(0.001), { ...input(), totalCost: 1 },

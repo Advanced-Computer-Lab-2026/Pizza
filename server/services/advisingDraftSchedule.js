@@ -65,10 +65,13 @@ function validateBody(body) {
     throw new OfferingError('The expected schedule version is invalid.');
   }
 
-  if (body.bachelorSeason && !['Winter', 'Spring'].includes(body.bachelorSeason)) throw new OfferingError('Choose Winter or Spring for the bachelor project.');
+  const bachelorSeason = body.bachelorSeason ?? null;
+  if (bachelorSeason !== null && !['', 'Winter', 'Spring'].includes(bachelorSeason)) {
+    throw new OfferingError('Choose Winter or Spring for the bachelor project.');
+  }
   return {
     courses: body.courses,
-    bachelorSeason: body.bachelorSeason || null,
+    bachelorSeason: bachelorSeason || null,
     expectedVersion: body.expectedVersion
   };
 }
@@ -255,7 +258,7 @@ async function collectValidation({ student, term, schedule, courses, bachelorSea
     student, term, draftCourses: courses, rules, session,
     previous: schedule?.courses || [], requireComplete: true, report
   });
-  if (!courses.length) report('No courses have been selected.');
+  if (!courses.length && !bachelorSeason) report('No courses have been selected.');
   const uniqueCourses = [...new Map(entries.map(entry => [idOf(entry.course), entry])).values()];
   checkSelectionRules({ rules, entries: uniqueCourses, bachelorSeason, requireComplete: true, report });
   return { issues: [...issues], requiredCourses: rules.mandatory, requests: rules.requests };
@@ -312,7 +315,7 @@ async function changeSavedSchedule({ studentId, body }, action, change) {
 
 function validateSavedSchedule(context) {
   const { schedule } = context;
-  const courses = (schedule.courses || []).map(entry => ({
+  const courses = (schedule.courses || []).filter(entry => entry.category !== 'BachelorProject').map(entry => ({
     course: idOf(entry.course), offering: idOf(entry.offering),
     lectureSlotId: entry.lectureSlotId, tutorialSlotId: entry.tutorialSlotId, labSlotId: entry.labSlotId
   }));

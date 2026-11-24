@@ -332,7 +332,6 @@ export default function AdvisingDraftSchedule({
   }
 
   function removeCourse(index) {
-    if (/bachelor.*project/i.test(offeringMap.get(entries[index].offering)?.course?.title || '')) setBachelorSeason('');
     setEntries(previous =>
       previous.filter((_, currentIndex) =>
         currentIndex !== index
@@ -410,7 +409,6 @@ export default function AdvisingDraftSchedule({
   }
 
   const selectedHours = entries.reduce((sum, entry) => sum + (offeringMap.get(entry.offering)?.course?.credits || 0), 0);
-  const hasProject = entries.some(e => /bachelor.*project/i.test(offeringMap.get(e.offering)?.course?.title || ''));
   const missingMandatory = rules?.mandatory.filter(id => !entries.some(e => e.course === id)) || [];
   const mandatoryBlockers = missingMandatory.map(id => {
     const course = rules.mandatoryCourses.find(course => course._id === id) || { _id: id, courseCode: id };
@@ -662,10 +660,9 @@ export default function AdvisingDraftSchedule({
       {rules && <details className="profile-card advising-student-information">
         <summary>Eligible non-mandatory courses</summary>
         <p className="muted">Published courses the student is academically eligible to take. {missingMandatory.length ? 'They remain visible in the Course / Offering selector, but are disabled until mandatory courses are selected or their removal is approved.' : 'The mandatory-first step is satisfied, so these courses can be selected in the draft.'}</p>
-        <ul>{offerings.filter(o => !rules.mandatory.includes(o.course._id) &&
-          (!/bachelor.*project/i.test(o.course.title) || rules.bachelorEligible)).map(o =>
+        <ul>{offerings.filter(o => !rules.mandatory.includes(o.course._id)).map(o =>
           <li key={o._id}>{o.course.courseCode} · {o.course.title} · {o.course.credits} credit hours{missingMandatory.length > 0 && <span className="mandatory-wait-label"> · Select mandatory courses first</span>}</li>)}</ul>
-        {!offerings.some(o => !rules.mandatory.includes(o.course._id) && (!/bachelor.*project/i.test(o.course.title) || rules.bachelorEligible)) &&
+        {!offerings.some(o => !rules.mandatory.includes(o.course._id)) &&
           <p>No eligible non-mandatory courses are published for this student.</p>}
       </details>}
       {canEdit && rules && role === 'Advisor' && <AdvisingApprovalForms studentId={studentId} rules={rules} offerings={offerings} onChanged={() => { setRulesRevision(r => r + 1); api(`/schedules/students/${studentId}/advising-summary`).then(setRules).catch(err => setError(err.message)); }}/>}
@@ -674,11 +671,25 @@ export default function AdvisingDraftSchedule({
         className="profile-card"
         onSubmit={saveDraft}
       >
+        {rules && <div className="schedule-heading">
+          <div>
+            <h3>Bachelor project</h3>
+            <label>Bachelor project season
+              <select value={bachelorSeason} disabled={!canEdit || saving} onChange={event => setBachelorSeason(event.target.value)}>
+                <option value="">Not selected</option>
+                <option value="Winter" disabled={!rules.bachelorEligible}>Winter</option>
+                <option value="Spring" disabled={!rules.bachelorEligible}>Spring</option>
+              </select>
+            </label>
+            <p className="muted">{rules.bachelorEligible
+              ? 'Up to two core courses and two humanities may accompany the project. Each requires extra-hours approval.'
+              : 'The student does not meet the bachelor-project eligibility requirements.'}</p>
+          </div>
+        </div>}
         <div className="schedule-heading">
           <div>
             <h3>Draft courses</h3>
-            {rules && <p role="status">Selected: <strong>{selectedHours}</strong> · Allowed: <strong>{rules.allowed}</strong> · Extra: <strong>{hasProject ? entries.reduce((n, e) => n + (/bachelor.*project/i.test(offeringMap.get(e.offering)?.course?.title || '') ? 0 : offeringMap.get(e.offering)?.course?.credits || 0), 0) : Math.max(0, selectedHours - rules.allowed)}</strong> · Approved extra: <strong>{rules.approvedHours}</strong> · Remaining: <strong>{Math.max(0, rules.allowed + rules.approvedHours - selectedHours)}</strong> hours</p>}
-            {hasProject && <label>Bachelor project season<select required disabled={!canEdit || saving} value={bachelorSeason} onChange={e => setBachelorSeason(e.target.value)}><option value="">Select season</option><option>Winter</option><option>Spring</option></select><span className="muted">At most two core courses and two humanities; all companion courses require extra-hours approval.</span></label>}
+            {rules && <p role="status">Selected: <strong>{selectedHours}</strong> · Allowed: <strong>{rules.allowed}</strong> · Extra: <strong>{bachelorSeason ? selectedHours : Math.max(0, selectedHours - rules.allowed)}</strong> · Approved extra: <strong>{rules.approvedHours}</strong> · Remaining: <strong>{Math.max(0, rules.allowed + rules.approvedHours - selectedHours)}</strong> hours</p>}
 
             <p className="muted">
               Choose published offerings and their
@@ -759,7 +770,7 @@ export default function AdvisingDraftSchedule({
                     {draft.schedule?.courses.find(saved => idOf(saved.offering) === entry.offering)?.course?.courseCode || 'Saved offering'} — unavailable
                   </option>}
 
-                  {offerings.filter(o => o._id === entry.offering || (!entries.some(e => e.offering === o._id) && (!/bachelor.*project/i.test(o.course.title) || rules?.bachelorEligible))).map(offering => (
+                  {offerings.filter(o => o._id === entry.offering || !entries.some(e => e.offering === o._id)).map(offering => (
                     <option
                       key={idOf(offering._id)}
                       value={idOf(offering._id)}

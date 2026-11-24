@@ -8,7 +8,6 @@ const course = { _id: '222222222222222222222222', courseCode: 'CS101', title: 'C
 const offering = { _id: '333333333333333333333333', course, slots: [{ slotId: 'L1', type: 'Lecture', groupNumber: 1, maxCapacity: 30, assignedCount: 0, meetings: [{ day: 'Monday', startTime: '10:00', endTime: '12:00', room: 'C1' }] }] };
 const student = { id: studentId, _id: studentId, studentId: '64-12345', fullName: 'Test Student', email: 'test@student.guc.edu.eg', major: 'CS', currentSemester: 5, studentType: 'Advising', advisingReasons: ['UnattendedCourses'], pendingRequests: [], workflowStatus: 'Not Started', assignedAdvisor: null };
 const rules = { allowed: 30, approvedHours: 0, reasons: ['UnattendedCourses'], workflowStatus: 'Not Started', bachelorEligible: false, bachelorExplanation: 'Complete all English including RPW.', mandatory: [course._id], mandatoryCourses: [{ ...course, removalCases: ['FirstMakeup'] }] };
-const project = { _id: '555555555555555555555555', course: { _id: '666666666666666666666666', courseCode: 'BPR', title: 'Bachelor Project', credits: 20 }, slots: [] };
 const user = { id: 'student-user', fullName: student.fullName, email: student.email, role: 'Student', accountStatus: 'Active' };
 const term = { _id: '444444444444444444444444', termCode: 'WIN2026', season: 'Winter' };
 async function main() {
@@ -32,7 +31,7 @@ async function main() {
         student, term, schedule: { status: 'Processed', isFinal: true, issues: [], daysOff: [], events: [] }
       };
       else if (path.endsWith('/advising-summary')) data = { ...rules, workflowStatus: schedule ? 'Draft' : 'Not Started' };
-      else if (path.endsWith('/draft-options')) data = { offerings: [offering, ...(rules.bachelorEligible ? [project] : [])] };
+      else if (path.endsWith('/draft-options')) data = { offerings: [offering] };
       else if (path.endsWith('/draft')) {
         if (request.method() === 'PUT') { const body = request.postDataJSON(); writes.push(body); schedule = { ...body, status: 'Draft', version: 1 }; }
         data = { student, term, schedule, preferences: { items: [] } };
@@ -55,6 +54,7 @@ async function main() {
     await page.getByRole('button', { name: 'Back to student details' }).click();
     await advisorProfile.getByRole('heading', { name: 'Test Student', level: 1 }).waitFor();
     await page.getByRole('button', { name: 'Edit draft schedule', exact: true }).click();
+    assert.equal(await page.getByLabel('Bachelor project season').locator('option[value="Winter"]').isDisabled(), true);
     await page.getByRole('button', { name: 'Select mandatory course', exact: true }).click();
     await page.getByRole('button', { name: 'Create draft', exact: true }).click();
     await page.getByText('Advising draft saved successfully.').waitFor();
@@ -93,16 +93,12 @@ async function main() {
     await page.getByRole('heading', { name: 'Academic eligibility' }).waitFor();
     rules.bachelorEligible = true;
     await page.getByRole('button', { name: 'Edit draft schedule', exact: true }).click();
-    await page.getByText('Eligible non-mandatory courses', { exact: true }).click();
-    await page.getByText('BPR · Bachelor Project · 20 credit hours', { exact: true }).waitFor();
     assert.equal(await page.getByText('Request mandatory-course removal', { exact: true }).count(), 0);
-    await page.getByRole('button', { name: '+ Add course', exact: true }).click();
-    await page.locator('.draft-course-row').last().getByRole('combobox').first().selectOption(project._id);
     await page.getByLabel(/^Bachelor project season/).selectOption('Spring');
     await page.getByRole('button', { name: 'Save draft changes', exact: true }).click();
     await page.getByText('Advising draft saved successfully.').waitFor();
     assert.equal(writes.at(-1).bachelorSeason, 'Spring');
-    assert.ok(writes.at(-1).courses.some(c => c.course === project.course._id));
+    assert.deepEqual(writes.at(-1).courses, writes[0].courses);
     role = 'Administrator';
     await page.reload();
     await page.getByRole('button', { name: 'Students', exact: true }).first().click();

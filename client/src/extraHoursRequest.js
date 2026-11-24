@@ -13,8 +13,8 @@ export function extraHoursDraft(options, hours, bachelorCompanions = false) {
     items[index].hours <= 0 || items[index].hours !== course.credits ||
     Math.abs(items[index].hours * 100 - Math.round(items[index].hours * 100)) > 1e-7)) {
     blocker = 'Request the full credit hours of each selected course.';
-  } else if (!blocker && bachelorCompanions && (!options.bachelorEligible || !options.projectHours)) {
-    blocker = 'Save an eligible bachelor project in the draft first.';
+  } else if (!blocker && bachelorCompanions && (!options.bachelorEligible || !options.bachelorSeason)) {
+    blocker = 'Save a bachelor project season for this eligible student first.';
   } else if (!blocker && bachelorCompanions && (selected.some((course, index) => items[index].hours !== course.credits || (!course.humanities && !course.core)) ||
     selected.filter(course => course.humanities).length > 2 || selected.filter(course => !course.humanities).length > 2)) {
     blocker = 'Select at most two core courses and two humanities, requesting all companion credit hours.';

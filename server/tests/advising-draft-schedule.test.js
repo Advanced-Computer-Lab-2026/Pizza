@@ -386,6 +386,42 @@ test('advisor can create an advising draft schedule', async t => {
   assert.equal(api.saved.length, 1);
 });
 
+test('REQ60 saves either bachelor season without a course or seat reservation', async t => {
+  const courses = [
+    course({ id: ids.course1, code: 'CS501' }),
+    { ...course({ id: ids.course2, code: 'CS401' }), recommendedSemester: 4 },
+    course({ id: ids.prerequisite, code: 'RPW', title: 'Research Paper Writing' })
+  ];
+  const history = { records: [ids.course2, ids.prerequisite].map(course => ({ course, resultStatus: 'Passed' })) };
+  const api = await endpoint(t, { courses, history });
+
+  for (const season of ['Winter', 'Spring']) {
+    const result = await api.request({ courses: [], bachelorSeason: season });
+    assert.equal(result.status, 200, result.body.message);
+    assert.equal(result.body.schedule.bachelorSeason, season);
+    assert.equal(api.saved.at(-1).bachelorSeason, season);
+    assert.deepEqual(result.body.schedule.courses, []);
+  }
+  assert.deepEqual(api.seatSaves, []);
+  const companion = await api.request({ ...payload(), bachelorSeason: 'Winter' });
+  assert.equal(companion.status, 409);
+  assert.match(companion.body.message, /companion courses require extra-hours approval/i);
+});
+
+test('REQ60 rejects ineligible or invalid selections and omits the old project offering', async t => {
+  const api = await endpoint(t, {
+    courses: [course({ id: ids.course1, code: 'REQ60-BPROJ', title: 'Bachelor Project (REQ 60 test)' })]
+  });
+  const ineligible = await api.request({ courses: [], bachelorSeason: 'Spring' });
+  assert.equal(ineligible.status, 409);
+  assert.match(ineligible.body.message, /not eligible/i);
+  assert.equal((await api.request({ courses: [], bachelorSeason: 'Summer' })).status, 400);
+  const oldOffering = await api.request(payload());
+  assert.equal(oldOffering.status, 409);
+  assert.match(oldOffering.body.message, /set the bachelor project season/i);
+  assert.deepEqual((await api.options()).body.offerings, []);
+});
+
 test('coordinator can create an advising draft schedule', async t => {
   const api = await endpoint(t, {
     role: 'Coordinator'

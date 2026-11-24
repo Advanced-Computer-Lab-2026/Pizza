@@ -1,7 +1,8 @@
 const assert = require('node:assert/strict');
 const { once } = require('node:events');
 const { test } = require('node:test');
-const { google } = require('googleapis');
+const googleOAuth = require('@googleapis/oauth2');
+const googleCalendar = require('@googleapis/calendar');
 const User = require('../models/User');
 const AuthSession = require('../models/AuthSession');
 const AcademicTerm = require('../models/AcademicTerm');
@@ -23,12 +24,12 @@ async function endpoint(t, {type = 'Normal', status = 'SwapCompleted', email = '
     accessToken:encryptToken('access'),refreshToken:encryptToken('refresh'),syncedEvents:[],save:async()=>{}};
   const writes = [];
   const savedConnections = [];
-  t.mock.method(google.auth, 'OAuth2', function() {
+  t.mock.method(googleOAuth.auth, 'OAuth2', function() {
     return {credentials:{access_token:'access',refresh_token:'refresh'},setCredentials(){},getAccessToken:async()=>({token:'access'}),
       getTokenInfo:async()=>({scopes}),getToken:async()=>({tokens:{access_token:'access',refresh_token:'refresh',scope:callbackScopes}})};
   });
-  t.mock.method(google, 'oauth2', () => ({userinfo:{get:async()=>({data:{id:accountId,email:'chosen@example.com'}})}}));
-  t.mock.method(google, 'calendar', () => ({events:{
+  t.mock.method(googleOAuth, 'oauth2', () => ({userinfo:{get:async()=>({data:{id:accountId,email:'chosen@example.com'}})}}));
+  t.mock.method(googleCalendar, 'calendar', () => ({events:{
     insert:async ({requestBody}) => {if (calendarFailure) throw calendarFailure;writes.push(requestBody);return {data:{id:`event-${writes.length}`}};}
   }}));
   t.mock.method(AuthSession, 'findOne', async () => ({user:'user-1',authVersion:0}));
