@@ -3,6 +3,8 @@ const Plan = require('../models/GraduationPlan');
 const Student = require('../models/StudentProfile');
 const User = require('../models/User');
 const AcademicTerm = require('../models/AcademicTerm');
+const transaction = require('./transactions');
+const notifications = require('./notificationService');
 
 const SUBMITTED_STATUSES = ['Submitted', 'Accepted'];
 const PAGE_SIZE = 25;
@@ -177,13 +179,23 @@ async function decide({ user, planId, body }) {
   const decidedAt = new Date();
   const nextStatus = decision.status === 'Rejected' ? 'Draft' : 'Accepted';
   const filter = { _id: plan._id, status: 'Submitted', isPrivateDraft: { $ne: true }, submittedAt: { $exists: true }, __v: versionFilter(plan) };
-  const updated = await Plan.findOneAndUpdate(filter, {
-    $set: { status: nextStatus, isPrivateDraft: decision.status === 'Rejected', responseNote: decision.responseNote,
-      decidedBy: user._id, decidedAt },
-    $push: { decisionHistory: { status: decision.status, responseNote: decision.responseNote, decidedBy: user._id, decidedAt } },
-    $inc: { __v: 1 }
-  }, { returnDocument: 'after', runValidators: true }).lean();
-  if (!updated) fail('This graduation plan changed. Refresh it before deciding.', 409);
+  const updated = await transaction(async session => {
+    const saved = await Plan.findOneAndUpdate(filter, {
+      $set: { status: nextStatus, isPrivateDraft: decision.status === 'Rejected', responseNote: decision.responseNote,
+        decidedBy: user._id, decidedAt },
+      $push: { decisionHistory: { status: decision.status, responseNote: decision.responseNote, decidedBy: user._id, decidedAt } },
+      $inc: { __v: 1 }
+    }, { session, returnDocument: 'after', runValidators: true }).lean();
+    if (!saved) fail('This graduation plan changed. Refresh it before deciding.', 409);
+    const accepted = decision.status === 'Accepted';
+    await notifications.notifyAdvisingStudent(plan.student, {
+      type: 'GraduationPlanDecision', title: `Graduation plan ${decision.status.toLowerCase()}`,
+      message: accepted ? 'Your graduation plan was accepted. Open Graduation plan to see the approved plan.'
+        : 'Your graduation plan was returned to your Advisor for changes. Contact your Advisor for the next steps.',
+      relatedEntityType: 'GraduationPlan', relatedEntityId: plan._id
+    }, session);
+    return saved;
+  });
   return { message: decision.status === 'Rejected'
     ? 'Graduation plan rejected and returned to its creating Advisor as a private draft.'
     : 'Graduation plan accepted.', plan: planSummary(updated), decision: {

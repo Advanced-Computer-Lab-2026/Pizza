@@ -90,13 +90,13 @@ async function submit({ studentId, user, body }) {
       if (!linked.matchedCount) fail('The selected draft changed. Refresh before requesting an exit exam.', 409);
     }
     await RequestHistory.create([{ request: request._id, action: 'ExitExamPending', newStatus: 'Pending', performedBy: user._id, note: reason }], { session });
-    return { request, courseCode: check.course.courseCode, studentId: ctx.student.studentId };
+    await notifications.notifyActiveCoordinators({ type: 'ExitExamSubmitted', title: 'Exit-exam request awaiting a decision',
+      message: `Student ${ctx.student.studentId} has an exit-exam request for ${check.course.courseCode} awaiting your decision.`,
+      relatedEntityType: 'Request', relatedEntityId: request._id }, session);
+    return request;
   });
-  await notifications.notifyActiveCoordinators({ type: 'ExitExamSubmitted', title: 'Exit-exam request awaiting a decision',
-    message: `Student ${saved.studentId} has an exit-exam request for ${saved.courseCode} awaiting your decision.`,
-    relatedEntityType: 'Request', relatedEntityId: saved.request._id });
   return { message: 'Exit-exam request submitted for the Coordinator’s decision.',
-    request: { id: id(saved.request), status: saved.request.status, version: saved.request.__v || 0 } };
+    request: { id: id(saved), status: saved.status, version: saved.__v || 0 } };
 }
 
 async function list({ studentId, user, page = 1 }) {
@@ -150,14 +150,17 @@ async function decide({ requestId, user, body }) {
     if (!updated) fail('This request changed. Refresh before deciding.', 409);
     await RequestHistory.create([{ request: updated._id, action: 'ExitExam' + updated.status, oldStatus: 'Pending', newStatus: updated.status,
       performedBy: user._id, note: responseNote }], { session });
-    const student = await Student.findById(request.student).session(session).select('user').lean();
-    return { request: updated, studentUser: student?.user, courseCode };
+    const student = await Student.findById(request.student).session(session).select('user studentType').lean();
+    await notifications.createInAppNotification({
+      recipient: student?.studentType === 'Advising' ? student.user : undefined,
+      type: 'ExitExamDecision', title: 'Exit-exam request decision',
+      message: `Your exit-exam request for ${courseCode} was ${updated.status.toLowerCase()}. Coordinator response: ${responseNote}`,
+      relatedEntityType: 'Request', relatedEntityId: updated._id
+    }, session);
+    return updated;
   });
-  await notifications.createInAppNotification({ recipient: saved.studentUser, type: 'ExitExamDecision', title: 'Exit-exam request decision',
-    message: `Your exit-exam request for ${saved.courseCode} was ${saved.request.status.toLowerCase()}. Coordinator response: ${responseNote}`,
-    relatedEntityType: 'Request', relatedEntityId: saved.request._id });
-  return { message: `Exit-exam request ${saved.request.status.toLowerCase()}.`, request: { id: id(saved.request),
-    status: saved.request.status, version: saved.request.__v || 0, responseNote: saved.request.responseNote, resolvedAt: saved.request.resolvedAt } };
+  return { message: `Exit-exam request ${saved.status.toLowerCase()}.`, request: { id: id(saved),
+    status: saved.status, version: saved.__v || 0, responseNote: saved.responseNote, resolvedAt: saved.resolvedAt } };
 }
 
 module.exports = { options, submit, list, detail, decide };

@@ -7,6 +7,7 @@ const ScheduleActivity = require('../models/ScheduleActivity');
 
 const { OfferingError } = require('./courseOfferings');
 const transaction = require('./transactions');
+const notifications = require('./notificationService');
 const lockTerms = require('./schedulingLock');
 const { days, time, meetingsFor, overlaps } = require('../models/shared/meetings');
 const currentTerm = require('../utils/currentTerm');
@@ -324,7 +325,7 @@ function validateSavedSchedule(context) {
 
 async function markDraftReady({ studentId, userId, body }) {
   return changeSavedSchedule({ studentId, body }, 'marking it ready for review', async context => {
-    const { schedule, session } = context;
+    const { student, schedule, session } = context;
     if (schedule.scheduleType !== 'Advising' || !editableStatuses.has(schedule.status)) {
       rejectIssue('Only an open advising draft can be marked ready for review.');
     }
@@ -341,6 +342,11 @@ async function markDraftReady({ studentId, userId, body }) {
       version: schedule.version, validatedAt: new Date(), validatedBy: userId, requiredCourses, blockingIssues: []
     };
     await schedule.save({ session });
+    await notifications.createInAppNotification({
+      recipient: student.user, type: 'AdvisingScheduleReadyForReview', title: 'Advising schedule ready for review',
+      message: 'Open Weekly schedule to review your advising schedule. You can request a slot change before it is processed and before the advising deadline.',
+      relatedEntityType: 'Schedule', relatedEntityId: schedule._id
+    }, session);
     return { status: schedule.status, version: schedule.version };
   });
 }
@@ -400,6 +406,14 @@ async function saveScheduleTransition({ student, schedule, session }, actor, act
     action, actor: actor._id, actorNameSnapshot: actor.fullName, actorEmailSnapshot: actor.email, actorRoleSnapshot: actor.role,
     ...(action === 'Reopened' && { reopenReason: schedule.reopenReason })
   }], { session });
+  const processed = action === 'Processed';
+  await notifications.createInAppNotification({
+    recipient: student.user, type: processed ? 'AdvisingScheduleProcessed' : 'AdvisingScheduleReopened',
+    title: processed ? 'Advising schedule processed' : 'Advising schedule reopened',
+    message: processed ? 'Your advising schedule is final. Open Weekly schedule to view or download it.'
+      : 'Your advising schedule has been reopened for changes. It will be available in Weekly schedule again when it is ready for review.',
+    relatedEntityType: 'Schedule', relatedEntityId: schedule._id
+  }, session);
   return { status: schedule.status, version: schedule.version };
 }
 

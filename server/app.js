@@ -737,6 +737,11 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
       student.lastUpdate = now;
       await student.save({ session });
       await AdvisorAssignmentHistory.create([{ student: student._id, advisor: advisor._id, assignedAt: now, assignedBy: req.user._id }], { session });
+      await createInAppNotification({
+        recipient: advisor._id, type: 'AdvisorAssigned', title: 'New student assigned',
+        message: `Student ${student.studentId} has been assigned to you. Open Advising students to view the assignment.`,
+        relatedEntityType: 'StudentProfile', relatedEntityId: student._id
+      }, session);
       return {
         assignedAdvisor,
         changed: true,
@@ -744,17 +749,6 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
         message: previous ? 'Advisor reassigned successfully.' : 'Advisor assigned successfully.'
       };
     });
-    if (result.changed) {
-      await createInAppNotification({
-        recipient: result.assignedAdvisor._id,
-        type: 'AdvisorAssigned',
-        title: 'New student assigned',
-        message: `Student ID ${result.studentId} has been assigned to you. Open your advising dashboard to view the assignment.`,
-        relatedEntityType: 'StudentProfile',
-        relatedEntityId: result.studentId
-      });
-    }
-
     res.status(result.status || 200).json(result);
   });
 

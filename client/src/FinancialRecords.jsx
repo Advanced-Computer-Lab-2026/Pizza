@@ -52,6 +52,7 @@ export default function FinancialRecords({ role, onBack }) {
 
   const deferred = selected?.option === 'Deferred';
   const canReverse = staff && selected?.status === (deferred ? 'Pending' : 'Successful');
+  const pendingReversal = selected?.pendingReversal;
   const { search, ...otherFilters } = filters;
   const invalidRange = themed && filters.from && filters.to && filters.from > filters.to;
   const searchTerm = search.trim().toLowerCase();
@@ -62,22 +63,20 @@ export default function FinancialRecords({ role, onBack }) {
       && [record.studentId, record.request, record.reference, record.gatewayReference].some(value => String(value || '').toLowerCase().includes(searchTerm));
   });
 
-  async function reverse() {
-    const message = deferred ? 'Cancel this request and remove the charge from the next installment?' :
-      'Cancel this request and refund ' + egp(selected.amount) + " to the student's wallet?";
-    if (!await askToConfirm(message, { title: 'Confirm financial reversal' })) return;
+  async function saveReversal(action, successMessage) {
     setBusy(true);
     setActionError('');
+    setReversalNotice('');
     try {
-      const change = await api('/schedules/extra-hours-financial-records/' + selected._id + '/reverse', {
+      const change = await api('/schedules/extra-hours-financial-records/' + selected._id + '/' + action, {
         method: 'POST', body: { requestId: selected.request, reason: reason.trim() }
       });
       const updated = { ...selected, ...change };
       setSelected(updated);
       setRecords(rows => rows.map(row => row._id === updated._id ? updated : row)
         .sort((a, b) => new Date(b.date) - new Date(a.date)));
-      setReason('');
-      if (themed) setReversalNotice(deferred ? 'Deferred charge cancelled.' : 'Wallet refund recorded.');
+      setReason(updated.pendingReversal?.reason || '');
+      setReversalNotice(successMessage);
     } catch (err) {
       setActionError(err.message);
     } finally {
@@ -85,9 +84,16 @@ export default function FinancialRecords({ role, onBack }) {
     }
   }
 
+  async function reverse() {
+    const message = deferred ? 'Cancel this request and remove the charge from the next installment?' :
+      'Cancel this request and refund ' + egp(selected.amount) + " to the student's wallet?";
+    if (!await askToConfirm(message, { title: 'Confirm financial reversal' })) return;
+    await saveReversal('reverse', deferred ? 'Deferred charge cancelled.' : 'Wallet refund recorded.');
+  }
+
   function openDetails(record) {
     setSelected(record);
-    setReason('');
+    setReason(record.pendingReversal?.reason || '');
     setActionError('');
     setReversalNotice('');
   }
@@ -124,8 +130,11 @@ export default function FinancialRecords({ role, onBack }) {
           ? <span className="records-status" data-status={value}>{value}</span> : value}</dd></div>)}
     </dl>
     {canReverse && <div className="record-reversal">
+      {pendingReversal && <p role="status">A reversal was requested on {formatDate(pendingReversal.requestedAt)}. Reason: {pendingReversal.reason}</p>}
       <label>Cancellation reason<textarea value={reason} maxLength={2000} disabled={busy}
         onChange={event => setReason(event.target.value)} /></label>
+      {!pendingReversal && <ActionButton type="button" className="secondary" disabled={busy || !reason.trim()}
+        onClick={() => saveReversal('reversal-request', 'Reversal requested. Coordinators have been notified.')}>Request reversal</ActionButton>}
       <ActionButton type="button" className={themed ? 'danger' : 'secondary'} icon={themed ? 'swap' : undefined}
         disabled={busy || !reason.trim()} onClick={reverse}>
         {deferred ? 'Cancel request and deferred charge' : 'Cancel request and refund wallet'}</ActionButton>

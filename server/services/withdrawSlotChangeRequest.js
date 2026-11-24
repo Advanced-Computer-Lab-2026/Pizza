@@ -3,6 +3,7 @@ const StudentProfile = require('../models/StudentProfile');
 const RequestHistory = require('../models/RequestHistory');
 const { SlotChangeRequest } = require('../models/Request');
 const transaction = require('./transactions');
+const notifications = require('./notificationService');
 
 // REQ 42: an advising student withdraws their own Pending slot-change request (REQ 40).
 // Only a Pending request may be withdrawn; an Approved, Rejected or Withdrawn request cannot be
@@ -36,12 +37,11 @@ function withdrawBlocker(request) {
 async function withdrawSlotChangeRequest({ requestId, userId, now = new Date() }) {
   if (typeof requestId !== 'string' || !mongoose.isObjectIdOrHexString(requestId)) fail(400, 'Invalid slot-change request ID.');
 
-  const student = await StudentProfile.findOne({ user: userId, studentType: 'Advising' }).select('_id').lean();
+  const student = await StudentProfile.findOne({ user: userId, studentType: 'Advising' })
+    .select('_id studentId assignedAdvisor').lean();
   if (!student) fail(403, 'Only advising students can withdraw slot-change requests.');
-
-  // Another student's request is reported exactly like a missing one, so its existence is not revealed.
+  // Return the same result for another student's request and a missing one.
   const owned = { _id: requestId, student: student._id };
-
   return transaction(async session => {
     const request = await SlotChangeRequest.findOne(owned).select('_id status').session(session).lean();
     if (!request) fail(404, messages.notFound);
@@ -62,6 +62,11 @@ async function withdrawSlotChangeRequest({ requestId, userId, now = new Date() }
 
     await RequestHistory.create([{ request: withdrawn._id, action: 'SlotChangeWithdrawn',
       oldStatus: 'Pending', newStatus: 'Withdrawn', performedBy: userId }], { session });
+    await notifications.notifyAssignedAdvisor(student, {
+      type: 'SlotChangeWithdrawn', title: 'Slot-change request withdrawn',
+      message: `Student ${student.studentId} withdrew a pending slot-change request.`,
+      relatedEntityType: 'SlotChangeRequest', relatedEntityId: withdrawn._id
+    }, session);
 
     return {
       message: messages.withdrawn,

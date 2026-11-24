@@ -12,8 +12,9 @@ const AcademicHistory = require('../models/AcademicHistory');
 const Schedule = require('../models/Schedule');
 const GraduationPlan = require('../models/GraduationPlan');
 const Payment = require('../models/PaymentTransaction');
-const { Request, ExtraHourRequest } = require('../models/Request');
+const { Request, ExtraHourRequest, MandatoryRemovalRequest } = require('../models/Request');
 const History = require('../models/RequestHistory');
+const Notification = require('../models/Notification');
 const currentTerm = require('../utils/currentTerm');
 const { graduationEvidence } = require('../services/extraHourRequests');
 const { calculate, applySelectionRules } = require('../services/advisingRules');
@@ -29,13 +30,13 @@ const decisionPath = `/extra-hours-requests/${ids.request}/decision`;
 const decision = status => ({ status, responseNote: 'Reviewed for testing', expectedVersion: 0, expectedTotalCost: 3200 });
 
 async function endpoint(t, changes = {}) {
-  const state = { student: { _id: ids.student, studentType: 'Advising', currentSemester: 5, major: 'CS', faculty: 'MET' },
+  const state = { student: { _id: ids.student, user: ids.other, studentId: '64-10009', studentType: 'Advising', currentSemester: 5, major: 'CS', faculty: 'MET' },
     term: { _id: ids.term, termCode: 'W2026', season: 'Winter', advisingDeadline: new Date('2099-12-31') }, history: { cumulativeGPA: 2, records: [] },
     catalogue: [{ _id: ids.course, courseCode: 'CSEN501', title: 'New course', credits: 4, courseType: 'Core', recommendedSemester: 5, offeringSeason: 'Winter', prerequisites: [] },
       { _id: ids.base, courseCode: 'BASE', title: 'Saved course load', credits: 28, courseType: 'Core' }],
     schedule: { status: 'Draft', courses: [{ course: ids.base }] }, requests: [], plans: [], ...changes };
   const session = { withTransaction: async work => work(session), endSession: async () => {} };
-  const saved = [], audit = [], pipelines = [], locks = [];
+  const saved = [], audit = [], pipelines = [], locks = [], notices = [];
   const pending = () => state.requests.find(row => String(row._id) === ids.request);
   t.mock.method(mongoose, 'startSession', async () => session);
   t.mock.method(currentTerm, 'getCurrentTerm', async () => state.term);
@@ -44,7 +45,11 @@ async function endpoint(t, changes = {}) {
   t.mock.method(AuthSession, 'findOne', async () => changes.loggedIn === false ? null : { user: ids.user, authVersion: 0 });
   t.mock.method(User, 'findById', () => chain({ _id: ids.user, role: changes.role || 'Advisor', accountStatus: 'Active', inAdvisingSystem: true,
     email: changes.role === 'Student' ? 's@student.guc.edu.eg' : 'a@guc.edu.eg', authVersion: 0 }));
-  t.mock.method(User, 'find', () => chain([{ _id: ids.user, fullName: 'Advisor' }]));
+  t.mock.method(User, 'find', filter => chain(filter.role === 'Coordinator'
+    ? [{ _id: ids.user }] : [{ _id: ids.user, fullName: 'Advisor' }]));
+  t.mock.method(Notification, 'create', async (rows, options) => {
+    assert.equal(options.session, session); notices.push(...rows); return rows;
+  });
   t.mock.method(Student, 'findById', () => chain(state.student));
   t.mock.method(Student, 'findOne', () => chain(state.student?.studentType === 'Advising' ? state.student : null));
   t.mock.method(Student, 'find', filter => { state.studentSearch = filter; return chain([{ _id: ids.student }]); });
@@ -58,6 +63,10 @@ async function endpoint(t, changes = {}) {
   t.mock.method(ExtraHourRequest, 'populate', async rows => rows);
   t.mock.method(ExtraHourRequest, 'aggregate', async pipeline => { pipelines.push(pipeline); return [{ rows: [], total: [] }]; });
   t.mock.method(ExtraHourRequest, 'create', async (rows, options) => { assert.equal(options.session, session); const docs = rows.map(row => new ExtraHourRequest({ ...row, _id: ids.request })); saved.push(...docs); return docs; });
+  t.mock.method(MandatoryRemovalRequest, 'create', async (rows, options) => {
+    assert.equal(options.session, session);
+    return rows.map(row => new MandatoryRemovalRequest({ ...row, _id: ids.request }));
+  });
   t.mock.method(ExtraHourRequest, 'findOneAndUpdate', (filter, update, options) => { assert.equal(options.session, session); const row = pending();
     if (!row || row.status !== filter.status || state.concurrentDecision) return chain(null);
     Object.assign(row, update.$set); row.__v = (row.__v || 0) + 1; return chain(row); });
@@ -70,7 +79,7 @@ async function endpoint(t, changes = {}) {
     const response = await fetch(`http://127.0.0.1:${server.address().port}/api/schedules${path}`, { method,
       headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'GUC-Portal', Cookie: `guc_session=${'a'.repeat(64)}` }, ...(method === 'GET' ? {} : { body: JSON.stringify(body) }) });
     return { status: response.status, body: await response.json() }; };
-  return { state, saved, audit, pipelines, locks, seatWrites, scheduleWrites, request };
+  return { state, saved, audit, pipelines, locks, notices, seatWrites, scheduleWrites, request };
 }
 
 test('REQ83 bills a whole course and derives the actual increase, with atomic request/history writes', async t => {
@@ -78,6 +87,7 @@ test('REQ83 bills a whole course and derives the actual increase, with atomic re
   assert.equal(response.status, 201); assert.equal(response.body.totalHours, 4); assert.equal(response.body.additionalHours, 2);
   assert.equal(response.body.totalCost, 3200); assert.equal(response.body.eligibility.projectedTotalHours, 32);
   assert.equal(api.audit[0].action, 'ExtraHourPending'); assert.equal(api.locks.length, 1);
+  assert.deepEqual(api.notices.map(row => [row.recipient, row.type]), [[ids.user, 'ExtraHourSubmitted']]);
   assert.equal(api.seatWrites.mock.callCount(), 0); assert.equal(api.scheduleWrites.mock.callCount(), 0);
 });
 test('REQ60 prices two core companions in one request using the saved season', async t => {
@@ -102,6 +112,16 @@ test('REQ60 prices two core companions in one request using the saved season', a
   assert.equal(result.body.totalCost, 6400);
   assert.equal(result.body.eligibility.projectedTotalHours, 8);
   assert.equal(result.body.additionalHours, 0);
+});
+test('REQ120 notifies Coordinators only after an eligible mandatory-course removal is submitted', async t => {
+  const api = await endpoint(t);
+  const path = `/students/${ids.student}/mandatory-removals`;
+  const body = { course: ids.course, reasonCode: 'FirstMakeup', reason: 'First makeup is available' };
+  assert.equal((await api.request(body, path)).status, 409);
+  assert.deepEqual(api.notices, []);
+  api.state.history.records = [{ course: ids.course, resultStatus: 'Failed', attemptType: 'Regular' }];
+  assert.equal((await api.request(body, path)).status, 201);
+  assert.deepEqual(api.notices.map(notice => [notice.recipient, notice.type]), [[ids.user, 'MandatoryRemovalSubmitted']]);
 });
 test('REQ83 rejects arbitrary partial credits, tampering and unnecessary overload requests', async t => {
   const api = await endpoint(t);
@@ -147,6 +167,7 @@ test('REQ87 approval records pricing, eligibility and note without activating ho
   const api = await endpoint(t, { role: 'Coordinator', requests: [pendingRequest()] }); const result = await api.request(decision('Approved'), decisionPath);
   assert.equal(result.status, 200); assert.equal(api.state.requests[0].decision, 'Approved'); assert.equal(api.state.requests[0].additionalHours, 2);
   assert.equal(api.audit[0].action, 'ExtraHourApproved'); assert.equal(api.state.requests[0].settlementStatus, 'Pending'); assert.equal(api.state.requests[0].__v, 1);
+  assert.deepEqual(api.notices.map(row => [row.recipient, row.type]), [[ids.other, 'ExtraHourApproved']]);
   const rules = calculate(api.state.student, api.state.history, api.state.catalogue, api.state.requests, api.state.schedule); assert.equal(rules.approvedHours, 0); assert.deepEqual(rules.approvedCourses, []);
   assert.equal(api.seatWrites.mock.callCount(), 0); assert.equal(api.scheduleWrites.mock.callCount(), 0); assert.equal((await api.request(decision('Rejected'), decisionPath)).status, 409);
 });
@@ -162,6 +183,7 @@ test('REQ87 invalid partial legacy requests can be rejected but cannot be approv
   const api = await endpoint(t, { role: 'Coordinator', requests: [{ ...pendingRequest(), items: [{ course: ids.course, hours: 2 }] }] });
   assert.equal((await api.request(decision('Approved'), decisionPath)).status, 400); assert.equal((await api.request(decision('Rejected'), decisionPath)).status, 200);
   assert.equal(api.state.requests[0].responseNote, 'Reviewed for testing');
+  assert.deepEqual(api.notices.map(row => [row.recipient, row.type]), [[ids.other, 'ExtraHourRejected']]);
 });
 test('REQ87 rechecks GPA; approved courses and hours become usable only after payment/deferral', async t => {
   const api = await endpoint(t, { role: 'Coordinator', requests: [pendingRequest()] }); api.state.history.cumulativeGPA = 3.7;

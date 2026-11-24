@@ -97,7 +97,7 @@ async function endpoint(t, changes = {}) {
     return state.ctx;
   });
   t.mock.method(Term, 'updateOne', async (filter, _update, options) => { assert.equal(options.session, session); locks.push(filter._id); return { matchedCount: 1 }; });
-  t.mock.method(Student, 'findById', () => chain({ user: ids.studentUser }));
+  t.mock.method(Student, 'findById', () => chain({ user: ids.studentUser, studentType: 'Advising' }));
   t.mock.method(Plan, 'find', filter => chain(state.plans.filter(row => matches(row, filter))));
   t.mock.method(Plan, 'findOne', filter => { queries.push(['plan', filter]); return chain(state.plans.find(row => matches(row, filter)) || null); });
   t.mock.method(Plan, 'updateOne', async (filter, update, options) => {
@@ -125,8 +125,12 @@ async function endpoint(t, changes = {}) {
     Object.assign(row, update.$set); row.__v = (row.__v || 0) + update.$inc.__v; writes.push({ filter, update }); return chain(row);
   });
   t.mock.method(History, 'create', async (rows, options) => { assert.equal(options.session, session); audits.push(...rows); });
-  t.mock.method(notifications, 'notifyActiveCoordinators', async notice => { notices.push({ audience: 'Coordinator', ...notice }); return []; });
-  t.mock.method(notifications, 'createInAppNotification', async notice => { notices.push({ audience: 'Student', ...notice }); return notice; });
+  t.mock.method(notifications, 'notifyActiveCoordinators', async (notice, notificationSession) => {
+    assert.equal(notificationSession, session); notices.push({ audience: 'Coordinator', ...notice }); return [];
+  });
+  t.mock.method(notifications, 'createInAppNotification', async (notice, notificationSession) => {
+    assert.equal(notificationSession, session); notices.push({ audience: 'Student', ...notice }); return notice;
+  });
   const server = createApp({ secret: 'exit-exam-test-secret-at-least-32-characters', rateLimit: false }).listen(0, '127.0.0.1');
   await once(server, 'listening'); t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
   return { state, writes, audits, notices, queries, planWrites, locks, async request(path, method = 'GET', body) {

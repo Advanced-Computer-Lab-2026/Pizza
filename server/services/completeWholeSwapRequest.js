@@ -8,6 +8,7 @@ const { resolveCalendar } = require('./scheduleView');
 const { eligibleOpenRequest } = require('./scheduleSwapOpenRequests');
 const { getCurrentTerm } = require('../utils/currentTerm');
 const { swapDeadlineOpen, swapDeadlinePassedMessage } = require('./swapDeadline');
+const notifications = require('./notificationService');
 
 // Recorded on the completing student's own open request, which no longer matches their group.
 const supersededNote = 'Closed automatically because you completed another student\'s whole-schedule swap request and moved to a new group.';
@@ -277,6 +278,13 @@ const currentTerm = await getCurrentTerm(session);
         }
       }, { session });
 
+      for (const [recipient, group] of [[userId, viewerGroup], [requester.user, requesterGroup]]) {
+        await notifications.createInAppNotification({
+          recipient, type: 'WholeSwapCompleted', title: 'Schedule swap completed',
+          message: `Your group swap for ${term.termCode} is complete. You are now in group ${group}. Open Weekly schedule to see your updated timetable.`,
+          relatedEntityType: 'WholeSwapRequest', relatedEntityId: request._id
+        }, session);
+      }
       return {
         message: 'Whole-schedule swap completed successfully.',
         newGroup: viewerGroup

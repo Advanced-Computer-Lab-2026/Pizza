@@ -11,10 +11,13 @@ const WalletTransaction = require('../models/WalletTransaction');
 const Payment = require('../models/PaymentTransaction');
 const Deferred = require('../models/DeferredCharge');
 const History = require('../models/RequestHistory');
+const Notification = require('../models/Notification');
+const Schedule = require('../models/Schedule');
 const AuthSession = require('../models/AuthSession');
 const { ExtraHourRequest } = require('../models/Request');
 const stripe = require('../services/stripeCheckout');
 const settlement = require('../services/extraHourSettlement');
+const payments = require('../services/extraHourPayments');
 const { renderSettlementDocument } = require('../services/settlementDocument');
 const createApp = require('../app');
 const ids = { user: '111111111111111111111111', student: '222222222222222222222222', request: '333333333333333333333333', term: '444444444444444444444444' };
@@ -28,15 +31,23 @@ function fixture(t, balance = 5000) {
   const state = { student: { _id: ids.student, user: ids.user, studentType: 'Advising', studentId: '64-10009' },
     request: { _id: ids.request, student: ids.student, term: ids.term, status: 'Approved', decision: 'Approved', settlementStatus: 'Pending', totalCost: 3200,
       items: [{ course: { courseCode: 'CSEN703', title: 'Algorithms' }, hours: 4, pricePerHour: 800, subtotal: 3200 }] },
-    wallet: { _id: '555555555555555555555555', student: ids.student, currency: 'EGP', balance }, attempts: [], charges: [], ledger: [], history: [] };
+    wallet: { _id: '555555555555555555555555', student: ids.student, currency: 'EGP', balance }, attempts: [], charges: [], ledger: [], history: [], notices: [] };
   let counter = 10;
   const session = { withTransaction: async work => { const snapshot = clean(state); try { return await work(session); } catch (error) { Object.assign(state, snapshot); throw error; } }, endSession: async () => {} };
   t.mock.method(mongoose, 'startSession', async () => session);
   t.mock.method(Term, 'updateOne', async (_filter, _update, options) => { assert.equal(options.session, session); return { matchedCount: 1 }; });
   t.mock.method(Term, 'findById', () => chain({ termCode: 'W2026' }));
-  t.mock.method(Student, 'findOne', query => chain(String(query.user) === ids.user && state.student.studentType === 'Advising' ? state.student : null));
+  t.mock.method(Student, 'findOne', query => chain(matches(state.student, query) ? state.student : null));
   t.mock.method(Student, 'findById', () => chain(state.student));
   t.mock.method(User, 'findById', () => chain({ fullName: 'Mostafa Ibrahim' }));
+  t.mock.method(User, 'find', filter => {
+    assert.deepEqual(filter, { role: 'Coordinator', accountStatus: 'Active' });
+    return chain([{ _id: ids.term }]);
+  });
+  t.mock.method(Schedule, 'findOne', () => chain(null));
+  t.mock.method(Notification, 'create', async (rows, options) => {
+    assert.equal(options.session, session); state.notices.push(...clean(rows)); return rows;
+  });
   t.mock.method(ExtraHourRequest, 'findOne', query => chain(matches(state.request, query) ? clean(state.request) : null));
   t.mock.method(ExtraHourRequest, 'findById', () => {
     const doc = { ...clean(state.request), save: async function(options) { assert.equal(options.session, session); state.request = clean(this); } };
@@ -51,7 +62,7 @@ function fixture(t, balance = 5000) {
     const saved = { ...clean(row), _id: String(++counter).padStart(24, '0'), createdAt: new Date().toISOString() }; state.attempts.push(saved); return doc(saved);
   }); });
   t.mock.method(Payment, 'updateOne', async (query, update) => { const row = state.attempts.find(row => matches(row, query)); if (row) Object.assign(row, clean(update.$set)); return { matchedCount: row ? 1 : 0 }; });
-  t.mock.method(Deferred, 'findOne', query => chain(state.charges.find(row => matches(row, query)) || null));
+  t.mock.method(Deferred, 'findOne', query => chain(doc(state.charges.find(row => matches(row, query)))));
   t.mock.method(Deferred, 'exists', query => chain(state.charges.some(row => matches(row, query))));
   t.mock.method(Deferred, 'create', async (rows, options) => { assert.equal(options.session, session); return rows.map(row => { const saved = { ...clean(row), _id: String(++counter).padStart(24, '0'), status: 'Pending' }; state.charges.push(saved); return saved; }); });
   t.mock.method(Wallet, 'findOne', () => chain(clean(state.wallet)));
@@ -81,6 +92,7 @@ test('REQ90/91 wallet debits once, activates only after successful settlement, a
   await settlement.settle({ user, requestId: ids.request, body: { method: 'Wallet' } });
   await settlement.settle({ user, requestId: ids.request, body: { method: 'Wallet' } });
   assert.equal(state.wallet.balance, 1800); assert.equal(state.ledger.length, 1); assert.equal(state.attempts.length, 1); assert.equal(state.request.status, 'Paid');
+  assert.deepEqual(state.notices.map(row => [row.recipient, row.type]), [[ids.user, 'ExtraHourPaymentReceived']]);
   const view = await settlement.settlementView({ user, requestId: ids.request });
   assert.equal(view.canChoose, false); assert.equal(view.receipt.kind, 'PaidReceipt'); assert.equal(view.receipt.transactionReference, state.attempts[0].paymentReference);
   await assert.rejects(settlement.settle({ user, requestId: ids.request, body: { method: 'Deferred' } })); assert.equal(state.charges.length, 0);
@@ -89,6 +101,7 @@ test('REQ91 insufficient funds roll back every financial write and do not activa
   const state = fixture(t, 3199);
   await assert.rejects(settlement.settle({ user, requestId: ids.request, body: { method: 'Wallet' } }), /Insufficient/);
   assert.equal(state.wallet.balance, 3199); assert.equal(state.attempts.length, 0); assert.equal(state.ledger.length, 0); assert.equal(state.history.length, 0); assert.equal(state.request.status, 'Approved');
+  assert.deepEqual(state.notices, []);
 });
 test('REQ92 deferral creates one outstanding charge, no wallet/payment charge, and a non-paid confirmation', async t => {
   const state = fixture(t);
@@ -96,10 +109,33 @@ test('REQ92 deferral creates one outstanding charge, no wallet/payment charge, a
   await settlement.settle({ user, requestId: ids.request, body: { method: 'Deferred' } });
   assert.equal(state.request.status, 'Deferred'); assert.equal(state.charges.length, 1); assert.equal(state.attempts.length, 0); assert.equal(state.wallet.balance, 5000);
   assert.equal(state.charges[0].installmentReference, 'NEXT-W2026');
+  assert.deepEqual(state.notices.map(row => [row.recipient, row.type]), [[ids.user, 'ExtraHourChargeDeferred']]);
   const { receipt } = await settlement.settlementView({ user, requestId: ids.request });
   assert.equal(receipt.kind, 'DeferredConfirmation'); assert.equal(receipt.paid, false); assert.equal(receipt.amountDue, 3200); assert(receipt.date);
   await assert.rejects(settlement.settle({ user, requestId: ids.request, body: { method: 'Wallet' } }));
 });
+for (const method of ['Wallet', 'Deferred']) {
+  test(`REQ117/120 ${method} reversal notifies staff on request and only the student on completion`, async t => {
+    const state = fixture(t);
+    await settlement.settle({ user, requestId: ids.request, body: { method } });
+    const financial = method === 'Wallet' ? state.attempts[0] : state.charges[0];
+    const input = { requestId: ids.request, recordId: financial._id, actor: ids.term, reason: 'Test duplicate enrolment' };
+
+    const pending = await payments.requestReversal(input);
+    assert.equal(pending.reason, input.reason);
+    assert.equal(state.request.status, method === 'Wallet' ? 'Paid' : 'Deferred');
+    assert.equal(state.wallet.balance, method === 'Wallet' ? 1800 : 5000);
+    assert.deepEqual(state.notices.slice(1).map(row => [row.recipient, row.type]), [[ids.term, 'FinancialReversalRequested']]);
+    await assert.rejects(payments.requestReversal(input), /already has a financial reversal/);
+
+    await payments.reverseSettlement(input);
+    await payments.reverseSettlement(input);
+    assert(state.request.financialReversal.resolvedAt);
+    assert.equal(state.wallet.balance, 5000);
+    const outcome = method === 'Wallet' ? 'ExtraHourPaymentRefunded' : 'ExtraHourDeferredChargeCancelled';
+    assert.deepEqual(state.notices.slice(2).map(row => [row.recipient, row.type]), [[ids.user, outcome]]);
+  });
+}
 test('REQ91 Stripe reserves one attempt and verifies provider success before activation', async t => {
   const state = fixture(t), provider = fakeStripe(t, state);
   const first = await settlement.settle({ user, requestId: ids.request, body: { method: 'Gateway', attemptKey: 'first-attempt-123456' } });
@@ -110,6 +146,7 @@ test('REQ91 Stripe reserves one attempt and verifies provider success before act
   await settlement.reconcile(provider.latest()); await settlement.reconcile(provider.latest());
   assert.equal(state.request.status, 'Paid'); assert.equal(state.wallet.balance, 5000); assert.equal(state.ledger.length, 0);
   assert.equal(state.history.filter(row => row.action === 'GatewayPaymentSuccessful').length, 1);
+  assert.deepEqual(state.notices.map(row => [row.recipient, row.type]), [[ids.user, 'ExtraHourPaymentReceived']]);
 });
 test('REQ93 failed/cancelled Checkout retries use a new attempt only after the old session is closed', async t => {
   const state = fixture(t), provider = fakeStripe(t, state);

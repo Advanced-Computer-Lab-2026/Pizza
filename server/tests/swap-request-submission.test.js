@@ -5,7 +5,14 @@ const mongoose = require('mongoose');
 
 const User = require('../models/User');
 const AuthSession = require('../models/AuthSession');
-const { parseDesiredGroups, submissionState, messages } = require('../services/submitWholeSwapRequest');
+const StudentProfile = require('../models/StudentProfile');
+const Schedule = require('../models/Schedule');
+const ScheduleTemplate = require('../models/ScheduleTemplate');
+const AcademicTerm = require('../models/AcademicTerm');
+const Notification = require('../models/Notification');
+const { WholeSwapRequest } = require('../models/Request');
+const { submitWholeSwapRequest, parseDesiredGroups, submissionState, messages } = require('../services/submitWholeSwapRequest');
+const { completeWholeSwapRequest } = require('../services/completeWholeSwapRequest');
 const { swapDeadlineOpen } = require('../services/swapDeadline');
 const { eligibleOpenRequest, scheduleSnapshot } = require('../services/scheduleSwapOpenRequests');
 const createApp = require('../app');
@@ -70,6 +77,50 @@ test('REQ36/37 a request is only eligible for the exact schedule it was submitte
   const { currentCourses, ...legacy } = request;
   assert.ok(currentCourses);
   assert.equal(eligibleOpenRequest(legacy, schedule('a', 1, 'L3'), viewer, 'b'), true, 'requests without a snapshot keep the group and subject checks');
+});
+
+test('REQ117 opens a swap in the requester inbox and sends completion only to the two participants', async t => {
+  const term = { _id: 't-1', termCode: 'W2026', swapDeadline: new Date(Date.now() + 60_000) };
+  const first = { _id: 'a', user: 'user-a', studentType: 'Normal' };
+  const second = { _id: 'b', user: 'user-b', studentType: 'Normal' };
+  const firstSchedule = { ...schedule(first._id, 1), version: 1 };
+  const secondSchedule = { ...schedule(second._id, 2), version: 1 };
+  const notices = [];
+  let request;
+  const session = { withTransaction: async work => work(session), endSession: async () => {} };
+  const query = value => ({ session: () => query(value), sort: () => query(value), populate: () => query(value),
+    then(resolve, reject) { return Promise.resolve(value).then(resolve, reject); } });
+  t.mock.method(mongoose, 'startSession', async () => session);
+  t.mock.method(AcademicTerm, 'findOne', () => query(term));
+  t.mock.method(AcademicTerm, 'findById', () => query(term));
+  t.mock.method(StudentProfile, 'findOne', filter => query(filter.user === second.user ? second : first));
+  t.mock.method(Schedule, 'findOne', filter => query(filter.student === first._id ? firstSchedule : secondSchedule));
+  t.mock.method(Schedule, 'updateOne', async () => ({ matchedCount: 1, modifiedCount: 1 }));
+  t.mock.method(ScheduleTemplate, 'find', () => query([{ ...secondSchedule, status: 'Published' }]));
+  t.mock.method(WholeSwapRequest, 'exists', () => query(false));
+  t.mock.method(WholeSwapRequest, 'create', async ([data]) => {
+    request = { ...data, _id: 'a'.repeat(24), requestType: 'WholeSwap' };
+    return [request];
+  });
+  t.mock.method(WholeSwapRequest, 'findOne', () => query(request.status === 'Pending' ? request : null));
+  t.mock.method(WholeSwapRequest, 'updateOne', async (_filter, update) => {
+    Object.assign(request, update.$set); return { modifiedCount: 1 };
+  });
+  t.mock.method(WholeSwapRequest, 'updateMany', async () => ({ modifiedCount: 0 }));
+  t.mock.method(Notification, 'create', async (rows, options) => {
+    assert.equal(options.session, session); notices.push(...rows); return rows;
+  });
+
+  await submitWholeSwapRequest({ userId: first.user, desiredGroups: [2] });
+  assert.deepEqual(notices.map(notice => [notice.recipient, notice.type]), [[first.user, 'WholeSwapOpened']]);
+  await completeWholeSwapRequest({ requestId: request._id, userId: second.user });
+  assert.deepEqual(notices.slice(1).map(notice => [notice.recipient, notice.type]), [
+    [second.user, 'WholeSwapCompleted'], [first.user, 'WholeSwapCompleted']
+  ]);
+  assert.match(notices[1].message, /group 1/);
+  assert.match(notices[2].message, /group 2/);
+  await assert.rejects(completeWholeSwapRequest({ requestId: request._id, userId: second.user }), { status: 409 });
+  assert.equal(notices.length, 3);
 });
 
 async function app(t, role, loggedIn = true) {

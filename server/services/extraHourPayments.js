@@ -9,6 +9,15 @@ const Schedule = require('../models/Schedule');
 const draftSeats = require('./draftSeats');
 const transaction = require('./transactions');
 const lockTerms = require('./schedulingLock');
+const notifications = require('./notificationService');
+
+const egp = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'EGP', currencyDisplay: 'code' });
+
+function notifySettlement(request, notice, session) {
+  return notifications.notifyAdvisingStudent(request.student, {
+    ...notice, relatedEntityType: 'Request', relatedEntityId: request._id
+  }, session);
+}
 
 function requireReference(value) {
   if (typeof value !== 'string' || !value.trim()) throw new Error('A stable transaction reference is required');
@@ -86,6 +95,10 @@ async function payFromWallet({ requestId, paymentReference, actor }) {
     request.settlementPayment = payment._id;
     await request.save({ session });
     await history(request, oldStatus, actor, 'WalletPayment', session);
+    await notifySettlement(request, {
+      type: 'ExtraHourPaymentReceived', title: 'Extra-hours payment confirmed',
+      message: `Your wallet payment of ${egp.format(payment.amount)} was confirmed. Your approved courses are now available. Open Advising requests for your receipt.`
+    }, session);
     return payment;
   });
 }
@@ -112,6 +125,10 @@ async function deferToInstallment({ requestId, installmentReference, deferredCha
     request.settlementOption = 'Deferred';
     await request.save({ session });
     await history(request, oldStatus, actor, 'DeferredPayment', session);
+    await notifySettlement(request, {
+      type: 'ExtraHourChargeDeferred', title: 'Extra-hours charge deferred',
+      message: `${egp.format(charge.amount)} is due on your next university installment. Your approved courses are now available. Open Advising requests for the deferral confirmation.`
+    }, session);
     return charge;
   });
 }
@@ -164,19 +181,34 @@ async function finishGatewayPayment({ paymentId, status, gatewayReference, amoun
     await payment.save({ session });
     await request.save({ session });
     await history(request, oldStatus, actor, `GatewayPayment${status}`, session);
+    const paid = status === 'Successful';
+    await notifySettlement(request, {
+      type: paid ? 'ExtraHourPaymentReceived' : `ExtraHourPayment${status}`,
+      title: paid ? 'Extra-hours payment confirmed' : `Extra-hours payment ${status.toLowerCase()}`,
+      message: paid
+        ? `Your online payment of ${egp.format(payment.amount)} was confirmed. Your approved courses are now available. Open Advising requests for your receipt.`
+        : `Your online payment was ${status.toLowerCase()}. Open Advising requests to retry or choose another settlement option.`
+    }, session);
     return payment;
   });
 }
 
 const conflict = message => { throw Object.assign(new Error(message), { status: 409 }); };
 
-async function revokeScheduleAdditions(request, actor, session) {
+async function reversalScheduleChange(request, session) {
   const schedule = await Schedule.findOne({ student: request.student, term: request.term }).session(session);
   if (!schedule) return;
   const courses = new Set(request.items.filter(item => !item.alreadyScheduled).map(item => String(item.course)));
   const remaining = schedule.courses.filter(entry => !courses.has(String(entry.course)));
   if (remaining.length === schedule.courses.length) return;
   if (schedule.status === 'Processed') conflict('This charge has already been applied to a processed schedule.');
+  return { schedule, remaining };
+}
+
+async function revokeScheduleAdditions(request, actor, session) {
+  const change = await reversalScheduleChange(request, session);
+  if (!change) return;
+  const { schedule, remaining } = change;
   await draftSeats(schedule.courses, remaining, session);
   schedule.courses = remaining;
   schedule.reviewValidation = undefined;
@@ -186,22 +218,61 @@ async function revokeScheduleAdditions(request, actor, session) {
   await schedule.save({ session });
 }
 
+async function reversalRecord({ requestId, recordId }, session) {
+  const request = await ExtraHourRequest.findById(requestId).session(session);
+  if (!request) throw Object.assign(new Error('Extra-hours request not found.'), { status: 404 });
+  await lockTerms([request.term], session);
+  const deferred = request.settlementOption === 'Deferred';
+  const model = deferred ? DeferredCharge : Payment;
+  const record = await model.findOne({ _id: recordId, request: request._id, student: request.student }).session(session);
+  if (!record) conflict('This financial record does not match the request.');
+  return { request, record, deferred, terminal: deferred ? 'Cancelled' : 'Refunded' };
+}
+
+function requireReversible({ request, deferred, record }) {
+  if (!['Cancelled', deferred ? 'Deferred' : 'Paid'].includes(request.status) ||
+      (request.settlementStatus && request.settlementStatus !== 'Settled') ||
+      record.status !== (deferred ? 'Pending' : 'Successful')) {
+    conflict('Only a settled payment or an outstanding deferred charge can be reversed.');
+  }
+}
+
+async function requestReversal({ requestId, recordId, actor, reason }) {
+  requiredReversalReason(reason);
+  reason = reason.trim();
+  return transaction(async session => {
+    const change = await reversalRecord({ requestId, recordId }, session);
+    requireReversible(change);
+    const { request, record } = change;
+    if (request.financialReversal && !request.financialReversal.resolvedAt) {
+      conflict('This request already has a financial reversal awaiting action.');
+    }
+    await reversalScheduleChange(request, session);
+    const requestedAt = new Date();
+    request.financialReversal = { record: record._id, requestedAt, requestedBy: actor, reason };
+    await request.save({ session });
+    await history(request, request.status, actor, 'FinancialReversalRequested', session, reason);
+    await notifications.notifyActiveCoordinators({
+      type: 'FinancialReversalRequested', title: 'Financial reversal awaiting action',
+      message: `An extra-hours reversal for ${egp.format(record.amount)} requires action. In Extra-hours financial records, search for request ${request._id}.`,
+      relatedEntityType: 'Request', relatedEntityId: request._id
+    }, session);
+    return { requestedAt, reason };
+  });
+}
+
+function requiredReversalReason(reason) {
+  if (typeof reason !== 'string' || !reason.trim() || reason.trim().length > 2000) {
+    throw Object.assign(new Error('Enter a reversal reason of up to 2,000 characters.'), { status: 400 });
+  }
+}
+
 async function reverseSettlement({ requestId, recordId, actor, reason }) {
   return transaction(async session => {
-    const request = await ExtraHourRequest.findById(requestId).session(session);
-    if (!request) throw Object.assign(new Error('Extra-hours request not found.'), { status: 404 });
-    await lockTerms([request.term], session);
-    const deferred = request.settlementOption === 'Deferred';
-    const model = deferred ? DeferredCharge : Payment;
-    const record = await model.findOne({ _id: recordId, request: request._id, student: request.student }).session(session);
-    if (!record) conflict('This financial record does not match the request.');
-    const terminal = deferred ? 'Cancelled' : 'Refunded';
+    const change = await reversalRecord({ requestId, recordId }, session);
+    const { request, record, deferred, terminal } = change;
     if (request.settlementStatus === terminal && record.status === terminal) return record;
-    if (!['Cancelled', deferred ? 'Deferred' : 'Paid'].includes(request.status) ||
-        (request.settlementStatus && request.settlementStatus !== 'Settled') ||
-        record.status !== (deferred ? 'Pending' : 'Successful')) {
-      conflict('Only a settled payment or an outstanding deferred charge can be reversed.');
-    }
+    requireReversible(change);
     const oldStatus = request.status;
     await revokeScheduleAdditions(request, actor, session);
     if (deferred) {
@@ -214,10 +285,18 @@ async function reverseSettlement({ requestId, recordId, actor, reason }) {
     await record.save({ session });
     request.status = terminal;
     request.settlementStatus = terminal;
+    if (request.financialReversal) request.financialReversal.resolvedAt = new Date();
     await request.save({ session });
     await history(request, oldStatus, actor, 'FinancialReversal', session, reason);
+    await notifySettlement(request, {
+      type: deferred ? 'ExtraHourDeferredChargeCancelled' : 'ExtraHourPaymentRefunded',
+      title: deferred ? 'Deferred extra-hours charge cancelled' : 'Extra-hours payment refunded',
+      message: deferred
+        ? `The charge of ${egp.format(record.amount)} was removed from your next installment. The related extra hours are no longer available.`
+        : `${egp.format(record.amount)} was refunded to your university wallet. The related extra hours are no longer available.`
+    }, session);
     return record;
   });
 }
 
-module.exports = { payFromWallet, deferToInstallment, beginGatewayPayment, finishGatewayPayment, reverseSettlement };
+module.exports = { payFromWallet, deferToInstallment, beginGatewayPayment, finishGatewayPayment, requestReversal, reverseSettlement };
