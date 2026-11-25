@@ -63,9 +63,7 @@ export async function api(path, { method = 'GET', body, notify = true, readOnly 
       }
     }
     if (notify && changingData && !path.includes('/validate') && !path.endsWith('/preview')) {
-      const fallback = path === '/auth/login' ? 'You are signed in. Welcome to your academic workspace.'
-        : path === '/auth/logout' ? 'You have been signed out.'
-        : method.toUpperCase() === 'DELETE' ? 'The selected record was removed.'
+      const fallback = method.toUpperCase() === 'DELETE' ? 'The selected record was removed.'
         : 'Your changes were saved.';
       showToast(data?.message || fallback);
     }

@@ -378,7 +378,6 @@ function App() {
       const { profile: signedInProfile } = await api('/me');
       setTab(/^[a-f\d]{24}$/i.test(new URLSearchParams(window.location.search).get('payment_request') || '') ? 'advisingRequests' : 'home');
       setProfile(signedInProfile);
-      setNotice('You are signed in.');
     } catch (err) { handleError(err); } finally { setBusy(false); }
   }
 
@@ -403,11 +402,11 @@ function App() {
   }
 
   async function logout() {
-    setBusy(true); setError('');
+    setBusy(true); setError(''); setNotice('');
     try {
-      await api('/auth/logout', { method: 'POST' });
+      await api('/auth/logout', { method: 'POST', notify: false });
       setProfile(null); setAdvisingStudentView(null); setScheduleStudentId(''); clearNotifications(); setPassword('');
-      setMode('login'); setNotice('You have been logged out.');
+      setMode('login');
     } catch (err) { handleError(err); } finally { setBusy(false); }
   }
 
