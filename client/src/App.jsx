@@ -43,6 +43,7 @@ const WalletView = lazy(() => import('./WalletView'));
 const AdvisingStudentsView = lazy(() => import('./AdvisingStudentsView'));
 const AcademicHistory = lazy(() => import('./AcademicHistory'));
 const SchedulingPreferences = lazy(() => import('./SchedulingPreferences'));
+const AcademicTermsView = lazy(() => import('./AcademicTermsView'));
 const AdvisingDraftSchedule = lazy(() => import('./AdvisingDraftSchedule'));
 
 const pageTitles = {
@@ -59,37 +60,6 @@ const pageTitles = {
   notifications: 'Notifications', academicTerms: 'Academic terms', courses: 'Course catalogue',
   createOffering: 'Create course offering', offerings: 'Course offerings',
   standardSchedules: 'Standard schedules', advisors: 'Advisor management', students: 'Students'
-};
-
-const pageDescriptions = {
-  myExitExams: 'View the status and Coordinator response for exit-exam requests submitted for you.',
-  myGraduationPlan: 'View your graduation plan after it has been accepted by the Coordinator.',
-  submittedGraduationPlans: 'View submitted graduation plans and their current status.',
-  financialRecords: 'Review extra-hours payments, deferred charges, and reversals.',
-  scheduleActivity: 'Processing and reopening actions for all advising students, newest first.',
-  home: 'Your academic workspace, with the tools and next steps for your role.',
-  weeklySchedule: 'Your current term, weekly meetings and available days off.',
-  registeredCourses: 'View your current courses, credit hours and assigned groups.',
-  swaps: 'Explore eligible groups, find open swaps and manage your requests.',
-  wallet: 'Your wallet balance, refund credits and payment debits.',
-  academicHistory: 'Completed courses, current courses and remaining courses.',
-  schedulingPreferences: 'Set preferred days, times, groups and days off before the advising deadline.',
-  advisingRequests: 'Track academic approvals, review removal requests and settle approved extra hours.',
-  advisingStudents: 'Review assigned students, workflow status and next steps.',
-  advisingDraft: 'Prepare an advising schedule with clear academic and timing checks.',
-  notifications: 'Updates for your university account, all in one place.',
-  academicTerms: 'Set teaching periods and the dates that guide registration and advising.',
-  courses: 'Manage the university course catalogue and published offerings.',
-  createOffering: 'Set up instructors, eligible groups and weekly meetings.',
-  offerings: 'Inspect instructors, study groups and weekly meeting slots.',
-  standardSchedules: 'Build schedule templates and assign normal student groups.',
-  advisors: 'Manage the advisors who support students through scheduling.',
-  students: 'Search and manage students across the university.'
-};
-
-const staffRequestDescriptions = {
-  Advisor: 'Review slot changes from your students and track your submitted requests.',
-  Coordinator: 'Review student requests and record your decisions.',
 };
 
 const advisingStudentSectionTitles = {
@@ -1062,10 +1032,6 @@ function App() {
 
   if (loading) return <main className="portal-loading-screen"><LoadingIndicator label="Opening your account" variant="page" /></main>;
 
-  const pageDescription = tab === 'weeklySchedule' && profile?.role === 'Advisor'
-    ? 'Look up an advising student’s timetable by student ID.'
-    : (tab === 'advisingRequests' && staffRequestDescriptions[profile?.role]) || pageDescriptions[tab] || pageDescriptions.students;
-
   return <div className={profile ? 'portal has-workspace' : 'portal auth-portal'}>
     <FeedbackLayer />
     <a className="skip-link" href="#main-content">Skip to main content</a>
@@ -1126,7 +1092,7 @@ function App() {
         </nav>
         <div className="sidebar-bottom"><span className="sidebar-tricolor" aria-hidden="true" /><span>German University in Cairo</span></div>
       </aside>
-      <section className="account-content" id="main-content" tabIndex={-1} ref={tab === 'home' ? pageHeading : undefined}>
+      <section className="account-content" id="main-content" tabIndex={-1} ref={!showProfileHeading ? pageHeading : undefined}>
         {tab !== 'home' && <div className="workspace-page-heading"><Breadcrumbs items={[
           { label: 'Home', onClick: () => { setTab('home'); setError(''); setNotice(''); } },
           ...(['createOffering', 'offerings'].includes(tab) ? [{ label: 'Course catalogue', onClick: () => { setTab('courses'); loadCourses(); } }] : []),
@@ -1142,9 +1108,7 @@ function App() {
             { label: activeAdvisingStudent.student.fullName || 'Student profile', onClick: () => selectAdvisingStudentSection('') },
             ...(advisingSectionTitle ? [{ label: advisingSectionTitle }] : [])
           ] : [{ label: tab === 'courses' && courseEditorOpen ? selectedCourse ? 'Edit course' : 'Create course' : tab === 'academicTerms' && termEditorOpen ? selectedAcademicTerm ? 'Edit academic term' : 'Create academic term' : pageTitles[tab] }])
-        ]} />
-        {!showProfileHeading && <h1 ref={pageHeading} tabIndex={-1}>{studentPageTitle || pageTitles[tab] || 'Students'}</h1>}
-        {tab !== 'profile' && tab !== 'standardSchedules' && !activeStudent && !activeAdvisingStudent && <p className="muted page-description">{pageDescription}</p>}</div>}
+        ]} /></div>}
 
         <Suspense fallback={<LoadingIndicator label="Loading this page" variant="page" />}>
         {normalStudent && ['home', 'registeredCourses', 'swaps'].includes(tab) ? <NormalStudentWorkspace key={profile.id} page={tab}
@@ -1331,311 +1295,26 @@ function App() {
                 </section> :
 
                   tab === 'academicTerms' ? (
-                    <section className="academic-terms-management">
-                      {termEditorOpen && <form id="term-editor"
-                        onSubmit={selectedAcademicTerm ? updateAcademicTerm : createAcademicTerm}
-                        className="advisor-form term-form"
-                      >
-                        <ActionButton type="button" className="secondary back-action" onClick={() => setTermEditorOpen(false)}>Back to academic term list</ActionButton><h2>{selectedAcademicTerm ? 'Edit academic term' : 'Create academic term'}</h2>
-                        <p className="muted">Set the term calendar and advising dates before scheduling begins.</p><DraftBar controller={termDraft} value={academicTermForm} onRestore={setAcademicTermForm} disabled={busy} />
-
-                        <div className="filters-grid">
-                          <div>
-                            <label htmlFor="term-year">Year</label>
-                            <input
-                              id="term-year"
-                              type="number"
-                              min="2000"
-                              value={academicTermForm.year}
-                              disabled={busy}
-                              required
-                              onChange={e =>
-                                setAcademicTermForm({
-                                  ...academicTermForm,
-                                  year: e.target.value
-                                })
-                              }
-                            />
-                          </div>
-
-                          <div>
-                            <label htmlFor="term-season">Season</label>
-                            <select
-                              id="term-season"
-                              value={academicTermForm.season}
-                              disabled={busy}
-                              onChange={e =>
-                                setAcademicTermForm({
-                                  ...academicTermForm,
-                                  season: e.target.value
-                                })
-                              }
-                            >
-                              <option value="Winter">Winter</option>
-                              <option value="Spring">Spring</option>
-                              <option value="Summer">Summer</option>
-                            </select>
-                          </div>
-
-                          <div>
-                            <label htmlFor="term-code">Term Code</label>
-                            <input
-                              id="term-code"
-                              type="text"
-                              placeholder="e.g. FALL2027"
-                              value={academicTermForm.termCode}
-                              disabled={busy}
-                              required
-                              onChange={e =>
-                                setAcademicTermForm({
-                                  ...academicTermForm,
-                                  termCode: e.target.value
-                                })
-                              }
-                            />
-                          </div>
-
-                          <div>
-                            <label htmlFor="term-start">Term Start</label>
-                            <input
-                              id="term-start"
-                              type="date"
-                              value={academicTermForm.termStart}
-                              disabled={busy}
-                              required
-                              onChange={e =>
-                                setAcademicTermForm({
-                                  ...academicTermForm,
-                                  termStart: e.target.value
-                                })
-                              }
-                            />
-                          </div>
-
-                          <div>
-                            <label htmlFor="term-end">Term End</label>
-                            <input
-                              id="term-end"
-                              type="date"
-                              value={academicTermForm.termEnd}
-                              disabled={busy}
-                              required
-                              onChange={e =>
-                                setAcademicTermForm({
-                                  ...academicTermForm,
-                                  termEnd: e.target.value
-                                })
-                              }
-                            />
-                          </div>
-
-                          <div>
-                            <label htmlFor="teaching-start">Teaching Start</label>
-                            <input
-                              id="teaching-start"
-                              type="date"
-                              value={academicTermForm.teachingStart}
-                              disabled={busy}
-                              required
-                              onChange={e =>
-                                setAcademicTermForm({
-                                  ...academicTermForm,
-                                  teachingStart: e.target.value
-                                })
-                              }
-                            />
-                          </div>
-
-                          <div>
-                            <label htmlFor="teaching-end">Teaching End</label>
-                            <input
-                              id="teaching-end"
-                              type="date"
-                              value={academicTermForm.teachingEnd}
-                              disabled={busy}
-                              required
-                              onChange={e =>
-                                setAcademicTermForm({
-                                  ...academicTermForm,
-                                  teachingEnd: e.target.value
-                                })
-                              }
-                            />
-                          </div>
-
-                          <div>
-                            <label htmlFor="advising-deadline">Advising Deadline</label>
-                            <input
-                              id="advising-deadline"
-                              type="date"
-                              value={academicTermForm.advisingDeadline}
-                              disabled={busy}
-                              required
-                              onChange={e =>
-                                setAcademicTermForm({
-                                  ...academicTermForm,
-                                  advisingDeadline: e.target.value
-                                })
-                              }
-                            />
-                          </div>
-
-                          <div>
-                            <label htmlFor="swap-deadline">
-                              Whole-Schedule Swap Deadline
-                            </label>
-                            <input
-                              id="swap-deadline"
-                              type="date"
-                              value={academicTermForm.swapDeadline}
-                              disabled={busy}
-                              required
-                              onChange={e =>
-                                setAcademicTermForm({
-                                  ...academicTermForm,
-                                  swapDeadline: e.target.value
-                                })
-                              }
-                            />
-                          </div>
-                        </div>
-
-                        <p id="term-save-reason" className="field-hint" role="status">{termInvalidReason}</p><div className="form-actions"><ActionButton className="primary" type="submit" disabled={busy || Boolean(termInvalidReason)} title={termInvalidReason || undefined} aria-describedby="term-save-reason">
-                          {busy
-                            ? selectedAcademicTerm ? 'Updating…' : 'Creating…'
-                            : selectedAcademicTerm ? 'Update Academic Term' : 'Create Academic Term'}
-                        </ActionButton>
-                          <ActionButton
-                            type="button"
-                            className="secondary"
-                            disabled={busy}
-                            onClick={() => {
-                              setTermEditorOpen(false); setSelectedAcademicTerm(null);
-                              setAcademicTermForm({
-                                year: '',
-                                season: 'Winter',
-                                termCode: '',
-                                termStart: '',
-                                termEnd: '',
-                                teachingStart: '',
-                                teachingEnd: '',
-                                advisingDeadline: '',
-                                swapDeadline: ''
-                              });
-                              setError('');
-                              setNotice('');
-                            }}
-                          >
-                            Cancel and return to list
-                          </ActionButton>
-                        </div>
-                      </form>}
-                      <div className="list-heading"><div><h2>Academic terms</h2>
-                        <p className="muted">
-                          Manage academic terms and their important dates.
-                        </p>
-                      </div><ActionButton type="button" className="primary" onClick={() => { setSelectedAcademicTerm(null); setAcademicTermForm({ year: '', season: 'Winter', termCode: '', termStart: '', termEnd: '', teachingStart: '', teachingEnd: '', advisingDeadline: '', swapDeadline: '' }); setTermEditorOpen(true); }}>Create academic term</ActionButton>
-
-                        <ActionButton
-                          className="secondary"
-                          disabled={busy}
-                          onClick={loadAcademicTerms}
-                        >
-                          Refresh
-                        </ActionButton>
-                      </div>
-
-                      <div className="catalogue-filter" role="search" aria-label="Find academic terms">
-                        <label htmlFor="term-search">Search academic terms
-                          <input id="term-search" type="search" placeholder="Code, year or season" value={termSearch} onChange={event => setTermSearch(event.target.value)} />
-                        </label>
-                        <span className="catalogue-count" role="status">{visibleAcademicTerms.length} of {academicTerms.length} terms</span>
-                      </div>
-
-                      {termListLoading ? <LoadingIndicator label="Loading academic terms" /> : !visibleAcademicTerms.length ? (
-                        <div className="empty">
-                          <h2>{academicTerms.length ? 'No matching terms' : 'No academic terms found'}</h2>
-                          <p>{academicTerms.length ? 'Try another code, year or season.' : 'Create an academic term to get started.'}</p>
-                        </div>
-                      ) : (
-                        <div className="table-container">
-                          <table className="management-table">
-                            <thead>
-                              <tr>
-                                <th scope="col">Term</th>
-                                <th scope="col">Season</th>
-                                <th scope="col">Term Start</th>
-                                <th scope="col">Term End</th>
-                                <th scope="col">Teaching Period</th>
-                                <th scope="col">Advising Deadline</th>
-                                <th scope="col">Swap Deadline</th>
-                                <th scope="col">Action</th>
-                              </tr>
-                            </thead>
-
-                            <tbody>
-                              {visibleAcademicTerms.map(term => (
-                                <tr key={term._id}>
-                                  <td>
-                                    <strong>{term.termCode}</strong>
-                                    <br />
-                                    {term.year}
-                                  </td>
-
-                                  <td>{term.season}</td>
-
-                                  <td>
-                                    {new Date(term.termStart).toLocaleDateString()}
-                                  </td>
-
-                                  <td>
-                                    {new Date(term.termEnd).toLocaleDateString()}
-                                  </td>
-
-                                  <td>
-                                    {new Date(term.teachingStart).toLocaleDateString()}
-                                    {' → '}
-                                    {new Date(term.teachingEnd).toLocaleDateString()}
-                                  </td>
-
-                                  <td>
-                                    {new Date(term.advisingDeadline).toLocaleDateString()}
-                                  </td>
-
-                                  <td>
-                                    {new Date(term.swapDeadline).toLocaleDateString()}
-                                  </td>
-
-
-                                  <td>
-                                    <ActionButton
-                                      className="secondary"
-                                      disabled={busy}
-                                      onClick={() => {
-                                        setTermEditorOpen(true); setSelectedAcademicTerm(term);
-                                        setAcademicTermForm({
-                                          year: term.year,
-                                          season: term.season,
-                                          termCode: term.termCode,
-                                          termStart: term.termStart.slice(0, 10),
-                                          termEnd: term.termEnd.slice(0, 10),
-                                          teachingStart: term.teachingStart.slice(0, 10),
-                                          teachingEnd: term.teachingEnd.slice(0, 10),
-                                          advisingDeadline: term.advisingDeadline.slice(0, 10),
-                                          swapDeadline: term.swapDeadline.slice(0, 10)
-                                        });
-                                      }}
-                                    >
-                                      <Icon name="edit" size={14} /> Edit
-                                    </ActionButton>
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      )}
-                    </section>
+                    <AcademicTermsView
+                      academicTerms={academicTerms}
+                      visibleAcademicTerms={visibleAcademicTerms}
+                      termSearch={termSearch}
+                      setTermSearch={setTermSearch}
+                      termListLoading={termListLoading}
+                      busy={busy}
+                      termEditorOpen={termEditorOpen}
+                      setTermEditorOpen={setTermEditorOpen}
+                      selectedAcademicTerm={selectedAcademicTerm}
+                      setSelectedAcademicTerm={setSelectedAcademicTerm}
+                      academicTermForm={academicTermForm}
+                      setAcademicTermForm={setAcademicTermForm}
+                      termDraft={termDraft}
+                      termInvalidReason={termInvalidReason}
+                      onCreateTerm={createAcademicTerm}
+                      onUpdateTerm={updateAcademicTerm}
+                      onRefresh={loadAcademicTerms}
+                      onClearFeedback={() => { setError(''); setNotice(''); }}
+                    />
                   ) :
 
                     tab === 'courses' ? (

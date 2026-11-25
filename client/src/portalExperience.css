@@ -21,8 +21,8 @@
 .brand-words small { font-size: 10px; letter-spacing: .02em; text-transform: none; }
 
 .has-workspace .account-content { min-width: 0; padding: 30px clamp(20px, 3.5vw, 60px) 54px; }
-.account-content > .workspace-page-heading { margin-bottom: 23px; animation: none; }
-.workspace-page-heading .breadcrumbs { margin: 0 0 15px; }
+.account-content > .workspace-page-heading { margin-bottom: 14px; animation: none; }
+.workspace-page-heading .breadcrumbs { margin: 0; }
 .workspace-page-heading .breadcrumbs ol { gap: 7px; }
 .workspace-page-heading h1 { font-size: clamp(28px, 3.4vw, 44px); letter-spacing: -.045em; line-height: 1.08; margin: 0; }
 .workspace-page-heading h1:focus { outline: none; box-shadow: none; }
