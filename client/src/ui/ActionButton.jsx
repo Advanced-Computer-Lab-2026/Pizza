@@ -3,7 +3,7 @@ import Icon from './Icon';
 import LoadingIndicator from './LoadingIndicator';
 
 function textOf(children) {
-  return Children.toArray(children).map(child => typeof child === 'string' || typeof child === 'number' ? child : isValidElement(child) ? textOf(child.props.children) : '').join(' ');
+  return Children.toArray(children).map(child => typeof child === 'string' || typeof child === 'number' ? child : isValidElement(child) && child.props['aria-hidden'] !== true && child.props['aria-hidden'] !== 'true' ? textOf(child.props.children) : '').join(' ');
 }
 
 function iconFor(label) {
@@ -23,9 +23,14 @@ function iconFor(label) {
 }
 
 export default function ActionButton({ children, icon, className = '', disabled, loading, title, ...props }) {
+  const label = textOf(children).trim();
+  const actionLabel = props['aria-label'] || label;
+  const actionIcon = /^edit\b/i.test(actionLabel) ? 'edit'
+    : /^(remove|delete)\b/i.test(actionLabel) ? 'trash' : null;
   const hasIcon = Children.toArray(children).some(child => isValidElement(child) && child.type === Icon);
-  const name = icon || (!hasIcon && !/nav|brand|link|dismiss|remove-btn|clear-search/.test(className) ? iconFor(textOf(children)) : null);
-  return <button {...props} aria-current={props['aria-current'] || (/\bnav active\b/.test(className) ? 'page' : undefined)} aria-busy={loading || props['aria-busy']} disabled={disabled} title={title || (disabled ? 'Complete the required fields or wait for the current action to finish.' : undefined)} className={`${className} action-button`}>
-    {loading ? <LoadingIndicator label={null} variant="inline" /> : name && <Icon name={name} size={16} />}{children}
+  const name = actionIcon || icon || (!hasIcon && !/nav|brand|link|dismiss|remove-btn|clear-search/.test(className) ? iconFor(label) : null);
+  const trashButton = name === 'trash' || Children.toArray(children).some(child => isValidElement(child) && child.type === Icon && child.props.name === 'trash');
+  return <button {...props} aria-label={props['aria-label'] || (actionIcon ? label : undefined)} aria-current={props['aria-current'] || (/\bnav active\b/.test(className) ? 'page' : undefined)} aria-busy={loading || props['aria-busy']} disabled={disabled} title={title || (actionIcon ? actionLabel : disabled ? 'Complete the required fields or wait for the current action to finish.' : undefined)} className={`${className} action-button${trashButton && !/\bdanger\b/.test(className) ? ' danger' : ''}`}>
+    {loading ? <LoadingIndicator label={null} variant="inline" /> : name && <Icon name={name} size={16} />}{!actionIcon && children}
   </button>;
 }
