@@ -1,6 +1,8 @@
 import LoadingIndicator from './ui/LoadingIndicator';
 import ActionButton from './ui/ActionButton';
-import { useEffect, useState } from 'react';
+import Icon from './ui/Icon';
+import { useEffect, useRef, useState } from 'react';
+import './ScheduleTemplatesView.css';
 import { api } from './api';
 import { scheduleConflicts } from './scheduleConflicts';
 import { askToConfirm, showToast } from './ui/feedback';
@@ -10,6 +12,7 @@ import WeeklyCalendar from './WeeklyCalendar';
 import { schedulePreview } from './schedulePreview';
 
 const components = ['Lecture', 'Tutorial', 'Lab'];
+const templateSteps = ['Schedule details', 'Courses and slots', 'Review'];
 
 const meetingsFor = slot => slot.meetings?.length ? slot.meetings : [slot];
 
@@ -51,19 +54,46 @@ export default function ScheduleTemplatesView({ onError, draftOwner }) {
   const [notice, setNotice] = useState('');
   const [loadedTerm, setLoadedTerm] = useState('');
   const [reload, setReload] = useState(0);
+  const [step, setStep] = useState(0);
+  const stepHeading = useRef(null);
+  const focusStep = useRef(false);
   const termLoading = Boolean(termId) && loadedTerm !== termId;
   const localDraft = useLocalDraft(`${draftOwner}:template:${termId}:${selectedTemplate?._id || 'new'}`);
-  const invalidReason = !major.trim() || !Number.isInteger(Number(semester)) || Number(semester) < 1 || !Number.isInteger(Number(groupNumber)) || Number(groupNumber) < 1 ? 'Enter a major, positive semester and study group.'
-    : !courses.length ? 'Add at least one course.'
+  const detailsReason = !major.trim() || !Number.isInteger(Number(semester)) || Number(semester) < 1 || !Number.isInteger(Number(groupNumber)) || Number(groupNumber) < 1 ? 'Enter a major, positive semester and study group.' : '';
+  const coursesReason = !courses.length ? 'Add at least one course.'
       : courses.some(course => !offerings.some(offering => offering._id === course.offering)) ? 'Choose an available published offering for every course.'
         : courses.some(course => ![course.lectureSlotId, course.tutorialSlotId, course.labSlotId].some(Boolean)) ? 'Choose at least one meeting group for every course.'
           : new Set(courses.map(course => course.offering)).size !== courses.length ? 'Each course may appear only once.' : '';
+  const invalidReason = detailsReason || coursesReason;
+  const stepReason = step === 0 ? detailsReason : step === 1 ? coursesReason : invalidReason;
   const clashes = scheduleConflicts(courses, offerings);
   const normalizeMajor = value => ({ 'computer science': 'cs', csen: 'cs' }[String(value).trim().toLowerCase()] || String(value).trim().toLowerCase());
   const assignmentStudent = students.find(student => student._id === selectedStudent);
   const assignmentTemplate = assignmentStudent && templates.find(template => template.status === 'Published' && Number(template.groupNumber) === Number(assignGroup) && Number(template.semester) === Number(assignmentStudent.currentSemester) && normalizeMajor(template.major) === normalizeMajor(assignmentStudent.major));
   const assignmentClashes = assignmentTemplate ? scheduleConflicts(assignmentTemplate.courses, offerings) : [];
   const assignmentReason = !selectedStudent ? 'Choose a student before assigning a schedule.' : !Number.isInteger(Number(assignGroup)) || Number(assignGroup) < 1 ? 'Enter a positive study group number.' : !assignmentTemplate ? 'No published template matches this student’s major, semester and group.' : assignmentClashes.length ? 'Resolve the template’s timetable conflicts before assigning it.' : '';
+
+  useEffect(() => {
+    if (focusStep.current) {
+      stepHeading.current?.focus();
+      focusStep.current = false;
+    }
+  }, [step]);
+
+  function goToStep(nextStep) {
+    focusStep.current = true;
+    setStep(nextStep);
+  }
+
+  function submitStep(event) {
+    event.preventDefault();
+    if (busy || termLoading || stepReason || (step > 0 && clashes.length)) return;
+    if (step < templateSteps.length - 1) {
+      goToStep(step + 1);
+      return;
+    }
+    return selectedTemplate ? updateTemplate(event) : saveTemplate(event);
+  }
 
   useEffect(() => {
     let active = true;
@@ -133,6 +163,7 @@ export default function ScheduleTemplatesView({ onError, draftOwner }) {
   }
 
   function resetForm() {
+    setStep(0);
     setMajor('CS');
     setSemester(3);
     setGroupNumber(1);
@@ -184,6 +215,7 @@ export default function ScheduleTemplatesView({ onError, draftOwner }) {
   }
 
   function editTemplate(template) {
+    setStep(0);
     setSelectedTemplate(template);
     setMajor(template.major);
     setSemester(template.semester);
@@ -266,9 +298,6 @@ export default function ScheduleTemplatesView({ onError, draftOwner }) {
     <section className="offering-browser">
       <div className="profile-card">
         <h2>Standard Schedule Management</h2>
-        <p className="muted">
-          Create and update published standard schedules, then assign normal students to their study group.
-        </p>
 
         {error && <div className="alert error" role="alert"><p>{error}</p>
           <ActionButton type="button" className="secondary" disabled={busy || termLoading} onClick={() => {
@@ -309,29 +338,32 @@ export default function ScheduleTemplatesView({ onError, draftOwner }) {
       {termId && (
         <>
           {termLoading && <LoadingIndicator label="Loading published offerings, templates and students" />}
-          {templates.length > 0 && (
-            <div className="profile-card">
-              <h2>Existing standard schedule templates</h2>
 
+          <div className="profile-card">
+            <h2>{selectedTemplate ? 'Update standard schedule template' : 'Create standard schedule template'}</h2>
+
+            <DraftBar controller={localDraft} value={{ major, semester, groupNumber, courses }} onRestore={value => { setMajor(value.major); setSemester(value.semester); setGroupNumber(value.groupNumber); setCourses(value.courses); setStep(0); }} disabled={busy}/>
+            <form onSubmit={submitStep}>
+              <nav aria-label="Schedule template progress">
+                <ol className="template-stepper">
+                  {templateSteps.map((label, index) => (
+                    <li key={label} className={index < step ? 'completed' : index === step ? 'active' : ''} aria-current={index === step ? 'step' : undefined} aria-label={`${index + 1}. ${label} — ${index < step ? 'Completed' : index === step ? 'Current step' : 'Upcoming'}`}>
+                      <span className="template-step-number" aria-hidden="true">{index + 1}</span>
+                      <span className="field-hint">{label}</span>
+                    </li>
+                  ))}
+                </ol>
+              </nav>
+              <h3 ref={stepHeading} tabIndex={-1}>Step {step + 1} of {templateSteps.length}: {templateSteps[step]}</h3>
+              {step === 0 && <>
               <label>
-                Select template to update
-                <select
-                  value={selectedTemplate?._id || ''}
-                  disabled={busy}
-                  onChange={event => {
-                    const template = templates.find(
-                      item => item._id === event.target.value
-                    );
-
-                    if (template) {
-                      editTemplate(template);
-                    } else {
-                      resetForm();
-                    }
-                  }}
-                >
+                Schedule template
+                <select value={selectedTemplate?._id || ''} disabled={busy || termLoading} onChange={event => {
+                  const template = templates.find(item => item._id === event.target.value);
+                  if (template) editTemplate(template);
+                  else resetForm();
+                }}>
                   <option value="">Create a new template</option>
-
                   {templates.map(template => (
                     <option key={template._id} value={template._id}>
                       {template.major} — Semester {template.semester} — Group {template.groupNumber} — {template.status}
@@ -339,13 +371,6 @@ export default function ScheduleTemplatesView({ onError, draftOwner }) {
                   ))}
                 </select>
               </label>
-            </div>
-          )}
-
-          <div className="profile-card">
-            <h2>{selectedTemplate ? 'Update standard schedule template' : 'Create standard schedule template'}</h2>
-
-            <DraftBar controller={localDraft} value={{ major, semester, groupNumber, courses }} onRestore={value => { setMajor(value.major); setSemester(value.semester); setGroupNumber(value.groupNumber); setCourses(value.courses); }} disabled={busy}/><form onSubmit={selectedTemplate ? updateTemplate : saveTemplate}>
               <div className="form-grid">
                 <label>
                   Major
@@ -391,7 +416,8 @@ export default function ScheduleTemplatesView({ onError, draftOwner }) {
                   </label>
                 )}
               </div>
-
+              </>}
+              {step === 1 && <>
               <h3>Courses and selected slots</h3>
 
               {courses.map((course, index) => {
@@ -461,33 +487,50 @@ export default function ScheduleTemplatesView({ onError, draftOwner }) {
                   </div>
                 );
               })}
+              <ActionButton type="button" className="secondary" onClick={() => setCourses(current => [...current, emptyCourse()])}>Add course</ActionButton>
+              </>}
 
-              {clashes.length > 0 && <section className="alert error" role="status" aria-label="Scheduling conflicts">
+              {step === 2 && <section aria-label="Review schedule template">
+                <dl className="details">
+                  <div><dt>Academic year and term</dt><dd>{termLabel(terms.find(term => term._id === termId))}</dd></div>
+                  <div><dt>Major</dt><dd>{major}</dd></div>
+                  <div><dt>Semester</dt><dd>{semester}</dd></div>
+                  <div><dt>Study group number</dt><dd>{groupNumber}</dd></div>
+                  {selectedTemplate && <div><dt>Status</dt><dd>{selectedTemplate.status || 'Draft'}</dd></div>}
+                </dl>
+                {courses.map((course, index) => {
+                  const offering = offerings.find(item => item._id === course.offering);
+                  return <div className="profile-card" key={index}>
+                    <h3>{offering?.course?.courseCode} — {offering?.course?.title}</h3>
+                    {components.map(type => {
+                      const field = type === 'Lecture' ? 'lectureSlotId' : type === 'Tutorial' ? 'tutorialSlotId' : 'labSlotId';
+                      const slot = slotsFor(offering, type).find(item => item.slotId === course[field]);
+                      return <p key={type}><strong>{type}:</strong> {slot ? `Group ${slot.groupNumber} — ${meetingsFor(slot).map(meetingLabel).join(' | ')}` : `No ${type.toLowerCase()} slot`}</p>;
+                    })}
+                  </div>;
+                })}
+              </section>}
+
+              {step > 0 && clashes.length > 0 && <section className="alert error" role="status" aria-label="Scheduling conflicts">
                 <strong>Scheduling conflicts</strong><p>Choose different meeting groups before saving this template.</p>
                 <ul>{clashes.map(clash => <li key={clash}>{clash}</li>)}</ul>
               </section>}
 
-              {invalidReason && <p className="field-hint" role="status">{invalidReason}</p>}<div className="offering-actions">
-                <ActionButton
-                  type="button"
-                  className="secondary"
-                  onClick={() => setCourses(current => [...current, emptyCourse()])}
-                >
-                  Add course
-                </ActionButton>
-
-                <ActionButton type="submit" className="primary" disabled={busy || termLoading || Boolean(clashes.length) || Boolean(invalidReason)} title={termLoading ? 'Wait for the selected term to load' : invalidReason || (clashes.length ? 'Resolve scheduling conflicts before saving' : undefined)}>
+              {stepReason && <p className="field-hint" role="status">{stepReason}</p>}<div className="offering-actions template-navigation">
+                {step > 0 && <button type="button" className="secondary action-button" disabled={busy} onClick={() => goToStep(step - 1)}>Back</button>}
+                <button type="button" className="secondary action-button template-cancel" disabled={busy} onClick={() => { resetForm(); showToast('Template changes cancelled.'); }}>Cancel changes</button>
+                {step < 2 ? <ActionButton key="next" type="submit" className="primary" disabled={busy || termLoading || Boolean(stepReason) || (step > 0 && Boolean(clashes.length))} title={termLoading ? 'Wait for the selected term to load' : stepReason || (step > 0 && clashes.length ? 'Resolve scheduling conflicts before continuing' : undefined)}>Next</ActionButton> :
+                <ActionButton key="save" type="submit" className="primary" disabled={busy || termLoading || Boolean(clashes.length) || Boolean(invalidReason)} title={termLoading ? 'Wait for the selected term to load' : invalidReason || (clashes.length ? 'Resolve scheduling conflicts before saving' : undefined)}>
                   {busy ? 'Saving…' : selectedTemplate ? 'Update template' : 'Create template'}
-                </ActionButton>
+                </ActionButton>}
 
-                <ActionButton type="button" className="secondary" disabled={busy} onClick={() => { resetForm(); showToast('Template changes cancelled.'); }}>Cancel changes</ActionButton>
               </div>
-              {courses.some(course => course.offering) && <details className="schedule-preview"><summary>Preview weekly timetable</summary><p className="muted">Preview of selected meeting groups. Save the template to apply your changes.</p><WeeklyCalendar schedule={schedulePreview(courses, offerings)}/></details>}
+              {step > 0 && courses.some(course => course.offering) && <details className="schedule-preview"><summary>Preview weekly timetable</summary><WeeklyCalendar schedule={schedulePreview(courses, offerings)}/></details>}
             </form>
           </div>
 
-          <div className="profile-card">
-            <h2>Assign normal student to standard schedule group</h2>
+          <details className="profile-card template-assignment">
+            <summary><h2>Assign normal student to standard schedule group <Icon name="chevron" size={20} /></h2></summary>
 
             <form onSubmit={assignStudent}>
               <label>
@@ -525,10 +568,7 @@ export default function ScheduleTemplatesView({ onError, draftOwner }) {
               </ActionButton>
             </form>
 
-            <p className="muted">
-              Assignment creates or replaces the student's schedule from the matching published template. Availability and academic rules are checked again when you confirm.
-            </p>
-          </div>
+          </details>
         </>
       )}
     </section>

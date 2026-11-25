@@ -1141,7 +1141,7 @@ function App() {
           ] : [{ label: tab === 'courses' && courseEditorOpen ? selectedCourse ? 'Edit course' : 'Create course' : tab === 'academicTerms' && termEditorOpen ? selectedAcademicTerm ? 'Edit academic term' : 'Create academic term' : pageTitles[tab] }])
         ]} />
         {!showProfileHeading && <h1 ref={pageHeading} tabIndex={-1}>{studentPageTitle || pageTitles[tab] || 'Students'}</h1>}
-        {tab !== 'profile' && !activeStudent && !activeAdvisingStudent && <p className="muted page-description">{pageDescription}</p>}</div>}
+        {tab !== 'profile' && tab !== 'standardSchedules' && !activeStudent && !activeAdvisingStudent && <p className="muted page-description">{pageDescription}</p>}</div>}
 
         <Suspense fallback={<LoadingIndicator label="Loading this page" variant="page" />}>
         {normalStudent && ['home', 'registeredCourses', 'swaps'].includes(tab) ? <NormalStudentWorkspace key={profile.id} page={tab}
