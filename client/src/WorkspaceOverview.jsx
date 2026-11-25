@@ -23,7 +23,7 @@ export default function WorkspaceOverview({ profile, onNavigate, unread, schedul
         <div aria-hidden="true" className="workspace-geometry"><i /><i /><i /></div>
       </section>
       {scheduleSummary || (!coordinator && <section className="workspace-inbox-summary" aria-labelledby="workspace-inbox-title">
-        <span className="workspace-inbox-icon"><Icon name="bell" size={21} /></span>
+        <span className="workspace-inbox-icon"><Icon name="notification" size={21} /></span>
         <h2 id="workspace-inbox-title">Notifications</h2>
         <p className="workspace-inbox-count">{unread}<span> unread</span></p>
         <ActionButton type="button" className="workspace-inline-action" onClick={() => onNavigate('notifications')}>Open notifications <Icon name="forward" size={17} /></ActionButton>

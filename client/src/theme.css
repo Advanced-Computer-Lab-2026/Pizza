@@ -154,10 +154,6 @@ input[type=checkbox], input[type=radio] { accent-color: var(--de-red); }
 .timeline-day > h4 { background: #f3f1ea; }
 .view-switch button[aria-pressed=true] { background: var(--de-black); color: var(--de-gold); }
 .schedule-stats strong { color: var(--de-black); }
-.notification-list li { border-radius: 12px; transition: transform .2s var(--ease), box-shadow .2s; animation: page-in .4s var(--ease) both; }
-.notification-list li:hover { transform: translateX(4px); box-shadow: var(--shadow); }
-.notification-list li.unread { border-left: 5px solid var(--de-gold); background: #fffdf2; }
-.notification-title span { color: var(--de-red); }
 .draft-bar { background: #fff9d6; border-color: #f0dc7a; border-radius: 12px; }
 .academic-history .grade { color: var(--de-red); }
 

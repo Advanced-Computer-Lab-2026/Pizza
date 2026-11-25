@@ -849,47 +849,6 @@ legend {
   border-radius: 12px;
   padding: 24px;
 }
-.notification-list {
-  list-style: none;
-  padding: 0;
-}
-.notification-list li {
-  display: flex;
-  gap: 20px;
-  background: #fff;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 22px;
-  margin-bottom: 12px;
-}
-.notification-list li.unread {
-  border-left: 3px solid var(--gold);
-}
-.notification-list li>div {
-  flex: 1;
-  min-width: 0;
-}
-.notification-title {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-.notification-title h2 {
-  font-size: 15px;
-  margin-bottom: 8px;
-}
-.notification-title span {
-  color: var(--crimson);
-  font-size: 9px;
-  letter-spacing: .08em;
-  text-transform: uppercase;
-}
-.notification-list p {
-  font-size: 13px;
-  color: var(--ink-soft);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
 time {
   color: var(--muted);
   font-size: 11px;
@@ -1825,7 +1784,7 @@ footer {
   .profile-card,.student-filter-card,.add-advisor-card,.advisors-list-section,.academic-history-section,.wallet-view,.catalogue-form,.term-form,.offering-fieldset,.offering-component {
     padding: 20px;
   }
-  .search-bar-row,.advisor-input-row,.schedule-heading,.notification-list li {
+  .search-bar-row,.advisor-input-row,.schedule-heading {
     flex-wrap: wrap;
   }
   .advisor-input-row button {

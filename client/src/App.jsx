@@ -7,7 +7,7 @@ import { googleCalendarError } from './googleCalendarFeedback';
 import { emptyNotificationFeed, mergeNotificationPage, markNotificationRead, startNotificationPolling } from './notificationFeed';
 import FeedbackLayer from './ui/FeedbackLayer';
 import WorkspaceOverview from './WorkspaceOverview';
-import NotificationCenter from './NotificationCenter';
+import NotificationCenter, { NotificationDropdown } from './NotificationCenter';
 import MyProfileView from './MyProfileView';
 import StaffAccountStatus from './StaffAccountStatus';
 import StudentProfileView from './StudentProfileView';
@@ -23,6 +23,7 @@ import './workspace.css';
 import './theme.css';
 import './portalExperience.css';
 import './StudentDirectory.css';
+import './Notifications.css';
 
 const AdvisingRequests = lazy(() => import('./AdvisingRequests'));
 const SubmittedGraduationPlans = lazy(() => import('./SubmittedGraduationPlans'));
@@ -179,11 +180,13 @@ function App() {
   const pageHeading = useRef(null);
   const [advisingDraftStudentId, setAdvisingDraftStudentId] = useState('');
   const [notificationFeed, setNotificationFeed] = useState(emptyNotificationFeed);
-  const { notifications, nextCursor, unread } = notificationFeed;
+  const { notifications, nextCursor, unread, loaded: notificationsLoaded } = notificationFeed;
+  const [notificationLoadFailed, setNotificationLoadFailed] = useState(false);
   const notificationGeneration = useRef(0);
   const clearNotifications = useCallback(() => {
     notificationGeneration.current++;
     setNotificationFeed(emptyNotificationFeed());
+    setNotificationLoadFailed(false);
   }, []);
 
   // Academic Terms State (REQ 16, 17)
@@ -349,16 +352,22 @@ function App() {
       throw new Error('Notifications could not be loaded. Please try again.');
     }
     setNotificationFeed(current => mergeNotificationPage(current, data, cursor ? 'append' : background ? 'background' : 'replace'));
+    setNotificationLoadFailed(false);
   }, []);
+
+  const handleNotificationLoadError = useCallback(err => {
+    if (err.status !== 401) setNotificationLoadFailed(true);
+    handleError(err);
+  }, [handleError]);
 
   const notificationAccountId = profile?.id || profile?._id;
   useEffect(() => {
     if (!notificationAccountId) return;
     return startNotificationPolling({
       refresh: isCurrent => loadNotifications(undefined, { background: true, isCurrent }),
-      onError: handleError
+      onError: handleNotificationLoadError
     });
-  }, [notificationAccountId, loadNotifications, handleError]);
+  }, [notificationAccountId, loadNotifications, handleNotificationLoadError]);
 
   async function login(event) {
     event.preventDefault(); setBusy(true); setError(''); setNotice('');
@@ -404,13 +413,13 @@ function App() {
 
   async function refreshNotifications(cursor) {
     setBusy(true); setError('');
-    try { await loadNotifications(cursor); } catch (err) { handleError(err); } finally { setBusy(false); }
+    try { await loadNotifications(cursor); } catch (err) { handleNotificationLoadError(err); } finally { setBusy(false); }
   }
 
   async function markRead(id) {
     setBusy(true); setError('');
     try {
-      const data = await api('/notifications/' + id + '/read', { method: 'PATCH' });
+      const data = await api('/notifications/' + id + '/read', { method: 'PATCH', notify: false });
       setNotificationFeed(current => markNotificationRead(current, data.notification));
     } catch (err) { handleError(err); } finally { setBusy(false); }
   }
@@ -1079,12 +1088,12 @@ function App() {
     <header className="topbar">
       <ActionButton type="button" className="brand" onClick={() => { if (profile) navigateWorkspace('home'); else switchMode('login'); }}><span className="brand-mark">GUC</span><span className="brand-words"><strong>University Schedule</strong><small>German University in Cairo</small></span></ActionButton>
       {profile && <div className="topbar-account">
-        <ActionButton type="button" className="account-notifications" title="Notifications"
-          aria-label={unread > 0 ? `Notifications (${unread} unread)` : 'Notifications'}
-          aria-current={tab === 'notifications' ? 'page' : undefined} onClick={() => navigateWorkspace('notifications')}>
-          <Icon name="bell" size={20} />
-          {unread > 0 && <span className="notification-count" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}
-        </ActionButton>
+        <NotificationDropdown key={notificationAccountId} notifications={notifications} unread={unread} busy={busy} onMarkRead={markRead}
+          loaded={notificationsLoaded} loadFailed={notificationLoadFailed} active={tab === 'notifications'}
+          onViewAll={() => {
+            navigateWorkspace('notifications');
+            if (tab === 'notifications') pageHeading.current?.focus({ preventScroll: true });
+          }} />
         <ActionButton type="button" className={tab === 'profile' ? 'account-profile active' : 'account-profile'} aria-label={`Open profile for ${profile.fullName}`} aria-current={tab === 'profile' ? 'page' : undefined} title="My profile" onClick={() => navigateWorkspace('profile')}><span className="account-user-icon"><Icon name="user" size={20} /></span><span className="topbar-user"><strong>{profile.fullName}</strong><small>{profile.role}</small></span><Icon name="chevron" size={12} /></ActionButton>
         <ActionButton className="secondary" disabled={busy} onClick={logout}><Icon name="logout" size={16} />Log out</ActionButton>
       </div>}
@@ -1195,7 +1204,8 @@ function App() {
               </WorkspaceOverview> : tab === 'profile' ? <MyProfileView profile={profile}
                 scheduleStatus={displayStatus(profile.student?.scheduleStatus)} scheduleClass={statusBadgeClass(profile.student?.scheduleStatus)}
                 standingClass={standingBadgeClass(profile.student?.academicStanding)} /> :
-              tab === 'notifications' ? <NotificationCenter key={profile.id} notifications={notifications} unread={unread} busy={busy} nextCursor={nextCursor} onRefresh={refreshNotifications} onMarkRead={markRead} /> :
+              tab === 'notifications' ? <NotificationCenter key={profile.id} notifications={notifications} unread={unread} busy={busy}
+                loaded={notificationsLoaded} loadFailed={notificationLoadFailed} nextCursor={nextCursor} onRefresh={refreshNotifications} onMarkRead={markRead} /> :
                 tab === 'advisors' ? <section className="advisor-management">
                   {profile.role === 'Administrator' && <StaffAccountStatus accountId={profile.id} onChange={loadAdvisors} onSessionError={handleError} />}
                   <div className="add-advisor-card">
