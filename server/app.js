@@ -555,6 +555,7 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
 
   app.get('/api/students', authenticated, authorize(['Coordinator', 'Administrator']), async (req, res) => {
     const { search, studentType, advisorId, assignedAdvisor, major, semester, currentSemester, standing, academicStanding, workflowStatus, blockingStep, accountStatus, cursor } = req.query;
+    const countOnly = req.query.countOnly === 'true';
 
     const match = {};
 
@@ -598,7 +599,7 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
     }
 
     // 2. Pagination (Cursor)
-    if (cursor && mongoose.isObjectIdOrHexString(cursor)) {
+    if (!countOnly && cursor && mongoose.isObjectIdOrHexString(cursor)) {
       match._id = { $lt: new mongoose.Types.ObjectId(cursor) };
     }
 
@@ -637,7 +638,7 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
       pipeline.push({ $match: userMatch });
     }
 
-    pipeline.push({ $sort: { _id: -1 } });
+    if (!countOnly) pipeline.push({ $sort: { _id: -1 } });
 
     // Workflow status resolution map (REQ 6 & REQ 8)
     const workflowStatusAliases = {
@@ -677,10 +678,16 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
     try {
       // REQ 6: the workflow status is calculated for the current term, so a status filter runs
       // after the calculation; without one, only the requested page is looked up.
-      const term = await getCurrentTerm();
-      if (!resolvedStatus) pipeline.push({ $limit: 21 });
-      pipeline.push(...studentWorkflowStages(term?._id ?? null));
-      if (resolvedStatus) pipeline.push({ $match: { workflowStatus: resolvedStatus } }, { $limit: 21 });
+      const term = !countOnly || resolvedStatus ? await getCurrentTerm() : null;
+      if (!countOnly && !resolvedStatus) pipeline.push({ $limit: 21 });
+      if (!countOnly || resolvedStatus) pipeline.push(...studentWorkflowStages(term?._id ?? null));
+      if (resolvedStatus) pipeline.push({ $match: { workflowStatus: resolvedStatus } });
+
+      if (countOnly) {
+        const [count] = await StudentProfile.aggregate([...pipeline, { $count: 'total' }]);
+        return res.json({ total: count?.total ?? 0 });
+      }
+      if (resolvedStatus) pipeline.push({ $limit: 21 });
 
       const results = await StudentProfile.aggregate(pipeline);
 

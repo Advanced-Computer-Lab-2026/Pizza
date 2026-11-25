@@ -11,6 +11,7 @@ import NotificationCenter, { NotificationDropdown } from './NotificationCenter';
 import MyProfileView from './MyProfileView';
 import StaffAccountStatus from './StaffAccountStatus';
 import StudentProfileView from './StudentProfileView';
+import StudentDirectoryFilters from './StudentDirectoryFilters';
 import Breadcrumbs from './ui/Breadcrumbs';
 import { canAccessPage, isNormalStudent, navigationGroupsFor } from './workspaceNavigation';
 import { askToConfirm, showToast } from './ui/feedback';
@@ -96,6 +97,12 @@ const advisingStudentSectionTitles = {
   graduationDrafts: 'My graduation-plan drafts',
   exitExam: 'Request an exit exam',
 };
+
+const emptyStudentFilters = {
+  search: '', studentType: '', assignedAdvisor: '', major: '', semester: '', standing: '', workflowStatus: '', blockingStep: '', accountStatus: ''
+};
+
+const quickStudentFilters = ['studentType', 'assignedAdvisor', 'standing'];
 
 const displayStatus = value => ({
   'Not Started': 'Not started',
@@ -247,9 +254,8 @@ function App() {
     advisingSectionTitle || activeAdvisingStudent?.student.fullName;
   const showProfileHeading = (activeStudent && !viewingStudentHistory) || (activeAdvisingStudent && !advisingSectionTitle);
   const [assignmentAdvisorId, setAssignmentAdvisorId] = useState('');
-  const [filters, setFilters] = useState({
-    search: '', studentType: '', assignedAdvisor: '', major: '', semester: '', standing: '', workflowStatus: '', blockingStep: '', accountStatus: ''
-  });
+  const [filters, setFilters] = useState(emptyStudentFilters);
+  const [studentSearchInput, setStudentSearchInput] = useState('');
   const [filterOptions, setFilterOptions] = useState({
     studentTypes: ['Normal', 'Advising'],
     advisors: [],
@@ -830,61 +836,37 @@ function App() {
     } catch (err) { handleError(err); } finally { setBusy(false); }
   }
 
-  function applyStudentFilters() {
-    setStudents([]);
-    setStudentCursor(null);
-    loadStudents();
-  }
-
-  function handleClearFilters() {
-    const emptyFilters = {
-      search: '',
-      studentType: '',
-      assignedAdvisor: '',
-      major: '',
-      semester: '',
-      standing: '',
-      workflowStatus: '',
-      blockingStep: '',
-      accountStatus: ''
-    };
-    setFilters(emptyFilters);
-    setStudents([]);
-    setStudentCursor(null);
-    loadStudents(null, emptyFilters);
-  }
-
-  function handleRemoveFilter(key) {
-    const updated = { ...filters, [key]: '' };
+  function applyStudentFilters(updated) {
     setFilters(updated);
     setStudents([]);
     setStudentCursor(null);
     loadStudents(null, updated);
   }
 
-  const filterFieldLabels = {
-    studentType: 'Type',
-    assignedAdvisor: 'Advisor',
-    major: 'Major',
-    semester: 'Semester',
-    standing: 'Standing',
-    workflowStatus: 'Workflow',
-    blockingStep: 'Blocking Step',
-    accountStatus: 'Account'
-  };
-  const selectedStudentFilters = Object.entries(filters).filter(([key, value]) => key !== 'search' && Boolean(value));
-
-  function formatFilterValue(key, val) {
-    if (key === 'assignedAdvisor') {
-      if (val === 'unassigned') return 'Unassigned';
-      const adv = (filterOptions.advisors.length ? filterOptions.advisors : advisors).find(a => a.id === val);
-      return adv ? adv.fullName : val;
-    }
-    if (key === 'workflowStatus') return displayStatus(val);
-    if (key === 'blockingStep' && val.toLowerCase() === 'none') return 'None';
-    if (key === 'semester') return `Sem ${val}`;
-    return val;
+  function handleClearFilters() {
+    setStudentSearchInput('');
+    applyStudentFilters(emptyStudentFilters);
   }
+
+  const studentFilterGroups = [
+    { title: 'Student details', fields: [
+      { name: 'studentType', label: 'Student Type', placeholder: 'All student types',
+        options: filterOptions.studentTypes.map(value => ({ value, label: `${value} Student` })) },
+      { name: 'assignedAdvisor', label: 'Assigned Advisor', placeholder: 'All advisors',
+        options: [{ value: 'unassigned', label: 'Unassigned / None' },
+          ...(filterOptions.advisors.length ? filterOptions.advisors : advisors).map(advisor => ({ value: advisor.id, label: advisor.fullName }))] },
+      { name: 'major', label: 'Major', placeholder: 'All majors', options: filterOptions.majors },
+      { name: 'semester', label: 'Current Semester', placeholder: 'All semesters',
+        options: filterOptions.semesters.map(semester => ({ value: String(semester), label: `Semester ${semester}` })) },
+    ] },
+    { title: 'Academic and account status', fields: [
+      { name: 'standing', label: 'Academic Standing', placeholder: 'All standings', options: filterOptions.standings },
+      { name: 'workflowStatus', label: 'Workflow Status', placeholder: 'All workflow statuses', optionGroups: filterOptions.workflowStatuses },
+      { name: 'blockingStep', label: 'Blocking Step', placeholder: 'All blocking steps',
+        options: [{ value: 'none', label: 'None (No blocking step)' }, ...filterOptions.blockingSteps.filter(step => step && step.toLowerCase() !== 'none')] },
+      { name: 'accountStatus', label: 'Account Status', placeholder: 'All account statuses', options: filterOptions.accountStatuses },
+    ] },
+  ];
 
 
   async function selectStudent(id) {
@@ -2049,7 +2031,7 @@ function App() {
                     ) :
 
                       <section className={activeStudent ? 'student-record-view' : 'student-management'}>
-                        {!activeStudent && <section className="student-search-panel" role="search" aria-labelledby="student-search-title">
+                        {!activeStudent && <section className="student-search-panel directory-search" role="search" aria-labelledby="student-search-title">
                           <div className="student-search-heading">
                             <h2 id="student-search-title"><label htmlFor="student-search-input">Find students</label></h2>
                             <span className="term-badge"><Icon name="calendar" size={14} />
@@ -2058,7 +2040,7 @@ function App() {
                           </div>
                           <form className="search-bar-row" onSubmit={event => {
                             event.preventDefault();
-                            if (!busy) applyStudentFilters();
+                            if (!busy) applyStudentFilters({ ...filters, search: studentSearchInput });
                           }}>
                             <div className="search-input-wrapper">
                               <Icon name="search" className="search-icon" size={18} />
@@ -2067,21 +2049,19 @@ function App() {
                                 className="search-input-field"
                                 type="search"
                                 placeholder="ID, name, or email"
-                                value={filters.search}
-                                onChange={e => setFilters({ ...filters, search: e.target.value })}
+                                value={studentSearchInput}
+                                onChange={event => setStudentSearchInput(event.target.value)}
                               />
-                              {filters.search && (
+                              {(studentSearchInput || filters.search) && (
                                 <ActionButton
                                   type="button"
                                   className="clear-search-btn"
                                   aria-label="Clear search"
                                   title="Clear search"
+                                  disabled={busy}
                                   onClick={() => {
-                                    const updated = { ...filters, search: '' };
-                                    setFilters(updated);
-                                    setStudents([]);
-                                    setStudentCursor(null);
-                                    loadStudents(null, updated);
+                                    setStudentSearchInput('');
+                                    applyStudentFilters({ ...filters, search: '' });
                                   }}
                                 >
                                   <Icon name="close" size={16} />
@@ -2092,188 +2072,9 @@ function App() {
                           </form>
                         </section>}
 
-                        {!activeStudent && <section className="student-filter-card" aria-labelledby="student-filters-title">
-                          <div className="student-filter-heading">
-                            <span className="student-filter-icon"><Icon name="filter" size={18} /></span>
-                            <h2 id="student-filters-title">Filters</h2>
-                            {selectedStudentFilters.length > 0 && (
-                              <span className="active-filter-badge">{selectedStudentFilters.length} selected</span>
-                            )}
-                          </div>
-
-                          <div className="student-filter-groups">
-                            <fieldset className="student-filter-group">
-                              <legend>Student details</legend>
-                              <div className="filters-grid">
-                                <div className="filter-group">
-                                  <label htmlFor="filter-student-type">Student Type</label>
-                                  <select
-                                    id="filter-student-type"
-                                    value={filters.studentType}
-                                    onChange={e => setFilters({ ...filters, studentType: e.target.value })}
-                                  >
-                                    <option value="">All Student Types</option>
-                                    <option value="Normal">Normal Student</option>
-                                    <option value="Advising">Advising Student</option>
-                                  </select>
-                                </div>
-
-                                <div className="filter-group">
-                                  <label htmlFor="filter-assigned-advisor">Assigned Advisor</label>
-                                  <select
-                                    id="filter-assigned-advisor"
-                                    value={filters.assignedAdvisor}
-                                    onChange={e => setFilters({ ...filters, assignedAdvisor: e.target.value })}
-                                  >
-                                    <option value="">All Advisors</option>
-                                    <option value="unassigned">Unassigned / None</option>
-                                    {(filterOptions.advisors.length ? filterOptions.advisors : advisors).map(a => (
-                                      <option key={a.id} value={a.id}>{a.fullName}</option>
-                                    ))}
-                                  </select>
-                                </div>
-
-                                <div className="filter-group">
-                                  <label htmlFor="filter-major">Major</label>
-                                  <select
-                                    id="filter-major"
-                                    value={filters.major}
-                                    onChange={e => setFilters({ ...filters, major: e.target.value })}
-                                  >
-                                    <option value="">All Majors</option>
-                                    {filterOptions.majors.map(m => (
-                                      <option key={m} value={m}>{m}</option>
-                                    ))}
-                                  </select>
-                                </div>
-
-                                <div className="filter-group">
-                                  <label htmlFor="filter-semester">Current Semester</label>
-                                  <select
-                                    id="filter-semester"
-                                    value={filters.semester}
-                                    onChange={e => setFilters({ ...filters, semester: e.target.value })}
-                                  >
-                                    <option value="">All Semesters</option>
-                                    {filterOptions.semesters.map(s => (
-                                      <option key={s} value={String(s)}>Semester {s}</option>
-                                    ))}
-                                  </select>
-                                </div>
-                              </div>
-                            </fieldset>
-
-                            <fieldset className="student-filter-group">
-                              <legend>Academic and account status</legend>
-                              <div className="filters-grid">
-                                <div className="filter-group">
-                                  <label htmlFor="filter-standing">Academic Standing</label>
-                                  <select
-                                    id="filter-standing"
-                                    value={filters.standing}
-                                    onChange={e => setFilters({ ...filters, standing: e.target.value })}
-                                  >
-                                    <option value="">All Standings</option>
-                                    {filterOptions.standings.map(st => (
-                                      <option key={st} value={st}>{st}</option>
-                                    ))}
-                                  </select>
-                                </div>
-
-                                <div className="filter-group">
-                                  <label htmlFor="filter-workflow-status">Workflow Status</label>
-                                  <select
-                                    id="filter-workflow-status"
-                                    value={filters.workflowStatus}
-                                    onChange={e => setFilters({ ...filters, workflowStatus: e.target.value })}
-                                  >
-                                    <option value="">All Workflow Statuses</option>
-                                    <optgroup label="Normal Student Statuses">
-                                      <option value="ScheduleAssigned">Schedule Assigned</option>
-                                      <option value="SwapRequestOpen">Swap Request Open</option>
-                                      <option value="SwapCompleted">Swap Completed</option>
-                                      <option value="SwapWithdrawn">Swap Withdrawn</option>
-                                      <option value="SwapExpired">Swap Expired</option>
-                                    </optgroup>
-                                    <optgroup label="Advising Student Statuses">
-                                      <option value="Not Started">Not Started</option>
-                                      <option value="Draft">Draft</option>
-                                      <option value="ReadyForReview">Ready for Student Review</option>
-                                      <option value="ChangeRequestPending">Change Request Pending</option>
-                                      <option value="PendingApproval">Pending Approval</option>
-                                      <option value="AwaitingPaymentChoice">Awaiting Payment Choice</option>
-                                      <option value="Deferred">Deferred to Next Installment</option>
-                                      <option value="ReadyToProcess">Ready to Process</option>
-                                      <option value="Processed">Processed</option>
-                                      <option value="Reopened">Reopened</option>
-                                    </optgroup>
-                                  </select>
-                                </div>
-
-                                <div className="filter-group">
-                                  <label htmlFor="filter-blocking-step">Blocking Step</label>
-                                  <select
-                                    id="filter-blocking-step"
-                                    value={filters.blockingStep}
-                                    onChange={e => setFilters({ ...filters, blockingStep: e.target.value })}
-                                  >
-                                    <option value="">All Blocking Steps</option>
-                                    <option value="none">None (No blocking step)</option>
-                                    {filterOptions.blockingSteps.filter(b => b && b.toLowerCase() !== 'none').map(step => (
-                                      <option key={step} value={step}>{step}</option>
-                                    ))}
-                                  </select>
-                                </div>
-
-                                <div className="filter-group">
-                                  <label htmlFor="filter-account-status">Account Status</label>
-                                  <select
-                                    id="filter-account-status"
-                                    value={filters.accountStatus}
-                                    onChange={e => setFilters({ ...filters, accountStatus: e.target.value })}
-                                  >
-                                    <option value="">All Account Statuses</option>
-                                    <option value="Active">Active</option>
-                                    <option value="Inactive">Inactive</option>
-                                  </select>
-                                </div>
-                              </div>
-                            </fieldset>
-                          </div>
-
-                          <div className="filter-footer-row">
-                            {selectedStudentFilters.length > 0 && <div className="active-tags-container">
-                              {selectedStudentFilters.map(([key, value]) => <span key={key} className="active-tag-chip">
-                                <span className="tag-key">{filterFieldLabels[key] || key}:</span>
-                                <span className="tag-val">{formatFilterValue(key, value)}</span>
-                                <ActionButton type="button" className="tag-remove-btn"
-                                  aria-label={`Remove ${filterFieldLabels[key] || key} filter`}
-                                  title={`Remove ${filterFieldLabels[key] || key} filter`} onClick={() => handleRemoveFilter(key)}>
-                                  <Icon name="close" size={13} />
-                                </ActionButton>
-                              </span>)}
-                            </div>}
-                            <div className="filter-action-buttons">
-                              <ActionButton
-                                type="button"
-                                className="secondary reset-btn"
-                                disabled={busy || (!selectedStudentFilters.length && !filters.search)}
-                                onClick={handleClearFilters}
-                              >
-                                Reset
-                              </ActionButton>
-                              <ActionButton
-                                type="button"
-                                className="primary apply-btn"
-                                disabled={busy}
-                                onClick={applyStudentFilters}
-                                icon="filter"
-                              >
-                                Apply filters
-                              </ActionButton>
-                            </div>
-                          </div>
-                        </section>}
+                        {!activeStudent && <StudentDirectoryFilters groups={studentFilterGroups} quickFields={quickStudentFilters}
+                          values={filters} directoryPath="/students" search={filters.search} busy={busy}
+                          onApply={selected => applyStudentFilters({ ...filters, ...selected })} />}
 
                         {viewingStudentHistory ? (
                           // REQ 54: Coordinators may view any advising student's academic history.

@@ -9,6 +9,7 @@ import GraduationPlanCreate from './GraduationPlanCreate';
 import GraduationPlanDrafts from './GraduationPlanDrafts';
 import ExitExamRequestCreate from './ExitExamRequestCreate';
 import StudentProfileView from './StudentProfileView';
+import StudentDirectoryFilters from './StudentDirectoryFilters';
 import './AdvisingStudentsView.css';
 
 const statusNames = { 'Not Started': 'Not started', ReadyForReview: 'Ready for student review',
@@ -21,8 +22,7 @@ const optionNames = { MultipleFailures: 'Multiple failures', UnattendedCourses: 
   MandatoryRemoval: 'Mandatory course removal', ExitExam: 'Exit exam' };
 const label = value => statusNames[value] || optionNames[value] || value.replace(/([a-z])([A-Z])/g, '$1 $2');
 const noFilters = { advisor: '', major: '', advisingReason: '', scheduleStatus: '', pendingRequestType: '' };
-const filterLabels = { advisor: 'Advisor', major: 'Major', advisingReason: 'Advising reason',
-  scheduleStatus: 'Schedule status', pendingRequestType: 'Pending request' };
+const quickFilters = ['advisor', 'major', 'scheduleStatus'];
 const viewState = new Map();
 
 function dateLabel(value) {
@@ -168,24 +168,25 @@ export default function AdvisingStudentsView({
   const search = value => setRequest(current => ({ ...current, cursor: null, search: value.trim(), revision: current.revision + 1 }));
   // REQ 52: changing or clearing filters also restarts from the first page; the search is kept.
   const filter = filters => setRequest(current => ({ ...current, cursor: null, filters, revision: current.revision + 1 }));
-  const activeFilters = Object.entries(request.filters).filter(([, value]) => value);
-  const filtered = activeFilters.length > 0;
-  const advisorName = advisor => advisor.id === advisorId ? 'My assigned students' : advisor.fullName;
-  const filterValue = (name, value) => {
-    if (name === 'major') return value;
-    if (name !== 'advisor') return label(value);
-    const advisor = options.data?.advisors.find(item => item.id === value);
-    return advisor ? advisorName(advisor) : 'Selected advisor';
-  };
-  const updateFilter = (name, value) => filter({ ...request.filters, [name]: value });
-  const select = (name, values) => <div className="filter-group">
-    <label htmlFor={`advising-filter-${name}`}>{filterLabels[name]}</label>
-    <select id={`advising-filter-${name}`} value={request.filters[name]} disabled={loading || !options.data}
-      onChange={event => updateFilter(name, event.target.value)}>
-      <option value="">All</option>
-      {values.map(value => <option key={value} value={value}>{filterValue(name, value)}</option>)}
-    </select>
-  </div>;
+  const filtered = Object.values(request.filters).some(Boolean);
+  const advisors = options.data?.advisors ?? [];
+  const myAdvisor = advisors.find(advisor => advisor.id === advisorId);
+  const advisorOptions = advisors.filter(advisor => advisor.id !== advisorId).map(advisor => ({ value: advisor.id, label: advisor.fullName }));
+  if (myAdvisor) advisorOptions.unshift({ value: advisorId, label: 'My assigned students' });
+  const filterGroups = [
+    { title: 'Student details', fields: [
+      { name: 'advisor', label: 'Advisor', placeholder: 'All advisors', options: advisorOptions },
+      { name: 'major', label: 'Major', placeholder: 'All majors', options: options.data?.majors },
+    ] },
+    { title: 'Advising workflow', fields: [
+      { name: 'advisingReason', label: 'Advising reason', placeholder: 'All advising reasons',
+        options: (options.data?.advisingReasons ?? []).map(value => ({ value, label: label(value) })) },
+      { name: 'scheduleStatus', label: 'Schedule status', placeholder: 'All schedule statuses',
+        options: (options.data?.scheduleStatuses ?? []).map(value => ({ value, label: label(value) })) },
+      { name: 'pendingRequestType', label: 'Pending request', placeholder: 'All pending requests',
+        options: (options.data?.pendingRequestTypes ?? []).map(value => ({ value, label: label(value) })) },
+    ] },
+  ];
 
   function clearSearch() {
     setSearchInput('');
@@ -204,7 +205,7 @@ export default function AdvisingStudentsView({
       onBack={() => onSelectStudent(null)} />}
     {/* The list stays mounted while details are open, so going back keeps the search, filters and loaded rows. */}
     <div className="student-management advising-student-directory" hidden={Boolean(studentView)}>
-      <section className="student-search-panel" role="search" aria-labelledby="advising-search-title">
+      <section className="student-search-panel directory-search" role="search" aria-labelledby="advising-search-title">
         <div className="student-search-heading">
           <h2 id="advising-search-title"><label htmlFor="advising-search-input">Search advising students</label></h2>
           {result?.data && <span className="term-badge"><Icon name="calendar" size={14} />{termLabel}</span>}
@@ -224,53 +225,9 @@ export default function AdvisingStudentsView({
         </form>
       </section>
 
-      <section className="student-filter-card" aria-labelledby="advising-filter-title">
-        <div className="student-filter-heading">
-          <span className="student-filter-icon"><Icon name="filter" size={18} /></span>
-          <h2 id="advising-filter-title">Filters</h2>
-          {filtered && <span className="active-filter-badge">{activeFilters.length} selected</span>}
-        </div>
-        <div className="student-filter-groups">
-          <fieldset className="student-filter-group">
-            <legend>Student details</legend>
-            <div className="filters-grid">
-              <div className="filter-group">
-                <label htmlFor="advising-filter-advisor">Advisor</label>
-                <select id="advising-filter-advisor" value={request.filters.advisor} disabled={loading || !options.data}
-                  onChange={event => updateFilter('advisor', event.target.value)}>
-                  <option value="">All advisors</option>
-                  {options.data?.advisors.filter(advisor => advisor.id === advisorId).map(advisor =>
-                    <option key={advisor.id} value={advisor.id}>{advisorName(advisor)}</option>)}
-                  {options.data?.advisors.filter(advisor => advisor.id !== advisorId).map(advisor =>
-                    <option key={advisor.id} value={advisor.id}>{advisorName(advisor)}</option>)}
-                </select>
-              </div>
-              {select('major', options.data?.majors || [])}
-            </div>
-          </fieldset>
-          <fieldset className="student-filter-group">
-            <legend>Advising workflow</legend>
-            <div className="filters-grid">
-              {select('advisingReason', options.data?.advisingReasons || [])}
-              {select('scheduleStatus', options.data?.scheduleStatuses || [])}
-              {select('pendingRequestType', options.data?.pendingRequestTypes || [])}
-            </div>
-          </fieldset>
-        </div>
-        {options.error && <p className="alert error" role="alert">{options.error}</p>}
-        {filtered && <div className="filter-footer-row">
-          <div className="active-tags-container" aria-label="Active filters">
-            {activeFilters.map(([name, value]) => <span className="active-tag-chip" key={name}>
-              <span className="tag-val">{filterLabels[name]} · {filterValue(name, value)}</span>
-              <ActionButton type="button" className="tag-remove-btn" aria-label={`Remove ${filterLabels[name].toLowerCase()} filter`}
-                disabled={loading} onClick={() => updateFilter(name, '')}><Icon name="close" size={14} /></ActionButton>
-            </span>)}
-          </div>
-          <div className="filter-action-buttons">
-            <ActionButton type="button" className="secondary" disabled={loading} onClick={() => filter(noFilters)}>Clear filters</ActionButton>
-          </div>
-        </div>}
-      </section>
+      <StudentDirectoryFilters groups={filterGroups} quickFields={quickFilters} values={request.filters}
+        directoryPath="/advising-students" search={request.search} busy={loading}
+        unavailable={!options.data} error={options.error} onApply={filter} />
 
       <section className="student-results" aria-labelledby="advising-results-title">
         <div className="student-results-heading">

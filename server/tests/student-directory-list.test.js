@@ -109,7 +109,8 @@ async function endpoint(t, { role = 'Coordinator', loggedIn = true, term = curre
   t.mock.method(AcademicTerm, 'findOne', () => ({ sort: async () => term }));
   t.mock.method(StudentProfile, 'aggregate', async pipeline => {
     pipelines.push(pipeline);
-    return evaluatePipeline(rows, pipeline);
+    const matches = evaluatePipeline(rows, pipeline);
+    return pipeline.at(-1).$count === 'total' && matches.length ? [{ total: matches.length }] : matches;
   });
 
   const app = createApp({ secret: 'student-directory-list-test-secret-at-least-32-characters', rateLimit: false });
@@ -217,6 +218,22 @@ test('REQ 6 pages through all students without an empty extra page', async t => 
   result = await (await endpoint(t, { rows: [...twenty, row(21)] })).request();
   assert.equal(result.body.students.length, 20);
   assert.equal(result.body.nextCursor, String(row(20)._id));
+});
+
+test('directory count applies a derived status before counting all matching pages', async t => {
+  const rows = Array.from({ length: 23 }, (_, index) =>
+    row(index + 1, { schedule: schedule('Processed'), swap: swap('Pending') }));
+  const api = await endpoint(t, { rows: [...rows, row(24)] });
+  const result = await api.request(`?countOnly=true&workflowStatus=SwapRequestOpen&search=Student&accountStatus=Active&cursor=${rows[0]._id}`);
+  assert.deepEqual(result, { status: 200, body: { total: 23 } });
+  const [pipeline] = api.pipelines;
+  assert.equal(pipeline[0].$match._id, undefined);
+  const userMatch = pipeline.find(stage => stage.$match?.$and).$match.$and;
+  assert.deepEqual(userMatch[0], { 'user.accountStatus': 'Active' });
+  assert.equal(userMatch[1].$or[0]['user.fullName'].source, 'Student');
+  assert.equal(pipeline.some(stage => stage.$limit || stage.$sort), false);
+  assert.deepEqual(pipeline.slice(-2), [{ $match: { workflowStatus: 'SwapRequestOpen' } }, { $count: 'total' }]);
+  assert.deepEqual((await api.request('?countOnly=true&workflowStatus=Reopened')).body, { total: 0 });
 });
 
 test('REQ 6 shows Not Started for everyone when no academic term exists', async t => {
