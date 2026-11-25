@@ -43,6 +43,9 @@ async function main() {
       console.error('Page errors:', errors, 'Page text:', await page.locator('body').innerText());
       throw error;
     });
+    await page.waitForURL(url => url.searchParams.get('page') === 'standardSchedules');
+    await page.reload();
+    await page.getByRole('heading', { name: 'Standard Schedule Management', exact: true }).waitFor();
     await page.getByLabel('Academic year and term').selectOption(term._id, { timeout: 10000 }).catch(async error => {
       console.error('Page errors:', errors, 'Page text:', await page.locator('body').innerText());
       throw error;

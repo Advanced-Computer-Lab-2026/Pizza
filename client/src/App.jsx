@@ -14,6 +14,7 @@ import StudentProfileView from './StudentProfileView';
 import StudentDirectoryFilters from './StudentDirectoryFilters';
 import Breadcrumbs from './ui/Breadcrumbs';
 import { canAccessPage, isNormalStudent, navigationGroupsFor } from './workspaceNavigation';
+import { readWorkspaceLocation, workspaceUrl } from './workspaceLocation';
 import { askToConfirm, showToast } from './ui/feedback';
 import Icon from './ui/Icon';
 import DraftBar from './ui/DraftBar';
@@ -168,24 +169,17 @@ function App() {
       : ''
   );
 
-  const [selectedTab, setTab] = useState(() => {
-    const params = new URLSearchParams(window.location.search);
-
-    if (/^[a-f\d]{24}$/i.test(params.get('payment_request') || '')) {
-      return 'advisingRequests';
-    }
-
-    return params.has('google_calendar') ? 'weeklySchedule' : 'home';
-  });
+  const [initialLocation] = useState(() => readWorkspaceLocation(window.location.search));
+  const [selectedTab, setTab] = useState(initialLocation.page);
   const normalStudent = isNormalStudent(profile);
-  const [scheduleStudentId, setScheduleStudentId] = useState('');
+  const [scheduleStudentId, setScheduleStudentId] = useState(initialLocation.page === 'weeklySchedule' ? initialLocation.studentId : '');
   const requiresStudentProfile = profile?.role === 'Advisor' && !scheduleStudentId;
-  const tab = selectedTab === 'weeklySchedule' && (normalStudent || requiresStudentProfile) ? 'home' : selectedTab;
+  const tab = (profile && !canAccessPage(profile, selectedTab)) || (selectedTab === 'weeklySchedule' && (normalStudent || requiresStudentProfile)) ? 'home' : selectedTab;
   const [courseEditorOpen, setCourseEditorOpen] = useState(false);
   const [termEditorOpen, setTermEditorOpen] = useState(false);
   const [csvImportOpen, setCsvImportOpen] = useState(false);
   const pageHeading = useRef(null);
-  const [advisingDraftStudentId, setAdvisingDraftStudentId] = useState('');
+  const [advisingDraftStudentId, setAdvisingDraftStudentId] = useState(initialLocation.page === 'advisingDraft' ? initialLocation.studentId : '');
   const [notificationFeed, setNotificationFeed] = useState(emptyNotificationFeed);
   const { notifications, nextCursor, unread, loaded: notificationsLoaded } = notificationFeed;
   const [notificationLoadFailed, setNotificationLoadFailed] = useState(false);
@@ -1011,6 +1005,15 @@ function App() {
     window.scrollTo({ top: 0, behavior: 'instant' });
     pageHeading.current?.focus({ preventScroll: true });
   }, [tab, profile, studentPageTitle]);
+
+  useEffect(() => {
+    if (!profile) return;
+    const studentId = tab === 'weeklySchedule' ? scheduleStudentId : tab === 'advisingDraft' ? advisingDraftStudentId : '';
+    const nextUrl = workspaceUrl(window.location.href, tab, studentId);
+    if (nextUrl !== `${window.location.pathname}${window.location.search}${window.location.hash}`) {
+      window.history.replaceState(window.history.state, '', nextUrl);
+    }
+  }, [tab, profile, scheduleStudentId, advisingDraftStudentId]);
 
   useEffect(() => {
     const id = tab === 'courses' && courseEditorOpen ? 'course-editor' : tab === 'academicTerms' && termEditorOpen ? 'term-editor' : null;
