@@ -24,8 +24,8 @@ function recordFields(record) {
 }
 
 export default function FinancialRecords({ role, onBack }) {
-  const themed = role === 'Coordinator';
-  const staff = themed || role === 'Administrator';
+  const staff = role === 'Coordinator' || role === 'Administrator';
+  const themed = staff;
   const [records, setRecords] = useState(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -133,11 +133,13 @@ export default function FinancialRecords({ role, onBack }) {
       {pendingReversal && <p role="status">A reversal was requested on {formatDate(pendingReversal.requestedAt)}. Reason: {pendingReversal.reason}</p>}
       <label>Cancellation reason<textarea value={reason} maxLength={2000} disabled={busy}
         onChange={event => setReason(event.target.value)} /></label>
-      {!pendingReversal && <ActionButton type="button" className="secondary" disabled={busy || !reason.trim()}
-        onClick={() => saveReversal('reversal-request', 'Reversal requested. Coordinators have been notified.')}>Request reversal</ActionButton>}
-      <ActionButton type="button" className={themed ? 'danger' : 'secondary'} icon={themed ? 'swap' : undefined}
-        disabled={busy || !reason.trim()} onClick={reverse}>
-        {deferred ? 'Cancel request and deferred charge' : 'Cancel request and refund wallet'}</ActionButton>
+      <div className="record-reversal-actions">
+        {!pendingReversal && <ActionButton type="button" className="secondary" disabled={busy || !reason.trim()}
+          onClick={() => saveReversal('reversal-request', 'Reversal requested. Coordinators have been notified.')}>Request financial reversal</ActionButton>}
+        <ActionButton type="button" className={themed ? 'danger' : 'secondary'} icon={themed ? 'swap' : undefined}
+          disabled={busy || !reason.trim()} onClick={reverse}>
+          {deferred ? 'Cancel unpaid deferred charge' : 'Refund paid charge to wallet'}</ActionButton>
+      </div>
     </div>}
     {actionError && <p className={themed ? 'alert error record-reversal-result' : undefined} role="alert">{actionError}</p>}
     {reversalNotice && <p className="alert success record-reversal-result" role="status">{reversalNotice}</p>}
@@ -183,7 +185,7 @@ export default function FinancialRecords({ role, onBack }) {
   </section>;
 
   return <section className="records-page" aria-label="Extra-hours financial records">
-    <RecordsFilters searchLabel="Search financial records" placeholder="Student ID, request, reference"
+    <RecordsFilters compact searchLabel="Search financial records" placeholder="Student ID, request, reference"
       search={search} onSearchChange={value => updateFilter('search', value)}
       filterCount={Object.values(otherFilters).filter(Boolean).length} onClear={() => setFilters(emptyFilters)}>
       {filterFields}
@@ -202,8 +204,8 @@ export default function FinancialRecords({ role, onBack }) {
     }}>
       <header className="record-dialog-header">
         <h2 id="financial-record-title">Financial record details</h2>
-        <ActionButton type="button" className="secondary record-dialog-close" icon="close" disabled={busy} autoFocus
-          onClick={() => setSelected(null)}>Close</ActionButton>
+        <ActionButton type="button" className="secondary record-dialog-close" icon="close" aria-label="Close" title="Close" disabled={busy} autoFocus
+          onClick={() => setSelected(null)} />
       </header>
       {selected && <div className="record-details" aria-busy={busy}>{details}</div>}
     </dialog>

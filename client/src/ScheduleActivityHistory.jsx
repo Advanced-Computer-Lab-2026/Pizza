@@ -75,7 +75,7 @@ export default function ScheduleActivityHistory({ studentId, showFilters = true,
   return <section className={themed ? 'records-page' : 'profile-card'} aria-label="Schedule activity history">
     {studentId && <h3>Schedule activity history</h3>}
     {showFilters && (themed
-      ? <RecordsFilters searchLabel="Search history" placeholder="ID, staff name, or email" search={search}
+      ? <RecordsFilters compact searchLabel="Search history" placeholder="ID, staff name, or email" search={search}
         onSearchChange={value => setFilter('search', value)} filterCount={Object.values(otherFilters).filter(Boolean).length} onClear={reset}>
         {filterFields}
       </RecordsFilters>

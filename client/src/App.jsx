@@ -1175,7 +1175,7 @@ function App() {
             setNotice('');
           }}
         /> : tab === 'advisingDraft' && ['Advisor', 'Coordinator'].includes(profile.role) ? (<AdvisingDraftSchedule role={profile.role} draftOwner={profile.id} key={`${profile.id}-${advisingDraftStudentId}`} studentId={advisingDraftStudentId} onError={handleError} onBack={() => { setTab(profile.role === 'Advisor' ? 'advisingStudents' : 'students'); setError(''); setNotice(''); }} />
-        ) : tab === 'scheduleActivity' && canAccessPage(profile, tab) ? <ScheduleActivityHistory themed={profile.role === 'Coordinator'} />
+        ) : tab === 'scheduleActivity' && canAccessPage(profile, tab) ? <ScheduleActivityHistory themed={['Coordinator', 'Administrator'].includes(profile.role)} />
           : tab === 'weeklySchedule' ? <WeeklySchedule key={`${profile.id}-${scheduleStudentId}`}
             role={profile.role} studentId={scheduleStudentId} onError={handleError} onBack={scheduleStudentId ? () => setTab(profile.role === 'Advisor' ? 'advisingStudents' : 'students') : undefined} /> : ['createOffering', 'offerings'].includes(tab) ? <>
               <ActionButton type="button" className="secondary back-action" onClick={() => { setTab('courses'); setError(''); setNotice(''); loadCourses(); }}><Icon name="arrow" />Return to course catalogue</ActionButton>
