@@ -1133,8 +1133,8 @@ function App() {
         </nav>
         <div className="sidebar-bottom"><span className="sidebar-tricolor" aria-hidden="true" /><span>German University in Cairo</span></div>
       </aside>
-      <section className="account-content" id="main-content" tabIndex={-1}>
-        <div className="workspace-page-heading"><Breadcrumbs items={[
+      <section className="account-content" id="main-content" tabIndex={-1} ref={tab === 'home' ? pageHeading : undefined}>
+        {tab !== 'home' && <div className="workspace-page-heading"><Breadcrumbs items={[
           { label: 'Home', onClick: () => { setTab('home'); setError(''); setNotice(''); } },
           ...(['createOffering', 'offerings'].includes(tab) ? [{ label: 'Course catalogue', onClick: () => { setTab('courses'); loadCourses(); } }] : []),
           ...(tab === 'advisingDraft' ? [{ label: 'Students', onClick: () => setTab(profile.role === 'Advisor' ? 'advisingStudents' : 'students') }] : []),
@@ -1148,10 +1148,10 @@ function App() {
             { label: 'Advising students', onClick: () => selectAdvisingStudent(null) },
             { label: activeAdvisingStudent.student.fullName || 'Student profile', onClick: () => selectAdvisingStudentSection('') },
             ...(advisingSectionTitle ? [{ label: advisingSectionTitle }] : [])
-          ] : tab !== 'home' ? [{ label: tab === 'courses' && courseEditorOpen ? selectedCourse ? 'Edit course' : 'Create course' : tab === 'academicTerms' && termEditorOpen ? selectedAcademicTerm ? 'Edit academic term' : 'Create academic term' : pageTitles[tab] }] : [])
+          ] : [{ label: tab === 'courses' && courseEditorOpen ? selectedCourse ? 'Edit course' : 'Create course' : tab === 'academicTerms' && termEditorOpen ? selectedAcademicTerm ? 'Edit academic term' : 'Create academic term' : pageTitles[tab] }])
         ]} />
-        {!showProfileHeading && <h1 ref={pageHeading} tabIndex={-1}>{tab === 'home' ? `${profile.role === 'Student' && profile.student?.studentType === 'Advising' ? 'Advising student' : profile.role} home` : studentPageTitle || pageTitles[tab] || 'Students'}</h1>}
-        {tab !== 'home' && tab !== 'profile' && !activeStudent && !activeAdvisingStudent && <p className="muted page-description">{pageDescription}</p>}</div>
+        {!showProfileHeading && <h1 ref={pageHeading} tabIndex={-1}>{studentPageTitle || pageTitles[tab] || 'Students'}</h1>}
+        {tab !== 'profile' && !activeStudent && !activeAdvisingStudent && <p className="muted page-description">{pageDescription}</p>}</div>}
 
         <Suspense fallback={<LoadingIndicator label="Loading this page" variant="page" />}>
         {normalStudent && ['home', 'registeredCourses', 'swaps'].includes(tab) ? <NormalStudentWorkspace key={profile.id} page={tab}
