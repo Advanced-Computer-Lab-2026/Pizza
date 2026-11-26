@@ -204,7 +204,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.std-stat-card span {
+.std-stat-card > div > span {
   display: block;
   margin-top: 3px;
   font-size: 12px;

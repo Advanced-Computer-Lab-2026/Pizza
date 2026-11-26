@@ -203,7 +203,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.terms-stat-card span {
+.terms-stat-card > div > span {
   display: block;
   margin-top: 3px;
   font-size: 12px;

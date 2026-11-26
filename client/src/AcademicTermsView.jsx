@@ -354,7 +354,7 @@ export default function AcademicTermsView({
           <span className="terms-stat-icon" aria-hidden="true"><Icon name="check" size={20} /></span>
           <div>
             <strong>{activeTerms.length ? activeTerms[0].termCode : 'None'}</strong>
-            <span>{activeTerms.length > 1 ? `${activeTerms.length} active terms` : 'Current active term'}</span>
+            <span>{activeTerms.length > 1 ? `${activeTerms.length} active terms` : 'Current semester'}</span>
           </div>
         </article>
         <article className="terms-stat-card stat-gold">
