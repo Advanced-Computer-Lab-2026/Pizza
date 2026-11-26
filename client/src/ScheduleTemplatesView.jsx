@@ -1,7 +1,7 @@
 import LoadingIndicator from './ui/LoadingIndicator';
 import ActionButton from './ui/ActionButton';
 import Icon from './ui/Icon';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import './ScheduleTemplatesView.css';
 import { api } from './api';
 import { scheduleConflicts } from './scheduleConflicts';
@@ -53,8 +53,6 @@ export default function ScheduleTemplatesView({ onError }) {
   const [loadedTerm, setLoadedTerm] = useState('');
   const [reload, setReload] = useState(0);
   const [step, setStep] = useState(0);
-  const stepHeading = useRef(null);
-  const focusStep = useRef(false);
   const termLoading = Boolean(termId) && loadedTerm !== termId;
   const detailsReason = !major.trim() || !Number.isInteger(Number(semester)) || Number(semester) < 1 || !Number.isInteger(Number(groupNumber)) || Number(groupNumber) < 1 ? 'Enter a major, positive semester and study group.' : '';
   const coursesReason = !courses.length ? 'Add at least one course.'
@@ -70,15 +68,7 @@ export default function ScheduleTemplatesView({ onError }) {
   const assignmentClashes = assignmentTemplate ? scheduleConflicts(assignmentTemplate.courses, offerings) : [];
   const assignmentReason = !selectedStudent ? 'Choose a student before assigning a schedule.' : !Number.isInteger(Number(assignGroup)) || Number(assignGroup) < 1 ? 'Enter a positive study group number.' : !assignmentTemplate ? 'No published template matches this student’s major, semester and group.' : assignmentClashes.length ? 'Resolve the template’s timetable conflicts before assigning it.' : '';
 
-  useEffect(() => {
-    if (focusStep.current) {
-      stepHeading.current?.focus();
-      focusStep.current = false;
-    }
-  }, [step]);
-
   function goToStep(nextStep) {
-    focusStep.current = true;
     setStep(nextStep);
   }
 
@@ -396,7 +386,6 @@ export default function ScheduleTemplatesView({ onError }) {
                     ))}
                   </ol>
                 </nav>
-                <h3 ref={stepHeading} tabIndex={-1} className="std-step-heading">Step {step + 1} of {templateSteps.length}: {templateSteps[step]}</h3>
 
                 {step === 0 && (
                   <div className="std-step-panel" key="step-0">
@@ -604,7 +593,7 @@ export default function ScheduleTemplatesView({ onError }) {
               <h2>
                 <span className="std-assign-title">
                   <span className="std-assign-icon" aria-hidden="true"><Icon name="people" size={18} /></span>
-                  Assign normal student to standard schedule group
+                  Assign schedules
                 </span>
                 <Icon name="chevron" size={20} />
               </h2>

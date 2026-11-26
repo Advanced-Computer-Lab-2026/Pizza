@@ -1,69 +1,104 @@
-.submitted-graduation-plans .submitted-plan-search {
-  grid-template-columns: auto minmax(0, 470px);
-  margin: 0;
+.submitted-graduation-plans {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
 }
 
-.submitted-plan-search-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
-.submitted-plan-search-row .search-btn { min-height: 38px; padding: 5px 12px; }
-.submitted-plan-filter-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-inline-start: auto; }
-.submitted-plan-filter-actions .secondary { min-height: 34px; padding: 5px 10px; }
-.submitted-plan-controls .records-filter-panel .alert { margin: 0; }
+.submitted-graduation-plans > .advising-request-toolbar {
+  margin-block: 0;
+  padding: 12px 14px;
+  border: 1px solid #ecdbaf;
+  border-radius: 11px;
+  background: linear-gradient(130deg, #fff4d7, #fffaf0 72%);
+}
 
-.submitted-plan-banner {
-  --directory-padding: var(--records-padding);
+.submitted-graduation-plans .advising-request-toolbar label {
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.submitted-graduation-plans .advising-request-search-label { position: relative; }
+
+.submitted-graduation-plans .advising-request-search-icon {
+  position: absolute;
+  inset-inline-start: 10px;
+  inset-block-end: 10px;
+  color: var(--de-red-deep);
+  pointer-events: none;
+}
+
+.submitted-graduation-plans .advising-request-toolbar :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  min-height: 30px;
+  margin: 0;
+  padding: 3px 7px;
+  border: 1px solid #d9cdb5;
+  border-radius: 6px;
+  background: #fffefa;
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.25;
+}
+
+.submitted-graduation-plans .advising-request-toolbar input[type="search"] {
+  min-height: 36px;
+  padding: 6px 10px 6px 34px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.submitted-graduation-plans .advising-request-filter-fields {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px 20px;
-}
-
-.submitted-plan-banner-title { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.submitted-plan-banner-title > div { min-width: 0; }
-.submitted-plan-banner h2 {
+  align-items: flex-end;
+  gap: 6px 10px;
   margin: 0;
-  color: inherit;
-  font-size: clamp(18px, 2.4vw, 26px);
-  letter-spacing: -.025em;
-  overflow-wrap: anywhere;
+  padding: 0;
 }
-.submitted-plan-banner p { margin: 4px 0 0; color: #f6e6be; font-size: 13px; }
 
-.submitted-plan-banner-icon {
+.submitted-graduation-plans .advising-request-filter-fields > label {
   display: grid;
-  flex: none;
-  place-items: center;
-  width: 42px;
-  height: 42px;
-  border-radius: 9px;
-  background: var(--de-gold);
-  color: var(--de-black);
+  flex: 0 1 138px;
+  min-width: 110px;
+  gap: 3px;
+  margin: 0;
+  font-size: 11px;
 }
 
-.submitted-plan-identity { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 6px; }
+.submitted-graduation-plans .advising-request-filter-fields > .advising-request-search-label {
+  flex: 1 0 100%;
+  width: 100%;
+  max-width: 100%;
+  gap: 4px;
+  margin-bottom: 4px;
+  font-size: 12px;
+}
+
+.submitted-graduation-plans .advising-students-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.submitted-plans-table > thead th {
+  background: var(--de-black);
+  color: #fffefa;
+  border-bottom: 2px solid var(--de-gold);
+}
+
+.submitted-plans-table td:last-child .action-button { white-space: nowrap; }
+
 .submitted-plan-status[data-status="Submitted"] { background: var(--gold-soft); border-color: #efd078; color: #604800; }
 .submitted-plan-status[data-status="Accepted"] { background: #e9f6ee; border-color: #bfe0cc; color: var(--success); }
 .submitted-plan-status[data-status="Rejected"] { background: #fff0f0; border-color: #efc4c4; color: var(--de-red-deep); }
 
-.submitted-plans-results .records-table-scroll > table { min-width: 640px; }
-.submitted-plans-results td:first-child { min-width: 128px; }
 .submitted-plan-student-id { display: block; margin-top: 2px; color: var(--de-red-deep); font: 600 11px Consolas, monospace; }
-.submitted-plans-more { display: flex; justify-content: center; padding-top: 12px; }
-
-.submitted-graduation-plans > :is(.alert, .submitted-plan-error) { margin: 0; }
+.submitted-plans-more { display: flex; justify-content: center; padding-top: 4px; }
 .submitted-plan-error { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
-.submitted-graduation-plans :is(.submitted-plan-overview, .submitted-plan-terms, .submitted-plan-decision, .submitted-plan-decision-history) h3 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 12px;
-  font-size: 18px;
-  letter-spacing: -.02em;
-}
-.submitted-graduation-plans .records-results h3 > svg { flex: none; color: var(--de-red-deep); }
-.submitted-plan-overview .student-profile-facts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); }
-.submitted-plan-email { display: block; margin-top: 4px; font-size: 12px; }
-.submitted-plan-terms, .submitted-plan-decision-history { border-top-color: var(--de-gold); }
+.submitted-plan-email { display: inline-block; margin-top: 2px; font-size: 11.5px; color: var(--de-red-deep); }
 
 .submitted-plan-term-grid {
   display: grid;
@@ -95,19 +130,5 @@
 .submitted-plan-history-list li > div, .submitted-plan-decision-outcome > div { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 10px; }
 .submitted-plan-history-list time, .submitted-plan-decision-outcome time { color: var(--muted); font-size: 12px; }
 .submitted-plan-history-list p, .submitted-plan-decision-outcome p { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.submitted-plan-decision-outcome { display: grid; gap: 4px; }
+.submitted-plan-decision-outcome { display: grid; gap: 4px; margin: 0; }
 .submitted-plan-decision-outcome > button { justify-self: start; margin-top: 4px; }
-
-.submitted-plan-decision label { display: block; margin-bottom: 5px; }
-.submitted-plan-decision textarea { width: 100%; min-height: 86px; resize: vertical; }
-.submitted-plan-decision .muted { margin: 4px 0 8px; font-size: 13px; }
-.submitted-plan-decision-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
-
-@container (max-width: 640px) {
-  .submitted-graduation-plans .submitted-plan-search { grid-template-columns: minmax(0, 1fr); }
-}
-
-@container (max-width: 400px) {
-  .submitted-plan-search-row { grid-template-columns: minmax(0, 1fr); }
-  .submitted-plan-search-row .search-btn { justify-self: start; }
-}

@@ -15,9 +15,9 @@
   .slot-change-review-heading .action-button { width: 100%; }
 }
 .slot-change-review-search { margin-top: 16px; }
-.slot-change-review-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-top: 16px; }
-.slot-change-review-filters label { display: grid; gap: 5px; min-width: 150px; font-size: 13px; font-weight: 600; }
-.slot-change-review-filters select, .slot-change-review-filters input { min-height: 40px; padding: 8px 10px; border: 1px solid var(--border, #d5d9e0); border-radius: 6px; background: white; color: inherit; font: inherit; }
+.slot-change-review-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 6px 10px; margin-top: 10px; }
+.slot-change-review-filters label { display: grid; gap: 3px; min-width: 110px; flex: 0 1 140px; font-size: 11px; font-weight: 600; }
+.slot-change-review-filters select, .slot-change-review-filters input { min-height: 30px; padding: 3px 7px; border: 1px solid var(--border, #d5d9e0); border-radius: 6px; background: white; color: inherit; font-size: 12px; }
 .slot-change-comparison { margin-top: 20px; }
 .slot-change-comparison h4 { margin: 0 0 12px; }
 .slot-change-comparison-table th, .slot-change-comparison-table td { vertical-align: top; }
@@ -29,7 +29,298 @@
 .slot-change-comparison-label-full, .slot-change-comparison-label-clash { background: #fff0f2; color: #94253b; border-color: #ecc4cd; }
 .slot-change-comparison-table th .slot-change-comparison-label-current { display: flex; width: fit-content; }
 .slot-change-comparison-table td .slot-change-comparison-label-clash { margin-bottom: 6px; }
-.slot-change-decision { display: grid; gap: 12px; margin-top: 20px; }
-.slot-change-decision label { display: grid; gap: 6px; max-width: 560px; font-weight: 600; }
-.slot-change-decision select, .slot-change-decision textarea { width: 100%; min-height: 42px; padding: 9px 10px; border: 1px solid var(--border, #d5d9e0); border-radius: 6px; font: inherit; }
-.slot-change-decision textarea { min-height: 96px; resize: vertical; }
+.slot-change-decision { display: grid; gap: 12px; margin-top: 12px; }
+.slot-change-decision label { display: grid; gap: 6px; font-weight: 600; }
+.slot-change-decision select, .slot-change-decision textarea { width: 100%; min-height: 40px; padding: 8px 10px; border: 1px solid #d9cca9; border-radius: 8px; background: #fffefa; font: inherit; }
+.slot-change-decision textarea { min-height: 84px; resize: vertical; }
+
+/* ---------- Slot-Change Details Popup Modal (Modern German Flag Theme) ---------- */
+.slot-detail-dialog {
+  width: min(920px, calc(100% - 24px));
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: #fffefa;
+  color: var(--ink);
+  box-shadow: 0 32px 90px #12121255;
+  overflow: auto;
+  animation: slot-dialog-in .32s var(--ease, cubic-bezier(.22, .8, .24, 1)) both;
+}
+
+.slot-detail-dialog::backdrop {
+  background: #14131199;
+  backdrop-filter: blur(4px);
+  animation: slot-backdrop-in .22s ease both;
+}
+
+.slot-dialog-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 18px;
+  padding: 20px 24px 18px;
+  background:
+    var(--flag) top / 100% 5px no-repeat,
+    linear-gradient(125deg, transparent 70%, #ffce001a 70% 71%, transparent 71% 79%, #dd000018 79% 80%, transparent 80%),
+    linear-gradient(135deg, #161619 0%, #2a241d 100%);
+  color: #fffaf0;
+}
+
+.slot-dialog-title-wrap {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+
+.slot-dialog-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.slot-dialog-course-pill {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--de-gold);
+  color: var(--de-black);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.slot-dialog-comp-pill {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #ffffff1a;
+  border: 1px solid #ffffff30;
+  color: #fffaf0;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.slot-dialog-header h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: #fffaf0;
+  font-size: clamp(18px, 2.2vw, 23px);
+}
+
+.slot-dialog-student-id {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #ffffff18;
+  color: var(--de-gold);
+  font-family: Consolas, monospace;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.slot-dialog-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.slot-dialog-refresh {
+  min-height: 36px;
+  padding: 6px 12px;
+  background: #ffffff16;
+  border-color: #ffffff32;
+  color: #fffaf0;
+}
+
+.slot-dialog-refresh:hover:not(:disabled) {
+  background: #ffffff28;
+  border-color: var(--de-gold);
+  color: #fff;
+}
+
+.slot-dialog-close {
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  background: #ffffff18;
+  border-color: #ffffff35;
+  color: #fffaf0;
+}
+
+.slot-dialog-close:hover:not(:disabled) {
+  background: var(--de-red);
+  border-color: var(--de-red);
+  color: #fff;
+}
+
+.slot-dialog-body {
+  display: grid;
+  gap: 18px;
+  padding: 22px 24px;
+}
+
+.slot-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 10px;
+  margin: 0;
+}
+
+.slot-detail-grid > div {
+  padding: 10px 13px;
+  border: 1px solid #ece5d5;
+  border-radius: 10px;
+  background: #faf7f0;
+  animation: slot-fade-up .35s var(--ease, ease) both;
+}
+
+.slot-detail-grid .slot-detail-note-tile {
+  border-color: #ebd594;
+  background: linear-gradient(135deg, #fff9e3, #fffdf5);
+}
+
+.slot-detail-grid dt {
+  margin: 0 0 4px;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.slot-detail-grid dd {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.slot-comparison-panel {
+  display: grid;
+  gap: 14px;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-inline-start: 5px solid var(--de-red);
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: var(--shadow);
+  animation: slot-fade-up .4s .06s var(--ease, ease) both;
+}
+
+.slot-comparison-head h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 16px;
+  color: var(--de-black);
+}
+
+.slot-comparison-head h3 svg {
+  color: var(--de-red-deep);
+}
+
+.slot-comparison-scroll {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.slot-comparison-scroll table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.slot-comparison-scroll thead th {
+  background: var(--de-black);
+  color: #fffefa;
+  border-bottom: 2px solid var(--de-gold);
+  padding: 10px 12px;
+  text-align: left;
+}
+
+.slot-comparison-scroll tbody :is(th, td) {
+  padding: 11px 12px;
+  border-bottom: 1px solid #eeeff3;
+  text-align: left;
+}
+
+.slot-seat-pill {
+  display: inline-flex;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #f1efe9;
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.slot-seat-pill.is-open { background: #e9f6ee; color: #166534; }
+.slot-seat-pill.is-low { background: var(--gold-soft); color: #705200; }
+.slot-seat-pill.is-full { background: #ffecec; color: var(--de-red-deep); }
+
+.slot-clash-ok {
+  display: inline-flex;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #e9f6ee;
+  color: #166534;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.slot-decision-panel {
+  padding: 16px 18px;
+  border: 1px solid #eadab0;
+  border-top: 3px solid var(--de-gold-deep);
+  border-radius: 12px;
+  background: linear-gradient(120deg, #fff6db 0%, #fffaf0 65%, #fff6f6 100%);
+}
+
+.slot-decision-panel h4 {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-size: 14px;
+  color: var(--de-black);
+}
+
+.slot-decision-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+@keyframes slot-dialog-in {
+  from { opacity: 0; transform: translateY(18px) scale(.96); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes slot-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes slot-fade-up {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slot-detail-dialog,
+  .slot-detail-dialog::backdrop,
+  .slot-detail-grid > div,
+  .slot-comparison-panel {
+    animation: none !important;
+  }
+}

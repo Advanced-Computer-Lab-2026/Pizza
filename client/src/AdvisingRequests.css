@@ -12,7 +12,7 @@
 
 .advising-request-switch {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 8px;
   padding: 12px 12px 16px;
   border-radius: var(--radius);
@@ -45,6 +45,7 @@
 .advising-request-choice[data-request-type="MandatoryRemoval"] { --choice-surface: #f9e7d2; --choice-accent: #733f27; }
 .advising-request-choice[data-request-type="ExtraHour"] { --choice-surface: #f3efe5; --choice-accent: var(--de-black); }
 .advising-request-choice[data-request-type="ExitExam"] { --choice-surface: #ffe7a1; --choice-accent: var(--de-black); }
+.advising-request-choice[data-request-type="GraduationPlan"] { --choice-surface: #e9f6ee; --choice-accent: #1d7a46; }
 .advising-request-choice:hover { border-color: var(--de-gold); }
 .advising-request-choice[aria-pressed="true"] {
   border-color: var(--de-gold);
@@ -126,50 +127,79 @@
 .advising-request-panel .advising-request-toolbar :is(input, select) {
   width: 100%;
   min-width: 0;
-  min-height: 36px;
+  min-height: 30px;
   margin: 0;
-  padding: 5px 9px;
+  padding: 3px 7px;
   border: 1px solid #d9cdb5;
-  border-radius: 8px;
+  border-radius: 6px;
   background: #fffefa;
   color: var(--ink);
-  font-size: 14px;
-  line-height: 1.2;
+  font-size: 12px;
+  line-height: 1.25;
 }
 
-.advising-request-panel .advising-request-toolbar input[type="search"] { padding-inline-start: 34px; }
-.advising-request-panel .advising-search-row input[type="search"] { flex: 0 1 350px; }
+.advising-request-panel .advising-request-toolbar input[type="search"] {
+  min-height: 36px;
+  padding: 6px 10px 6px 34px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.advising-request-panel .advising-search-row input[type="search"] { flex: 1 1 100%; width: 100%; max-width: 100%; }
 .advising-request-panel .advising-request-toolbar .action-button { min-height: 36px; padding: 5px 10px; font-size: 13px; }
 
 .advising-request-panel .advising-request-toolbar .advising-request-filter-fields {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr));
-  align-items: end;
-  gap: 8px 10px;
-  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 6px 10px;
+  margin: 10px 0 0;
+  padding: 0;
+  border: 0;
   background: transparent;
 }
 
-.advising-request-panel .advising-request-filter-fields > label { display: grid; gap: 4px; min-width: 0; margin: 0; }
-.advising-request-panel .advising-request-toolbar .advising-request-filter-fields :is(input, select) { margin: 0; }
-.advising-request-panel .advising-request-filter-fields > .advising-request-search-label { grid-column: 1 / -1; width: min(100%, 350px); }
-.advising-request-panel .advising-request-filter-fields > .action-button { justify-self: start; }
-.advising-request-panel .advising-request-filter-caption {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  margin: 11px 0 7px;
-  padding-top: 9px;
-  border-top: 1px solid #ecdbaf;
-  color: var(--de-red-deep);
-  font-size: 12px;
-  font-weight: 700;
+.advising-request-panel .advising-request-toolbar > .advising-request-filter-fields:first-child {
+  margin-top: 0;
 }
 
-.advising-request-panel .advising-request-toolbar .advising-request-filter-actions {
-  margin-top: 8px;
-  padding-top: 0;
+.advising-request-panel .advising-request-filter-fields > label {
+  display: grid;
+  flex: 0 1 138px;
+  min-width: 110px;
+  gap: 3px;
+  margin: 0;
+  font-size: 11px;
+}
+
+.advising-request-panel .advising-request-toolbar .advising-request-filter-fields :is(input, select) { margin: 0; }
+
+.advising-request-panel .advising-request-filter-fields > .advising-request-search-label {
+  flex: 1 0 100%;
+  width: 100%;
+  max-width: 100%;
+  gap: 4px;
+  margin-bottom: 4px;
+  font-size: 12px;
+}
+
+.advising-request-panel .advising-request-filter-fields > .action-button { justify-self: start; }
+
+.advising-clear-link {
+  justify-self: start;
+  align-self: end;
   border: 0;
+  background: none;
+  padding: 8px 4px;
+  color: var(--de-red, var(--crimson));
+  font-size: 12px;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+
+.advising-clear-link:hover:not(:disabled) {
+  color: var(--de-red-deep, var(--crimson-deep));
 }
 
 .advising-request-panel :is(.advising-students-scroll, .extra-hours-table, .exit-exams-scroll) {
@@ -181,9 +211,9 @@
 
 .advising-request-panel .slot-change-review-summary + .advising-students-scroll { margin-top: 8px; }
 .advising-request-panel .slot-change-review-table td:first-child { min-width: 9rem; }
-.advising-request-panel :is(.slot-change-review-table, .mandatory-removal-table, .exit-exams-scroll .student-table) td:last-child .action-button { white-space: nowrap; }
+.advising-request-panel :is(.slot-change-review-table, .mandatory-removal-table, .exit-exams-scroll .student-table, .submitted-plans-table) td:last-child .action-button { white-space: nowrap; }
 
-.advising-request-panel :is(.slot-change-review-table, .mandatory-removal-table, .exit-exams-scroll table, .extra-hours-review-page > .extra-hours-table table) > thead th {
+.advising-request-panel :is(.slot-change-review-table, .mandatory-removal-table, .exit-exams-scroll table, .extra-hours-review-page > .extra-hours-table table, .submitted-plans-table) > thead th {
   background: var(--de-black);
   color: #fffefa;
   border-bottom: 2px solid var(--de-gold);
@@ -206,7 +236,7 @@
 
 @container (max-width: 640px) {
   .advising-request-switch { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .advising-request-panel .advising-search-row input[type="search"] { flex-basis: 100%; max-width: 350px; }
+  .advising-request-panel .advising-search-row input[type="search"] { flex-basis: 100%; max-width: 100%; }
 }
 
 @container (max-width: 360px) {

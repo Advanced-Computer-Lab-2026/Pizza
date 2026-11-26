@@ -50,7 +50,7 @@ export function canAccessPage(profile, tab) {
 const navigationGroups = [
   ['Workspace', ['home']],
   ['Scheduling', ['weeklySchedule', 'registeredCourses', 'swaps', 'schedulingPreferences', 'standardSchedules', 'scheduleActivity']],
-  ['Advising & records', ['students', 'advisingStudents', 'advisingRequests', 'myExitExams', 'submittedGraduationPlans', 'myGraduationPlan', 'academicHistory', 'wallet', 'financialRecords']],
+  ['Advising & records', ['students', 'advisingStudents', 'advisingRequests', 'myExitExams', 'myGraduationPlan', 'academicHistory', 'wallet', 'financialRecords']],
   ['Administration', ['academicTerms', 'courses', 'advisors']]
 ];
 
