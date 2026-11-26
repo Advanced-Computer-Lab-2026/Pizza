@@ -12,7 +12,7 @@ const pages = [
   { tab: 'advisingStudents', label: 'Advising students', icon: 'people', roles: ['Advisor'] },
   { tab: 'submittedGraduationPlans', label: 'Graduation plans', icon: 'book', roles: ['Advisor', 'Coordinator'] },
   { tab: 'students', label: 'Students', icon: 'people', roles: staff },
-  { tab: 'financialRecords', label: 'Extra-hours financial records', studentLabel: 'My extra-hours financial history', icon: 'wallet', roles: staff, includeAdvising: true },
+  { tab: 'financialRecords', label: 'Records', studentLabel: 'My extra-hours financial history', icon: 'clock', roles: staff, includeAdvising: true },
   { tab: 'scheduleActivity', label: 'Schedule activity history', icon: 'clock', roles: staff },
   { tab: 'standardSchedules', label: 'Standard schedules', icon: 'grid', roles: ['Coordinator'] },
   { tab: 'courses', label: 'Course catalogue', icon: 'book', roles: ['Administrator'] },
@@ -57,6 +57,7 @@ const navigationGroups = [
 export function navigationGroupsFor(profile) {
   const pagesByTab = new Map(navigationFor(profile).map(page => [page.tab, page]));
   if (profile?.role !== 'Student') pagesByTab.delete('weeklySchedule');
+  if (staff.includes(profile?.role)) pagesByTab.delete('scheduleActivity');
   return navigationGroups.map(([label, tabs]) => ({ label, pages: tabs.map(tab => pagesByTab.get(tab)).filter(Boolean) }))
     .filter(group => group.pages.length);
 }
