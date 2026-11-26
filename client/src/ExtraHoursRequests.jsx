@@ -113,7 +113,7 @@ export default function ExtraHoursRequests({ role, onError }) {
     if (!id && paymentReturnRequest()) { const url = new URL(window.location.href); ['payment_request', 'payment_return', 'payment_cancel'].forEach(key => url.searchParams.delete(key)); window.history.replaceState({}, '', url); }
   };
   return <section className="extra-hours-review-page" aria-label={role === 'Student' ? 'My approved extra-hours requests' : 'Extra-hours request review'} aria-busy={busy || !listState}>
-    <div className={role === 'Student' ? 'profile-card' : 'advising-request-toolbar'} role="search" aria-label="Filter extra-hours requests">
+    <div className="advising-request-toolbar" role="search" aria-label="Filter extra-hours requests">
       <div className="advising-request-filter-fields">
         {role !== 'Student' && <label className="advising-request-search-label">Search
           <Icon name="search" size={16} className="advising-request-search-icon" />

@@ -18,7 +18,7 @@ const pages = [
   { tab: 'courses', label: 'Course catalogue', icon: 'book', roles: ['Administrator'] },
   { tab: 'academicTerms', label: 'Academic terms', icon: 'calendar', roles: ['Administrator'] },
   { tab: 'advisors', label: 'Advisors', icon: 'people', roles: staff },
-  { tab: 'advisingRequests', label: 'Advising requests', icon: 'book', roles: ['Advisor', 'Coordinator'], requestPage: true },
+  { tab: 'advisingRequests', label: 'Requests', icon: 'inbox', roles: ['Advisor', 'Coordinator'], requestPage: true },
   { tab: 'notifications', label: 'Notifications', icon: 'bell', roles: ['Student', 'Advisor', ...staff] }
 ];
 
@@ -58,6 +58,10 @@ export function navigationGroupsFor(profile) {
   const pagesByTab = new Map(navigationFor(profile).map(page => [page.tab, page]));
   if (profile?.role !== 'Student') pagesByTab.delete('weeklySchedule');
   if (staff.includes(profile?.role)) pagesByTab.delete('scheduleActivity');
+  if (profile?.role === 'Student' && profile.student?.studentType === 'Advising') {
+    pagesByTab.delete('myExitExams');
+    pagesByTab.delete('myGraduationPlan');
+  }
   return navigationGroups.map(([label, tabs]) => ({ label, pages: tabs.map(tab => pagesByTab.get(tab)).filter(Boolean) }))
     .filter(group => group.pages.length);
 }

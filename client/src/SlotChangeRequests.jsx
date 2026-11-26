@@ -12,7 +12,7 @@ import './SwapRequestHistory.css';
 // REQ 41: the signed-in advising student's slot-change requests, their statuses and the staff response.
 // REQ 42: a Pending request can be withdrawn from its card.
 // The shared request-history styles keep it consistent with the other request lists.
-export default function SlotChangeRequests({ onError, onWithdrawn }) {
+export default function SlotChangeRequests({ onError, onWithdrawn, embedded = false }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -63,12 +63,12 @@ export default function SlotChangeRequests({ onError, onWithdrawn }) {
   const counts = statusCounts(requests);
   const shown = filterByStatus(requests, filter);
 
-  return <section className="swap-history slot-change-history" aria-label="My slot-change requests">
-    <div className="swap-history-heading">
+  return <section className={`swap-history slot-change-history${embedded ? ' slot-change-history--embedded' : ''}`} aria-label="My slot-change requests">
+    {!embedded && <div className="swap-history-heading">
       <div><h2>My slot-change requests</h2>
         <p className="muted">Requests to change one assigned lecture, tutorial or lab group, with their status and your Advisor's or Coordinator's response.</p></div>
       <button type="button" className="swap-history-refresh" onClick={refresh} disabled={loading}>Refresh requests</button>
-    </div>
+    </div>}
     {loading && <LoadingIndicator label="Loading your slot-change requests" />}
     {!loading && error && <div role="alert" className="alert error">{error} <button type="button" onClick={refresh}>Try again</button></div>}
     {!loading && !error && requests.length === 0 &&

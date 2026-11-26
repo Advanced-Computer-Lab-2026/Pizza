@@ -31,6 +31,7 @@ const paths = {
   refresh: <><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.5 9a7 7 0 0 1 12.5-2l2 5M4 12l2 5a7 7 0 0 0 12.5-2"/></>,
   swap: <path d="M4 7h16m-4-4 4 4-4 4M20 17H4m4-4-4 4 4 4"/>,
   filter: <path d="M3 5h18l-7 8v6l-4 2v-8L3 5Z"/>,
+  inbox: <><path d="M4 13V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v7"/><path d="M4 13h4.5l1.5 2.5h4L15.5 13H20v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-5Z"/></>,
   save: <><path d="M4 3h14l3 3v15H3V3h1Zm3 0v7h10V3M7 21v-7h10v7"/></>,
 };
 

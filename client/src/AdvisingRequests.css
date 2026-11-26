@@ -23,6 +23,10 @@
   box-shadow: var(--shadow);
 }
 
+.advising-request-switch--student {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
 .advising-request-choice {
   --choice-surface: #fff2ed;
   --choice-accent: var(--de-red-deep);
@@ -78,6 +82,36 @@
   border-radius: var(--radius);
   background: #fffefa;
   box-shadow: var(--shadow);
+  animation: advising-panel-in .28s var(--ease, cubic-bezier(.22, .8, .24, 1)) both;
+}
+
+.slot-change-history--embedded {
+  margin-top: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.slot-change-history--embedded .swap-history-card {
+  border-inline-start: 4px solid var(--de-gold-deep);
+  border-radius: 12px;
+  background: #fffefa;
+  box-shadow: 0 6px 18px #1212120a;
+  transition: transform .18s ease, box-shadow .18s ease;
+}
+
+.slot-change-history--embedded .swap-history-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 26px #12121214;
+}
+
+.slot-change-history--embedded .swap-history-card.status-completed { border-inline-start-color: #1d7a46; }
+.slot-change-history--embedded .swap-history-card.status-expired { border-inline-start-color: var(--de-red); }
+
+@keyframes advising-panel-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
 }
 
 .advising-request-panel h2 { font-size: clamp(18px, 2.3cqi, 23px); letter-spacing: -.025em; }

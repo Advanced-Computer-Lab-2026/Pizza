@@ -8,6 +8,10 @@ import SlotChangeReviewList from './SlotChangeReviewList';
 import ExtraHoursRequests from './ExtraHoursRequests';
 import ExitExamRequests from './ExitExamRequests';
 import SubmittedGraduationPlans from './SubmittedGraduationPlans';
+import SlotChangeRequests from './SlotChangeRequests';
+import StudentExitExamRequests from './StudentExitExamRequests';
+import MyGraduationPlan from './MyGraduationPlan';
+import { paymentReturnRequest } from './paymentSettlement';
 import './AdvisingWorkflow.css';
 import './AdvisingRequests.css';
 import './AdvisingDetailModal.css';
@@ -18,6 +22,13 @@ const requestTypes = [
   { value: 'ExtraHour', label: 'Extra hours', icon: 'clock' },
   { value: 'ExitExam', label: 'Exit exams', icon: 'check' },
   { value: 'GraduationPlan', label: 'Graduation plans', icon: 'calendar' },
+];
+
+const studentRequestTypes = [
+  { value: 'SlotChange', label: 'Slot changes', icon: 'swap' },
+  { value: 'ExtraHour', label: 'Extra hours', icon: 'clock' },
+  { value: 'ExitExam', label: 'Exit exams', icon: 'check' },
+  { value: 'GraduationPlan', label: 'Graduation plan', icon: 'calendar' },
 ];
 const empty = { search: '', advisor: '', status: '', from: '', to: '' };
 
@@ -207,15 +218,23 @@ function MandatoryRemovalRequests({ role, visible, onError }) {
 }
 
 export default function AdvisingRequests({ role, onError }) {
-  const [type, setType] = useState('SlotChange');
-  const [openedTypes, setOpenedTypes] = useState(['SlotChange']);
+  const isStudent = role === 'Student';
+  const initialType = isStudent && paymentReturnRequest() ? 'ExtraHour' : 'SlotChange';
+  const [type, setType] = useState(initialType);
+  const [openedTypes, setOpenedTypes] = useState([initialType]);
 
   function openType(value) {
     setType(value);
     setOpenedTypes(current => current.includes(value) ? current : [...current, value]);
   }
 
-  const panels = {
+  const tabs = isStudent ? studentRequestTypes : requestTypes;
+  const panels = isStudent ? {
+    SlotChange: <SlotChangeRequests embedded onError={onError} />,
+    ExtraHour: <ExtraHoursRequests role={role} onError={onError} />,
+    ExitExam: <StudentExitExamRequests onError={onError} />,
+    GraduationPlan: <MyGraduationPlan onError={onError} />,
+  } : {
     SlotChange: <SlotChangeReviewList role={role} onError={onError} />,
     MandatoryRemoval: <MandatoryRemovalRequests role={role} visible={type === 'MandatoryRemoval'} onError={onError} />,
     ExtraHour: <ExtraHoursRequests role={role} onError={onError} />,
@@ -223,11 +242,9 @@ export default function AdvisingRequests({ role, onError }) {
     GraduationPlan: <SubmittedGraduationPlans role={role} onError={onError} />,
   };
 
-  if (role === 'Student') return <section className="advising-requests" aria-label="Advising requests">{panels.ExtraHour}</section>;
-
-  return <section className="advising-requests staff-advising-requests" aria-label="Advising requests">
-    <div className="advising-request-switch" role="group" aria-label="Request type">
-      {requestTypes.map(request => <button key={request.value} type="button" className="advising-request-choice"
+  return <section className={`advising-requests staff-advising-requests${isStudent ? ' student-advising-requests' : ''}`} aria-label="Advising requests">
+    <div className={`advising-request-switch${isStudent ? ' advising-request-switch--student' : ''}`} role="group" aria-label="Request type">
+      {tabs.map(request => <button key={request.value} type="button" className="advising-request-choice"
         data-request-type={request.value} aria-pressed={type === request.value}
         onClick={() => openType(request.value)}>
         <span className="advising-request-choice-icon"><Icon name={request.icon} size={18} /></span>

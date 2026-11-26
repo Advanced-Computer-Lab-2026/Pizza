@@ -59,7 +59,7 @@ const pageTitles = {
   profile: 'My profile', weeklySchedule: 'Weekly schedule', wallet: 'My wallet',
   registeredCourses: 'Registered courses', swaps: 'Swaps',
   academicHistory: 'My academic history', schedulingPreferences: 'Scheduling preferences',
-  advisingRequests: 'Advising requests', advisingStudents: 'Advising students', advisingDraft: 'Advising draft schedule',
+  advisingRequests: 'Requests', advisingStudents: 'Advising students', advisingDraft: 'Advising draft schedule',
   notifications: 'Notifications', academicTerms: 'Academic terms', courses: 'Course catalogue',
   createOffering: 'Create course offering', offerings: 'Course offerings',
   standardSchedules: 'Standard schedules', advisors: 'Advisor management', students: 'Students'
@@ -1131,92 +1131,92 @@ function App() {
         ]} /></div>}
 
         <Suspense fallback={<LoadingIndicator label="Loading this page" variant="page" />}>
-        {(normalStudent && ['home', 'registeredCourses', 'swaps'].includes(tab)) || (profile.role === 'Student' && tab === 'home') ? <NormalStudentWorkspace key={profile.id} page={tab}
-          profile={profile} onNavigate={navigateWorkspace} onError={handleError} formatScheduleStatus={displayStatus} /> :
-          tab === 'myExitExams' && canAccessPage(profile, tab) ? <StudentExitExamRequests key={profile.id} onError={handleError} onBack={() => setTab('home')} /> :
-          tab === 'myGraduationPlan' && canAccessPage(profile, tab) ? <MyGraduationPlan key={profile.id} onError={handleError} onBack={() => setTab('home')} /> :
-          tab === 'submittedGraduationPlans' && canAccessPage(profile, tab) ? <SubmittedGraduationPlans key={profile.id} role={profile.role} onError={handleError} /> :
-          tab === 'financialRecords' && canAccessPage(profile, tab) ? (['Coordinator', 'Administrator'].includes(profile.role)
-            ? <RecordsHub key={`${profile.id}-records`} role={profile.role} initialSection="activity" onBack={() => setTab('home')} />
-            : <FinancialRecords role={profile.role} onBack={() => setTab('home')} />) : tab === 'advisingRequests' ? <AdvisingRequests role={profile.role} onError={handleError} onBack={() => setTab('home')} /> : tab === 'wallet' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <WalletView key={profile.id} onError={handleError} /> : tab === 'academicHistory' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <AcademicHistory key={profile.id} path="/academic-history/me" onError={handleError} /> : tab === 'schedulingPreferences' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <SchedulingPreferences draftOwner={profile.id} key={profile.id} onError={handleError} /> : tab === 'advisingStudents' && profile.role === 'Advisor' ? <AdvisingStudentsView
-          key={profile.id}
-          advisorId={profile.id}
-          studentView={activeAdvisingStudent}
-          onSelectStudent={selectAdvisingStudent}
-          onSelectSection={selectAdvisingStudentSection}
-          headingRef={pageHeading}
-          scheduleStatusClass={statusBadgeClass}
-          academicStandingClass={standingBadgeClass}
-          onError={handleError}
-          onViewSchedule={studentId => {
-            setScheduleStudentId(studentId);
-            setTab('weeklySchedule');
-            setError('');
-            setNotice('');
-          }}
-          onViewDraft={studentId => {
-            setAdvisingDraftStudentId(studentId);
-            setTab('advisingDraft');
-            setError('');
-            setNotice('');
-          }}
-        /> : tab === 'advisingDraft' && ['Advisor', 'Coordinator'].includes(profile.role) ? (<AdvisingDraftSchedule role={profile.role} draftOwner={profile.id} key={`${profile.id}-${advisingDraftStudentId}`} studentId={advisingDraftStudentId} onError={handleError} onBack={() => { setTab(profile.role === 'Advisor' ? 'advisingStudents' : 'students'); setError(''); setNotice(''); }} />
-        ) : tab === 'scheduleActivity' && canAccessPage(profile, tab) ? <RecordsHub key={`${profile.id}-activity`} role={profile.role} initialSection="activity" onBack={() => setTab('home')} />
-          : tab === 'weeklySchedule' ? <WeeklySchedule key={`${profile.id}-${scheduleStudentId}`}
-            role={profile.role} studentId={scheduleStudentId} onError={handleError} onBack={scheduleStudentId ? () => setTab(profile.role === 'Advisor' ? 'advisingStudents' : 'students') : undefined} /> : tab === 'createOffering' ? <CourseOfferingCreate draftOwner={profile.id} onError={handleError} onCancel={() => { setTab('courses'); loadCourses(); }} /> : tab === 'offerings' ? <CourseOfferingsView draftOwner={profile.id} onError={handleError} /> : tab === 'standardSchedules' ? <ScheduleTemplatesView draftOwner={profile.id} onError={handleError} /> : tab === 'home' ? <WorkspaceOverview
-              profile={profile} onNavigate={navigateWorkspace} unread={unread} scheduleStatus={displayStatus(profile.student?.scheduleStatus)}>
-                {profile.role === 'Coordinator' && <Suspense fallback={<LoadingIndicator label="Loading pending work" variant="page" />}>
-                  <PendingWorkDashboard />
-                </Suspense>}
-                {profile.role === 'Administrator' && <Suspense fallback={<LoadingIndicator label="Loading overview" variant="page" />}>
-                  <AdminHomeDashboard onNavigate={navigateWorkspace} onError={handleError} />
-                </Suspense>}
-                {profile.role === 'Advisor' && <Suspense fallback={<LoadingIndicator label="Loading overview" variant="page" />}>
-                  <AdvisorHomeDashboard advisorId={profile.id} onNavigate={navigateWorkspace} onError={handleError} />
-                </Suspense>}
-              </WorkspaceOverview> : tab === 'profile' ? <MyProfileView profile={profile}
-                scheduleStatus={displayStatus(profile.student?.scheduleStatus)} scheduleClass={statusBadgeClass(profile.student?.scheduleStatus)}
-                standingClass={standingBadgeClass(profile.student?.academicStanding)} /> :
-              tab === 'notifications' ? <NotificationCenter key={profile.id} notifications={notifications} unread={unread} busy={busy}
-                loaded={notificationsLoaded} loadFailed={notificationLoadFailed} nextCursor={nextCursor} onRefresh={refreshNotifications} onMarkRead={markRead} /> :
-                tab === 'advisors' ? (
-                  <AdvisorsView
-                    advisors={advisors}
-                    advisorEmail={advisorEmail}
-                    lookupUser={lookupUser}
-                    lookupError={lookupError}
-                    lookupBusy={lookupBusy}
-                    createdCredentials={createdCredentials}
-                    setCreatedCredentials={setCreatedCredentials}
-                    busy={busy}
-                    onEmailChange={handleAdvisorEmailChange}
-                    onAddAdvisor={handleAddAdvisor}
-                    onRemoveAdvisor={handleRemoveAdvisor}
-                    onRefresh={loadAdvisors}
-                  />
-                ) :
-    tab === 'academicTerms' ? (
-    <AcademicTermsView
-      academicTerms={academicTerms}
-      visibleAcademicTerms={visibleAcademicTerms}
-      termSearch={termSearch}
-      setTermSearch={setTermSearch}
-      termListLoading={termListLoading}
-      busy={busy}
-      termEditorOpen={termEditorOpen}
-      setTermEditorOpen={setTermEditorOpen}
-      selectedAcademicTerm={selectedAcademicTerm}
-      setSelectedAcademicTerm={setSelectedAcademicTerm}
-      academicTermForm={academicTermForm}
-      setAcademicTermForm={setAcademicTermForm}
-      termDraft={termDraft}
-      termInvalidReason={termInvalidReason}
-      onCreateTerm={createAcademicTerm}
-      onUpdateTerm={updateAcademicTerm}
-      onRefresh={loadAcademicTerms}
-      onClearFeedback={() => { setError(''); setNotice(''); }}
-    />
-    ) :
+          {(normalStudent && ['home', 'registeredCourses', 'swaps'].includes(tab)) || (profile.role === 'Student' && tab === 'home') ? <NormalStudentWorkspace key={profile.id} page={tab}
+            profile={profile} onNavigate={navigateWorkspace} onError={handleError} formatScheduleStatus={displayStatus} /> :
+            tab === 'myExitExams' && canAccessPage(profile, tab) ? <StudentExitExamRequests key={profile.id} onError={handleError} onBack={() => setTab('home')} /> :
+              tab === 'myGraduationPlan' && canAccessPage(profile, tab) ? <MyGraduationPlan key={profile.id} onError={handleError} onBack={() => setTab('home')} /> :
+                tab === 'submittedGraduationPlans' && canAccessPage(profile, tab) ? <SubmittedGraduationPlans key={profile.id} role={profile.role} onError={handleError} /> :
+                  tab === 'financialRecords' && canAccessPage(profile, tab) ? (['Coordinator', 'Administrator'].includes(profile.role)
+                    ? <RecordsHub key={`${profile.id}-records`} role={profile.role} initialSection="activity" onBack={() => setTab('home')} />
+                    : <FinancialRecords role={profile.role} onBack={() => setTab('home')} />) : tab === 'advisingRequests' ? <AdvisingRequests role={profile.role} onError={handleError} onBack={() => setTab('home')} /> : tab === 'wallet' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <WalletView key={profile.id} onError={handleError} /> : tab === 'academicHistory' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <AcademicHistory key={profile.id} path="/academic-history/me" onError={handleError} /> : tab === 'schedulingPreferences' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <SchedulingPreferences draftOwner={profile.id} key={profile.id} onError={handleError} /> : tab === 'advisingStudents' && profile.role === 'Advisor' ? <AdvisingStudentsView
+                      key={profile.id}
+                      advisorId={profile.id}
+                      studentView={activeAdvisingStudent}
+                      onSelectStudent={selectAdvisingStudent}
+                      onSelectSection={selectAdvisingStudentSection}
+                      headingRef={pageHeading}
+                      scheduleStatusClass={statusBadgeClass}
+                      academicStandingClass={standingBadgeClass}
+                      onError={handleError}
+                      onViewSchedule={studentId => {
+                        setScheduleStudentId(studentId);
+                        setTab('weeklySchedule');
+                        setError('');
+                        setNotice('');
+                      }}
+                      onViewDraft={studentId => {
+                        setAdvisingDraftStudentId(studentId);
+                        setTab('advisingDraft');
+                        setError('');
+                        setNotice('');
+                      }}
+                    /> : tab === 'advisingDraft' && ['Advisor', 'Coordinator'].includes(profile.role) ? (<AdvisingDraftSchedule role={profile.role} draftOwner={profile.id} key={`${profile.id}-${advisingDraftStudentId}`} studentId={advisingDraftStudentId} onError={handleError} onBack={() => { setTab(profile.role === 'Advisor' ? 'advisingStudents' : 'students'); setError(''); setNotice(''); }} />
+                    ) : tab === 'scheduleActivity' && canAccessPage(profile, tab) ? <RecordsHub key={`${profile.id}-activity`} role={profile.role} initialSection="activity" onBack={() => setTab('home')} />
+                      : tab === 'weeklySchedule' ? <WeeklySchedule key={`${profile.id}-${scheduleStudentId}`}
+                        role={profile.role} studentId={scheduleStudentId} onError={handleError} onBack={scheduleStudentId ? () => setTab(profile.role === 'Advisor' ? 'advisingStudents' : 'students') : undefined} /> : tab === 'createOffering' ? <CourseOfferingCreate draftOwner={profile.id} onError={handleError} onCancel={() => { setTab('courses'); loadCourses(); }} /> : tab === 'offerings' ? <CourseOfferingsView draftOwner={profile.id} onError={handleError} /> : tab === 'standardSchedules' ? <ScheduleTemplatesView draftOwner={profile.id} onError={handleError} /> : tab === 'home' ? <WorkspaceOverview
+                          profile={profile} onNavigate={navigateWorkspace} unread={unread} scheduleStatus={displayStatus(profile.student?.scheduleStatus)}>
+                          {profile.role === 'Coordinator' && <Suspense fallback={<LoadingIndicator label="Loading pending work" variant="page" />}>
+                            <PendingWorkDashboard />
+                          </Suspense>}
+                          {profile.role === 'Administrator' && <Suspense fallback={<LoadingIndicator label="Loading overview" variant="page" />}>
+                            <AdminHomeDashboard onNavigate={navigateWorkspace} onError={handleError} />
+                          </Suspense>}
+                          {profile.role === 'Advisor' && <Suspense fallback={<LoadingIndicator label="Loading overview" variant="page" />}>
+                            <AdvisorHomeDashboard advisorId={profile.id} onNavigate={navigateWorkspace} onError={handleError} />
+                          </Suspense>}
+                        </WorkspaceOverview> : tab === 'profile' ? <MyProfileView profile={profile}
+                          scheduleStatus={displayStatus(profile.student?.scheduleStatus)} scheduleClass={statusBadgeClass(profile.student?.scheduleStatus)}
+                          standingClass={standingBadgeClass(profile.student?.academicStanding)} /> :
+                          tab === 'notifications' ? <NotificationCenter key={profile.id} notifications={notifications} unread={unread} busy={busy}
+                            loaded={notificationsLoaded} loadFailed={notificationLoadFailed} nextCursor={nextCursor} onRefresh={refreshNotifications} onMarkRead={markRead} /> :
+                            tab === 'advisors' ? (
+                              <AdvisorsView
+                                advisors={advisors}
+                                advisorEmail={advisorEmail}
+                                lookupUser={lookupUser}
+                                lookupError={lookupError}
+                                lookupBusy={lookupBusy}
+                                createdCredentials={createdCredentials}
+                                setCreatedCredentials={setCreatedCredentials}
+                                busy={busy}
+                                onEmailChange={handleAdvisorEmailChange}
+                                onAddAdvisor={handleAddAdvisor}
+                                onRemoveAdvisor={handleRemoveAdvisor}
+                                onRefresh={loadAdvisors}
+                              />
+                            ) :
+                              tab === 'academicTerms' ? (
+                                <AcademicTermsView
+                                  academicTerms={academicTerms}
+                                  visibleAcademicTerms={visibleAcademicTerms}
+                                  termSearch={termSearch}
+                                  setTermSearch={setTermSearch}
+                                  termListLoading={termListLoading}
+                                  busy={busy}
+                                  termEditorOpen={termEditorOpen}
+                                  setTermEditorOpen={setTermEditorOpen}
+                                  selectedAcademicTerm={selectedAcademicTerm}
+                                  setSelectedAcademicTerm={setSelectedAcademicTerm}
+                                  academicTermForm={academicTermForm}
+                                  setAcademicTermForm={setAcademicTermForm}
+                                  termDraft={termDraft}
+                                  termInvalidReason={termInvalidReason}
+                                  onCreateTerm={createAcademicTerm}
+                                  onUpdateTerm={updateAcademicTerm}
+                                  onRefresh={loadAcademicTerms}
+                                  onClearFeedback={() => { setError(''); setNotice(''); }}
+                                />
+                              ) :
 
                                 tab === 'courses' ? (
                                   <CourseCatalogueView
