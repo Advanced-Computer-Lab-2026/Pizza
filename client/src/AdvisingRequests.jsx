@@ -11,6 +11,7 @@ import SubmittedGraduationPlans from './SubmittedGraduationPlans';
 import SlotChangeRequests from './SlotChangeRequests';
 import StudentExitExamRequests from './StudentExitExamRequests';
 import MyGraduationPlan from './MyGraduationPlan';
+import SchedulingPreferences from './SchedulingPreferences';
 import { paymentReturnRequest } from './paymentSettlement';
 import './AdvisingWorkflow.css';
 import './AdvisingRequests.css';
@@ -29,6 +30,7 @@ const studentRequestTypes = [
   { value: 'ExtraHour', label: 'Extra hours', icon: 'clock' },
   { value: 'ExitExam', label: 'Exit exams', icon: 'check' },
   { value: 'GraduationPlan', label: 'Graduation plan', icon: 'calendar' },
+  { value: 'Preferences', label: 'Preferences', icon: 'filter' },
 ];
 const empty = { search: '', advisor: '', status: '', from: '', to: '' };
 
@@ -217,7 +219,7 @@ function MandatoryRemovalRequests({ role, visible, onError }) {
   </div>;
 }
 
-export default function AdvisingRequests({ role, onError }) {
+export default function AdvisingRequests({ role, draftOwner, onError }) {
   const isStudent = role === 'Student';
   const initialType = isStudent && paymentReturnRequest() ? 'ExtraHour' : 'SlotChange';
   const [type, setType] = useState(initialType);
@@ -234,6 +236,7 @@ export default function AdvisingRequests({ role, onError }) {
     ExtraHour: <ExtraHoursRequests role={role} onError={onError} />,
     ExitExam: <StudentExitExamRequests onError={onError} />,
     GraduationPlan: <MyGraduationPlan onError={onError} />,
+    Preferences: <SchedulingPreferences draftOwner={draftOwner} onError={onError} />,
   } : {
     SlotChange: <SlotChangeReviewList role={role} onError={onError} />,
     MandatoryRemoval: <MandatoryRemovalRequests role={role} visible={type === 'MandatoryRemoval'} onError={onError} />,

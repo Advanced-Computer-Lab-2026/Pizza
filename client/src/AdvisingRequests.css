@@ -24,7 +24,7 @@
 }
 
 .advising-request-switch--student {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
 .advising-request-choice {
@@ -50,6 +50,7 @@
 .advising-request-choice[data-request-type="ExtraHour"] { --choice-surface: #f3efe5; --choice-accent: var(--de-black); }
 .advising-request-choice[data-request-type="ExitExam"] { --choice-surface: #ffe7a1; --choice-accent: var(--de-black); }
 .advising-request-choice[data-request-type="GraduationPlan"] { --choice-surface: #e9f6ee; --choice-accent: #1d7a46; }
+.advising-request-choice[data-request-type="Preferences"] { --choice-surface: #eef2ff; --choice-accent: #2f3e8c; }
 .advising-request-choice:hover { border-color: var(--de-gold); }
 .advising-request-choice[aria-pressed="true"] {
   border-color: var(--de-gold);

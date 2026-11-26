@@ -62,6 +62,7 @@ export function navigationGroupsFor(profile) {
     pagesByTab.delete('myExitExams');
     pagesByTab.delete('myGraduationPlan');
     pagesByTab.delete('financialRecords');
+    pagesByTab.delete('schedulingPreferences');
   }
   return navigationGroups.map(([label, tabs]) => ({ label, pages: tabs.map(tab => pagesByTab.get(tab)).filter(Boolean) }))
     .filter(group => group.pages.length);
