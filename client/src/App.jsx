@@ -17,7 +17,6 @@ import { canAccessPage, isNormalStudent, navigationGroupsFor } from './workspace
 import { readWorkspaceLocation, workspaceUrl } from './workspaceLocation';
 import { askToConfirm, showToast } from './ui/feedback';
 import Icon from './ui/Icon';
-import DraftBar from './ui/DraftBar';
 import { useLocalDraft } from './ui/useLocalDraft';
 import './App.css';
 import './design.css';
@@ -44,6 +43,7 @@ const AdvisingStudentsView = lazy(() => import('./AdvisingStudentsView'));
 const AcademicHistory = lazy(() => import('./AcademicHistory'));
 const SchedulingPreferences = lazy(() => import('./SchedulingPreferences'));
 const AcademicTermsView = lazy(() => import('./AcademicTermsView'));
+const CourseCatalogueView = lazy(() => import('./CourseCatalogueView'));
 const AdvisingDraftSchedule = lazy(() => import('./AdvisingDraftSchedule'));
 
 const pageTitles = {
@@ -280,6 +280,11 @@ function App() {
         if (data.profile?.role === 'Coordinator' || data.profile?.role === 'Administrator') {
           loadAdvisors();
           loadStudentFilterOptions();
+          if (initialLocation.page === 'students') loadStudents();
+        }
+        if (data.profile?.role === 'Administrator') {
+          if (initialLocation.page === 'courses') loadCourses();
+          if (initialLocation.page === 'academicTerms') loadAcademicTerms();
         }
       }
     })
@@ -1141,10 +1146,7 @@ function App() {
         /> : tab === 'advisingDraft' && ['Advisor', 'Coordinator'].includes(profile.role) ? (<AdvisingDraftSchedule role={profile.role} draftOwner={profile.id} key={`${profile.id}-${advisingDraftStudentId}`} studentId={advisingDraftStudentId} onError={handleError} onBack={() => { setTab(profile.role === 'Advisor' ? 'advisingStudents' : 'students'); setError(''); setNotice(''); }} />
         ) : tab === 'scheduleActivity' && canAccessPage(profile, tab) ? <ScheduleActivityHistory themed={['Coordinator', 'Administrator'].includes(profile.role)} />
           : tab === 'weeklySchedule' ? <WeeklySchedule key={`${profile.id}-${scheduleStudentId}`}
-            role={profile.role} studentId={scheduleStudentId} onError={handleError} onBack={scheduleStudentId ? () => setTab(profile.role === 'Advisor' ? 'advisingStudents' : 'students') : undefined} /> : ['createOffering', 'offerings'].includes(tab) ? <>
-              <ActionButton type="button" className="secondary back-action" onClick={() => { setTab('courses'); setError(''); setNotice(''); loadCourses(); }}><Icon name="arrow" />Return to course catalogue</ActionButton>
-              {tab === 'createOffering' ? <CourseOfferingCreate draftOwner={profile.id} onError={handleError} onCancel={() => { setTab('courses'); loadCourses(); }} /> : <CourseOfferingsView draftOwner={profile.id} onError={handleError} />}
-            </> : tab === 'standardSchedules' ? <ScheduleTemplatesView draftOwner={profile.id} onError={handleError} /> : tab === 'home' ? <WorkspaceOverview
+            role={profile.role} studentId={scheduleStudentId} onError={handleError} onBack={scheduleStudentId ? () => setTab(profile.role === 'Advisor' ? 'advisingStudents' : 'students') : undefined} /> : tab === 'createOffering' ? <CourseOfferingCreate draftOwner={profile.id} onError={handleError} onCancel={() => { setTab('courses'); loadCourses(); }} /> : tab === 'offerings' ? <CourseOfferingsView draftOwner={profile.id} onError={handleError} /> : tab === 'standardSchedules' ? <ScheduleTemplatesView draftOwner={profile.id} onError={handleError} /> : tab === 'home' ? <WorkspaceOverview
               profile={profile} onNavigate={navigateWorkspace} unread={unread} scheduleStatus={displayStatus(profile.student?.scheduleStatus)}>
                 {profile.role === 'Coordinator' && <Suspense fallback={<LoadingIndicator label="Loading pending work" variant="page" />}>
                   <PendingWorkDashboard />
@@ -1318,398 +1320,39 @@ function App() {
                   ) :
 
                     tab === 'courses' ? (
-                      <section className="course-catalogue">
-                        <div className="list-heading">
-                          <div>
-                            <h2>Course Catalogue</h2>
-                            <p className="muted">
-                              View all courses available in the university catalogue.
-                            </p>
-                          </div>
-
-                          <div className="offering-actions">
-                            <ActionButton type="button" className="primary" disabled={busy} onClick={() => { setSelectedCourse(null); setCourseForm({ courseCode: '', title: '', credits: '', courseType: 'Core', faculty: '', major: '', recommendedSemester: '', offeringSeason: 'Winter', restrictedWith: [], prerequisites: '' }); setCourseEditorOpen(true); }}>Create course</ActionButton>
-                            <ActionButton type="button" className="secondary" disabled={busy} onClick={() => setCsvImportOpen(true)}>Import CSV</ActionButton>
-                            {profile.role === 'Administrator' && <ActionButton
-                              type="button"
-                              className="secondary"
-                              disabled={busy}
-                              onClick={() => { setTab('offerings'); setError(''); setNotice(''); }}
-                            >
-                              View course offerings
-                            </ActionButton>}
-                            {profile.role === 'Administrator' && <ActionButton
-                              type="button"
-                              className="primary"
-                              disabled={busy}
-                              onClick={() => { setTab('createOffering'); setError(''); setNotice(''); }}
-                            >
-                              Create course offering
-                            </ActionButton>}
-                            <ActionButton
-                              type="button"
-                              className="secondary"
-                              disabled={busy}
-                              onClick={loadCourses}
-                            >
-                              Refresh
-                            </ActionButton>
-                          </div>
-                        </div>
-
-                        {courseEditorOpen && <form id="course-editor"
-                          onSubmit={selectedCourse ? updateCourse : createCourse}
-                          className="advisor-form catalogue-form"
-                        >
-                          <ActionButton type="button" className="secondary back-action" onClick={() => setCourseEditorOpen(false)}>Back to course list</ActionButton><h2>{selectedCourse ? 'Edit Course' : 'Create Course'}</h2>
-                          <p className="muted">Keep catalogue details clear for students and advisors planning a term.</p><DraftBar controller={courseDraft} value={courseForm} onRestore={setCourseForm} disabled={busy} />
-
-                          <div className="filters-grid">
-                            <div>
-                              <label htmlFor="course-code">Course Code</label>
-                              <input
-                                id="course-code"
-                                type="text"
-                                placeholder="e.g. CS404"
-                                value={courseForm.courseCode}
-                                disabled={busy}
-                                required
-                                onChange={e =>
-                                  setCourseForm({
-                                    ...courseForm,
-                                    courseCode: e.target.value
-                                  })
-                                }
-                              />
-                            </div>
-
-                            <div>
-                              <label htmlFor="course-title">Course Name</label>
-                              <input
-                                id="course-title"
-                                type="text"
-                                placeholder="e.g. Database Systems"
-                                value={courseForm.title}
-                                disabled={busy}
-                                required
-                                onChange={e =>
-                                  setCourseForm({
-                                    ...courseForm,
-                                    title: e.target.value
-                                  })
-                                }
-                              />
-                            </div>
-
-                            <div>
-                              <label htmlFor="course-credits">Credit Hours</label>
-                              <input
-                                id="course-credits"
-                                type="number"
-                                min="1"
-                                value={courseForm.credits}
-                                disabled={busy}
-                                required
-                                onChange={e =>
-                                  setCourseForm({
-                                    ...courseForm,
-                                    credits: e.target.value
-                                  })
-                                }
-                              />
-                            </div>
-
-                            <div>
-                              <label htmlFor="course-type">Course Type</label>
-                              <select
-                                id="course-type"
-                                value={courseForm.courseType}
-                                disabled={busy}
-                                onChange={e =>
-                                  setCourseForm({
-                                    ...courseForm,
-                                    courseType: e.target.value
-                                  })
-                                }
-                              >
-                                <option value="Core">Core</option>
-                                <option value="Elective">Elective</option>
-                                <option value="Huma">Huma</option>
-                              </select>
-                            </div>
-
-                            <div>
-                              <label htmlFor="course-faculty">Faculty (optional)</label>
-                              <input
-                                id="course-faculty"
-                                type="text"
-                                placeholder="e.g. MET"
-                                value={courseForm.faculty}
-                                disabled={busy}
-                                onChange={e =>
-                                  setCourseForm({
-                                    ...courseForm,
-                                    faculty: e.target.value
-                                  })
-                                }
-                              />
-                            </div>
-
-                            <div>
-                              <label htmlFor="course-major">Major (optional)</label>
-                              <input
-                                id="course-major"
-                                type="text"
-                                placeholder="e.g. Computer Science"
-                                value={courseForm.major}
-                                disabled={busy}
-                                onChange={e =>
-                                  setCourseForm({
-                                    ...courseForm,
-                                    major: e.target.value
-                                  })
-                                }
-                              />
-                            </div>
-
-                            <div>
-                              <label htmlFor="course-semester">Recommended Semester</label>
-                              <input
-                                id="course-semester"
-                                type="number"
-                                min="1"
-                                value={courseForm.recommendedSemester}
-                                disabled={busy}
-                                required
-                                onChange={e =>
-                                  setCourseForm({
-                                    ...courseForm,
-                                    recommendedSemester: e.target.value
-                                  })
-                                }
-                              />
-                            </div>
-
-                            <div>
-                              <label htmlFor="course-season">Offering Season</label>
-                              <select
-                                id="course-season"
-                                value={courseForm.offeringSeason}
-                                disabled={busy}
-                                onChange={e =>
-                                  setCourseForm({
-                                    ...courseForm,
-                                    offeringSeason: e.target.value
-                                  })
-                                }
-                              >
-                                <option value="Winter">Winter</option>
-                                <option value="Spring">Spring</option>
-                                <option value="Summer">Summer</option>
-                              </select>
-                            </div>
-
-                            <div>
-                              <label htmlFor="course-prerequisites">
-                                Prerequisites
-                              </label>
-                              <input
-                                id="course-prerequisites"
-                                type="text"
-                                placeholder="e.g. CS101, MATH101"
-                                value={courseForm.prerequisites}
-                                disabled={busy}
-                                onChange={e =>
-                                  setCourseForm({
-                                    ...courseForm,
-                                    prerequisites: e.target.value
-                                  })
-                                }
-                              />
-                            </div>
-                          </div>
-
-                          <label>Restricted course pairs (CS, Math or Physics)
-                            <select multiple value={courseForm.restrictedWith || []} disabled={busy} onChange={e => setCourseForm({ ...courseForm, restrictedWith: Array.from(e.target.selectedOptions, option => option.value) })}>
-                              {courses.filter(c => c._id !== selectedCourse?._id).map(c => <option key={c._id} value={c._id}>{c.courseCode} · {c.title}</option>)}
-                            </select><span className="field-hint">Select the catalogue courses that may not be taken together with this course. Hold Ctrl or Command to select or clear multiple options.</span>
-                          </label>
-                          <p id="course-save-reason" className="field-hint" role="status">{courseInvalidReason}</p>
-                          <div className="form-actions"><ActionButton className="primary" type="submit" disabled={busy || Boolean(courseInvalidReason)} title={courseInvalidReason || undefined} aria-describedby="course-save-reason">
-                            {busy
-                              ? selectedCourse
-                                ? 'Updating…'
-                                : 'Creating…'
-                              : selectedCourse
-                                ? 'Update Course'
-                                : 'Create Course'}
-                          </ActionButton>
-                            <ActionButton type="button" className="secondary" disabled={busy} onClick={() => {
-                              setCourseEditorOpen(false); setSelectedCourse(null);
-                              setCourseForm({ courseCode: '', title: '', credits: '', courseType: 'Core', faculty: '', major: '', recommendedSemester: '', offeringSeason: 'Winter', restrictedWith: [], prerequisites: '' });
-                              setError(''); setNotice('');
-                            }}>Cancel and return to list</ActionButton></div>
-                        </form>}
-                        {csvImportOpen && <div className="advisor-form"><h2>Import courses from CSV</h2><ActionButton type="button" className="secondary" onClick={() => setCsvImportOpen(false)}>Cancel and return to list</ActionButton>
-
-                          <label htmlFor="course-csv">Course catalogue CSV file</label>
-                          <input
-                            id="course-csv"
-                            type="file"
-                            accept=".csv"
-                            disabled={busy}
-                            onChange={e => {
-                              setCsvFile(e.target.files[0] || null);
-                              setCsvValidation(null);
-                              setError('');
-                              setNotice('');
-                            }}
-                          />
-
-                          <ActionButton
-                            className="primary"
-                            type="button"
-                            disabled={busy || !csvFile}
-                            title={!csvFile ? 'Choose a CSV file before validation' : undefined}
-                            onClick={validateCourseCsv}
-                          >
-                            {busy ? 'Validating…' : 'Validate CSV'}
-                          </ActionButton>
-
-                          {csvValidation && (
-                            <div className="form-message">
-                              {csvValidation.valid ? (
-                                <p>
-                                  CSV is valid. {csvValidation.rows?.length || 0} course(s) are ready
-                                  to import.
-                                </p>
-                              ) : (
-                                <div>
-                                  <p>CSV has validation errors:</p>
-
-                                  <ul>
-                                    {csvValidation.errors?.map((item, index) => (
-                                      <li key={index}>
-                                        Row {item.row}: {item.message}
-                                      </li>
-                                    ))}
-                                  </ul>
-                                </div>
-                              )}
-                            </div>
-                          )}
-
-
-                          {csvValidation?.valid && (
-                            <ActionButton
-                              className="primary"
-                              type="button"
-                              disabled={busy}
-                              onClick={importCoursesCsv}
-                            >
-                              {busy ? 'Importing…' : 'Import Courses'}
-                            </ActionButton>
-                          )}
-                        </div>}
-
-                        <div className="catalogue-filter" role="search" aria-label="Find courses">
-                          <label htmlFor="catalogue-search">Search courses
-                            <input id="catalogue-search" type="search" placeholder="Code, title, faculty or major" value={courseSearch} onChange={event => setCourseSearch(event.target.value)} />
-                          </label>
-                          <label htmlFor="catalogue-type">Course type
-                            <select id="catalogue-type" value={courseTypeFilter} onChange={event => setCourseTypeFilter(event.target.value)}>
-                              <option value="">All types</option><option value="Core">Core</option><option value="Elective">Elective</option><option value="Huma">Huma</option>
-                            </select>
-                          </label>
-                          <span className="catalogue-count" role="status">{visibleCourses.length} of {courses.length} courses</span>
-                        </div>
-                        {courseListLoading ? <LoadingIndicator label="Loading course catalogue" /> : !visibleCourses.length ? (
-                          <div className="empty">
-                            <h2>{courses.length ? 'No matching courses' : 'No courses found'}</h2>
-                            <p>{courses.length ? 'Try another search or course type.' : 'The course catalogue is currently empty.'}</p>
-                          </div>
-                        ) : (
-                          <div className="table-container">
-                            <table className="management-table">
-                              <thead>
-                                <tr>
-                                  <th scope="col">Course Code</th>
-                                  <th scope="col">Name</th>
-                                  <th scope="col">Credits</th>
-                                  <th scope="col">Type</th>
-                                  <th scope="col">Faculty / Major</th>
-                                  <th scope="col">Recommended Semester</th>
-                                  <th scope="col">Offering Season</th>
-                                  <th scope="col">Actions</th>
-                                </tr>
-                              </thead>
-
-                              <tbody>
-                                {visibleCourses.map(course => (
-                                  <tr key={course._id}>
-                                    <td>
-                                      <strong>{course.courseCode}</strong>
-                                    </td>
-
-                                    <td>{course.title}</td>
-
-                                    <td>{course.credits}</td>
-
-                                    <td>{course.courseType}</td>
-
-                                    <td>
-                                      {course.faculty || course.major || '—'}
-                                    </td>
-
-                                    <td>{course.recommendedSemester || '—'}</td>
-
-                                    <td>{course.offeringSeason || '—'}</td>
-                                    <td>
-                                      <ActionButton
-                                        className="table-action"
-                                        onClick={() => {
-                                          setCourseEditorOpen(true); setSelectedCourse(course);
-
-                                          setCourseForm({
-                                            courseCode: course.courseCode || '',
-                                            title: course.title || '',
-                                            credits: course.credits || '',
-                                            courseType: course.courseType || 'Core',
-                                            faculty: course.faculty || '',
-                                            major: course.major || '',
-                                            recommendedSemester: course.recommendedSemester || '',
-                                            offeringSeason: course.offeringSeason || 'Winter',
-                                            restrictedWith: course.restrictedWith || [],
-                                            prerequisites: (course.prerequisites || [])
-                                              .map(prerequisite =>
-                                                typeof prerequisite === 'string'
-                                                  ? prerequisite
-                                                  : prerequisite.courseCode
-                                              )
-                                              .join(', ')
-                                          });
-                                        }}
-                                        disabled={busy}
-                                      >
-                                        <Icon name="edit" size={14} /> Edit
-                                      </ActionButton>
-
-
-                                      <ActionButton
-                                        className="table-action"
-                                        onClick={() => deleteCourse(course)}
-                                        disabled={busy}
-                                      >
-                                        <span aria-hidden="true">×</span> Delete
-                                      </ActionButton>
-                                    </td>
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </div>
-                        )}
-                      </section>
+                      <CourseCatalogueView
+                        role={profile.role}
+                        courses={courses}
+                        visibleCourses={visibleCourses}
+                        courseListLoading={courseListLoading}
+                        busy={busy}
+                        courseSearch={courseSearch}
+                        setCourseSearch={setCourseSearch}
+                        courseTypeFilter={courseTypeFilter}
+                        setCourseTypeFilter={setCourseTypeFilter}
+                        courseEditorOpen={courseEditorOpen}
+                        setCourseEditorOpen={setCourseEditorOpen}
+                        selectedCourse={selectedCourse}
+                        setSelectedCourse={setSelectedCourse}
+                        courseForm={courseForm}
+                        setCourseForm={setCourseForm}
+                        courseInvalidReason={courseInvalidReason}
+                        onCreateCourse={createCourse}
+                        onUpdateCourse={updateCourse}
+                        onDeleteCourse={deleteCourse}
+                        csvImportOpen={csvImportOpen}
+                        setCsvImportOpen={setCsvImportOpen}
+                        csvFile={csvFile}
+                        setCsvFile={setCsvFile}
+                        csvValidation={csvValidation}
+                        setCsvValidation={setCsvValidation}
+                        onValidateCsv={validateCourseCsv}
+                        onImportCsv={importCoursesCsv}
+                        onRefresh={loadCourses}
+                        onOpenOfferings={() => { setTab('offerings'); setError(''); setNotice(''); }}
+                        onCreateOffering={() => { setTab('createOffering'); setError(''); setNotice(''); }}
+                        onClearFeedback={() => { setError(''); setNotice(''); }}
+                      />
                     ) :
 
                       <section className={activeStudent ? 'student-record-view' : 'student-management'}>
