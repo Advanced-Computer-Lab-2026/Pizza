@@ -19,8 +19,31 @@ function NormalStudentHome({ profile, onNavigate, scheduleStatus, request }) {
   const [weekOpen, setWeekOpen] = useState(true);
 
   const { data } = request;
-  return <WorkspaceOverview profile={profile} onNavigate={onNavigate} scheduleStatus={scheduleStatus} date={date}
+  const registration = data?.schedule?.registeredCourses;
+  const courseCount = registration?.courses?.length ?? 0;
+  const totalCredits = registration?.totalCreditHours;
+  const coursesTarget = profile.student?.studentType === 'Advising' ? 'weeklySchedule' : 'registeredCourses';
+  return <WorkspaceOverview profile={profile} onNavigate={onNavigate} date={date}
+    currentTerm={data?.term || data?.schedule?.term}
     scheduleSummary={<TodaySchedule request={request} date={date} />}>
+    <div className="admin-kpi-grid admin-kpi-grid--two" role="list" aria-label="Student metrics" style={{ marginTop: 16, marginBottom: 16 }}>
+      <button type="button" className="admin-kpi-card admin-kpi-card--schwarz" onClick={() => onNavigate(coursesTarget)}>
+        <span className="admin-kpi-icon"><Icon name="book" size={20} /></span>
+        <div>
+          <strong>{request.loading ? '—' : courseCount}</strong>
+          <span>{Number.isFinite(totalCredits) ? `Registered Courses · ${totalCredits} cr` : 'Registered Courses'}</span>
+        </div>
+        <Icon name="forward" size={16} className="admin-kpi-arrow" />
+      </button>
+
+      <div className="admin-kpi-card admin-kpi-card--rot">
+        <span className="admin-kpi-icon"><Icon name="calendar" size={20} /></span>
+        <div>
+          <strong>{scheduleStatus || 'Active'}</strong>
+          <span>Schedule Status</span>
+        </div>
+      </div>
+    </div>
     {data?.schedule && <details className="student-week" open={weekOpen} onToggle={event => setWeekOpen(event.currentTarget.open)}>
       <summary><Icon name="calendar" size={18} /><span>Full weekly timetable</span><Icon name="chevron" size={14} /></summary>
       {weekOpen && <div className="student-week-content">

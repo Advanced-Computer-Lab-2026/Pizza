@@ -31,6 +31,7 @@ const StudentExitExamRequests = lazy(() => import('./StudentExitExamRequests'));
 const MyGraduationPlan = lazy(() => import('./MyGraduationPlan'));
 const PendingWorkDashboard = lazy(() => import('./PendingWorkDashboard'));
 const AdminHomeDashboard = lazy(() => import('./AdminHomeDashboard'));
+const AdvisorHomeDashboard = lazy(() => import('./RoleHomeDashboards').then(m => ({ default: m.AdvisorHomeDashboard })));
 const FinancialRecords = lazy(() => import('./FinancialRecords'));
 const ScheduleActivityHistory = lazy(() => import('./ScheduleActivityHistory'));
 const RecordsHub = lazy(() => import('./RecordsHub'));
@@ -1130,7 +1131,7 @@ function App() {
         ]} /></div>}
 
         <Suspense fallback={<LoadingIndicator label="Loading this page" variant="page" />}>
-        {normalStudent && ['home', 'registeredCourses', 'swaps'].includes(tab) ? <NormalStudentWorkspace key={profile.id} page={tab}
+        {(normalStudent && ['home', 'registeredCourses', 'swaps'].includes(tab)) || (profile.role === 'Student' && tab === 'home') ? <NormalStudentWorkspace key={profile.id} page={tab}
           profile={profile} onNavigate={navigateWorkspace} onError={handleError} formatScheduleStatus={displayStatus} /> :
           tab === 'myExitExams' && canAccessPage(profile, tab) ? <StudentExitExamRequests key={profile.id} onError={handleError} onBack={() => setTab('home')} /> :
           tab === 'myGraduationPlan' && canAccessPage(profile, tab) ? <MyGraduationPlan key={profile.id} onError={handleError} onBack={() => setTab('home')} /> :
@@ -1169,6 +1170,9 @@ function App() {
                 </Suspense>}
                 {profile.role === 'Administrator' && <Suspense fallback={<LoadingIndicator label="Loading overview" variant="page" />}>
                   <AdminHomeDashboard onNavigate={navigateWorkspace} onError={handleError} />
+                </Suspense>}
+                {profile.role === 'Advisor' && <Suspense fallback={<LoadingIndicator label="Loading overview" variant="page" />}>
+                  <AdvisorHomeDashboard advisorId={profile.id} onNavigate={navigateWorkspace} onError={handleError} />
                 </Suspense>}
               </WorkspaceOverview> : tab === 'profile' ? <MyProfileView profile={profile}
                 scheduleStatus={displayStatus(profile.student?.scheduleStatus)} scheduleClass={statusBadgeClass(profile.student?.scheduleStatus)}

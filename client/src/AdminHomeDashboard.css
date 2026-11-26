@@ -1,29 +1,74 @@
 /* Admin Home Dashboard — Modern German Flag Theme */
 
-.admin-welcome {
+.workspace-welcome.admin-welcome {
   position: relative;
+  overflow: hidden;
+  isolation: isolate;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 18px 28px;
-  padding: clamp(22px, 3vw, 34px) clamp(22px, 3.2vw, 38px);
+  padding: clamp(24px, 3.2vw, 36px) clamp(24px, 3.4vw, 40px) clamp(30px, 3.8vw, 42px);
+  border: 0;
   border-radius: 18px;
-  background:
-    var(--flag) top / 100% 5px no-repeat,
-    linear-gradient(125deg, transparent 68%, #ffce0018 68% 69%, transparent 69% 77%, #dd00001e 77% 78%, transparent 78%),
-    linear-gradient(135deg, #151518 0%, #2b1d1b 55%, #8f1416 100%);
+  background: linear-gradient(135deg, var(--de-black) 0%, #24242a 100%);
   color: #fffaf0;
-  box-shadow: 0 18px 44px #12121226;
+  box-shadow: var(--shadow-lift);
   animation: admin-rise .42s var(--ease, cubic-bezier(.22, .8, .24, 1)) both;
 }
 
-.admin-welcome .workspace-welcome-copy {
+.workspace-welcome.admin-welcome::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 8px;
+  background: var(--flag);
+  z-index: 2;
+}
+
+.workspace-welcome.admin-welcome::after {
+  content: '';
+  position: absolute;
+  right: -34px;
+  top: -34px;
+  z-index: 0;
+  width: 215px;
+  height: 215px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #ffce002b 0%, #dd000024 48%, transparent 72%);
+  border: 2px solid #ffce0066;
+  box-shadow:
+    inset 0 0 28px #ffce0022,
+    0 0 0 26px #dd00001a,
+    0 0 0 56px #ffce0012,
+    0 0 46px #dd00002e;
+  pointer-events: none;
+  animation: float-ring 8s ease-in-out infinite;
+}
+
+.workspace-welcome.admin-welcome .workspace-welcome-copy {
+  position: relative;
+  z-index: 2;
+}
+
+.workspace-welcome.admin-welcome .admin-semester-card {
+  position: relative;
+  z-index: 2;
+}
+
+.workspace-welcome.admin-welcome .workspace-geometry {
+  display: none;
+}
+
+.workspace-welcome.admin-welcome .workspace-welcome-copy {
   max-width: none;
   flex: 1 1 320px;
 }
 
-.admin-welcome .workspace-welcome-copy h2 {
+.workspace-welcome.admin-welcome .workspace-welcome-copy h2 {
   margin: 0 0 8px;
   font-size: clamp(24px, 3.4vw, 42px);
   line-height: 1.1;
@@ -31,13 +76,13 @@
   white-space: nowrap;
 }
 
-.admin-welcome .workspace-welcome-copy h2 span {
+.workspace-welcome.admin-welcome .workspace-welcome-copy h2 span {
   color: var(--de-gold);
 }
 
-.admin-welcome .workspace-welcome-copy > p:nth-of-type(2) {
+.workspace-welcome.admin-welcome .workspace-welcome-copy > p:nth-of-type(2) {
   max-width: 58ch;
-  color: #f7e9d4;
+  color: #e4e2dc;
 }
 
 .admin-semester-card {
@@ -110,6 +155,14 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
+}
+
+.admin-kpi-grid--two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.admin-kpi-grid--one {
+  grid-template-columns: minmax(0, 320px);
 }
 
 .admin-kpi-card {
@@ -210,6 +263,10 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
+}
+
+.admin-preview-grid--one {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .admin-preview-card {
@@ -420,6 +477,23 @@
   border-color: #f3b3b3;
   color: var(--de-red-deep);
 }
+
+.admin-kind-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 750;
+  border: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.admin-kind-pill[data-kind="slot"] { background: #fff0ed; border-color: #f4c1b7; color: var(--de-red-deep); }
+.admin-kind-pill[data-kind="removal"] { background: #f9e7d2; border-color: #e4c19a; color: #733f27; }
+.admin-kind-pill[data-kind="extra"] { background: #f3efe5; border-color: #d7ceba; color: var(--de-black); }
+.admin-kind-pill[data-kind="exit"] { background: #fff3c4; border-color: #eed074; color: #694c00; }
+.admin-kind-pill[data-kind="plan"] { background: #e9f6ee; border-color: #bfe0cc; color: #166534; }
 
 .admin-preview-empty {
   margin: 4px 0;
