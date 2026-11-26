@@ -4,7 +4,7 @@ const pages = [
   { tab: 'weeklySchedule', label: 'Weekly schedules', studentLabel: 'My weekly schedule', icon: 'calendar', roles: ['Student', 'Advisor', ...staff], excludeNormal: true },
   { tab: 'registeredCourses', label: 'Registered courses', icon: 'book', normalOnly: true },
   { tab: 'swaps', label: 'Swaps', icon: 'swap', normalOnly: true },
-  { tab: 'wallet', label: 'My wallet', icon: 'wallet', advisingOnly: true },
+  { tab: 'wallet', label: 'Finances', icon: 'wallet', advisingOnly: true },
   { tab: 'academicHistory', label: 'My academic history', icon: 'book', advisingOnly: true },
   { tab: 'schedulingPreferences', label: 'Scheduling preferences', icon: 'clock', advisingOnly: true },
   { tab: 'myExitExams', label: 'My exit-exam requests', icon: 'book', advisingOnly: true },
@@ -61,6 +61,7 @@ export function navigationGroupsFor(profile) {
   if (profile?.role === 'Student' && profile.student?.studentType === 'Advising') {
     pagesByTab.delete('myExitExams');
     pagesByTab.delete('myGraduationPlan');
+    pagesByTab.delete('financialRecords');
   }
   return navigationGroups.map(([label, tabs]) => ({ label, pages: tabs.map(tab => pagesByTab.get(tab)).filter(Boolean) }))
     .filter(group => group.pages.length);

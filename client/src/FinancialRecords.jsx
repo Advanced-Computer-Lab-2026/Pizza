@@ -23,9 +23,9 @@ function recordFields(record) {
   };
 }
 
-export default function FinancialRecords({ role, onBack }) {
+export default function FinancialRecords({ role }) {
   const staff = role === 'Coordinator' || role === 'Administrator';
-  const themed = staff;
+  const themed = true;
   const [records, setRecords] = useState(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -170,19 +170,6 @@ export default function FinancialRecords({ role, onBack }) {
         </table>
       </div>
     </>;
-
-  if (!themed) return <section>
-    <ActionButton className="secondary" disabled={busy} onClick={() => selected ? setSelected(null) : onBack()}>
-      {selected ? 'Back to results' : 'Back to home'}</ActionButton>
-    {selected ? <article className="profile-card"><h3>Financial record details</h3>{details}</article> : <>
-      <div className="advising-filters profile-card">
-        <label>Student ID, request ID or reference<input type="search" {...bind('search')} /></label>
-        {filterFields}
-      </div>
-      {exportAction}
-      {results}
-    </>}
-  </section>;
 
   return <section className="records-page" aria-label="Extra-hours financial records">
     <RecordsFilters compact searchLabel="Search financial records" placeholder="Student ID, request, reference"
