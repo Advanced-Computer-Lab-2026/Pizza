@@ -56,7 +56,7 @@ const navigationGroups = [
 
 export function navigationGroupsFor(profile) {
   const pagesByTab = new Map(navigationFor(profile).map(page => [page.tab, page]));
-  if (profile?.role !== 'Student') pagesByTab.delete('weeklySchedule');
+  pagesByTab.delete('weeklySchedule');
   if (staff.includes(profile?.role)) pagesByTab.delete('scheduleActivity');
   if (profile?.role === 'Student' && profile.student?.studentType === 'Advising') {
     pagesByTab.delete('myExitExams');

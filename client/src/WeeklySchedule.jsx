@@ -10,8 +10,6 @@ import RegisteredCourses from './RegisteredCourses';
 import './WeeklySchedule.css';
 
 import WeeklyCalendar from './WeeklyCalendar';
-import SlotChangeForm from './SlotChangeForm';
-import SlotChangeRequests from './SlotChangeRequests';
 import ScheduleExportActions from './ScheduleExportActions';
 const statusNames = {
   ScheduleAssigned: 'Schedule assigned',
@@ -34,12 +32,9 @@ export default function WeeklySchedule({ role, studentId = '', onError, onBack }
   const date = useCampusDate(advisor);
   const [input, setInput] = useState(studentId);
   const [target, setTarget] = useState(role === 'Student' ? 'me' : studentId);
-  // REQ 40-41: a new slot-change request reloads only the request list.
-  // REQ 42: a withdrawal reloads the schedule too, so that component can be requested again.
-  const [slotRevision, setSlotRevision] = useState(0);
   const path = !target ? '' : role === 'Student' ? '/schedules/me' : `/schedules/students/${encodeURIComponent(target)}`;
   const request = useSchedule(path, onError);
-  const { data, error, loading, refresh, requestKey } = request;
+  const { data, error, loading, refresh } = request;
   const schedule = data?.schedule;
   const showToday = advisor && Boolean(target);
   const validId = /^[0-9]{2}-[0-9]{5}$/.test(input.trim());
@@ -83,12 +78,7 @@ export default function WeeklySchedule({ role, studentId = '', onError, onBack }
         {role === 'Student' && <GoogleCalendarConnect />}
         <WeeklyCalendar schedule={schedule} title={advisor ? 'Weekly timetable' : undefined} />
         <RegisteredCourses registration={schedule.registeredCourses} />
-        {schedule.slotChange?.options.length > 0 && <SlotChangeForm key={requestKey}
-          slotChange={schedule.slotChange} version={schedule.version} onError={onError} onSubmitted={() => setSlotRevision(value => value + 1)} />}
       </>}
-      {role === 'Student' && data.student.studentType === 'Advising' &&
-        <SlotChangeRequests key={`slots:${requestKey}:${slotRevision}`} onError={onError}
-          onWithdrawn={refresh} />}
     </>}
   </section>;
 }

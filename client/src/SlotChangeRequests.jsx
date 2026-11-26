@@ -1,26 +1,39 @@
 import LoadingIndicator from './ui/LoadingIndicator';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import {
   slotChangeStatuses, slotChangeStatusInfo, statusCounts, filterByStatus, requestTitle, slotLabel,
   replacementLabel, responderLabel, responseText, termLabel, formatDateTime, canWithdraw, withdrawConfirmation
 } from './slotChangeRequestFormat';
 import ActionButton from './ui/ActionButton';
+import Icon from './ui/Icon';
 import { askToConfirm } from './ui/feedback';
+import SlotChangeForm from './SlotChangeForm';
 import './SwapRequestHistory.css';
+import './AdvisingDetailModal.css';
 
 // REQ 41: the signed-in advising student's slot-change requests, their statuses and the staff response.
 // REQ 42: a Pending request can be withdrawn from its card.
 // The shared request-history styles keep it consistent with the other request lists.
 export default function SlotChangeRequests({ onError, onWithdrawn, embedded = false }) {
   const [data, setData] = useState(null);
+  const [scheduleData, setScheduleData] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState('All');
   const [revision, setRevision] = useState(0);
+  const [formOpen, setFormOpen] = useState(false);
+  const formDialog = useRef(null);
   const refresh = useCallback(() => { setLoading(true); setRevision(value => value + 1); }, []);
   const [withdrawingId, setWithdrawingId] = useState('');
   const [withdrawError, setWithdrawError] = useState({ id: '', message: '' });
+
+  useEffect(() => {
+    const dialog = formDialog.current;
+    if (!dialog) return;
+    if (formOpen && !dialog.open) dialog.showModal();
+    if (!formOpen && dialog.open) dialog.close();
+  }, [formOpen]);
 
   const withdraw = async request => {
     if (withdrawingId) return;
@@ -46,15 +59,22 @@ export default function SlotChangeRequests({ onError, onWithdrawn, embedded = fa
 
   useEffect(() => {
     let active = true;
-    api('/schedules/me/slot-changes').then(result => {
+    Promise.allSettled([
+      api('/schedules/me/slot-changes'),
+      api('/schedules/me'),
+    ]).then(([changesRes, scheduleRes]) => {
       if (!active) return;
-      setData(result);
-      setError('');
-    }).catch(err => {
-      if (!active) return;
-      setData(null);
-      setError(err.message);
-      if (err.status === 401) onError?.(err);
+      if (changesRes.status === 'fulfilled') {
+        setData(changesRes.value);
+        setError('');
+      } else {
+        setData(null);
+        setError(changesRes.reason?.message || 'Unable to load slot-change requests.');
+        if (changesRes.reason?.status === 401) onError?.(changesRes.reason);
+      }
+      if (scheduleRes.status === 'fulfilled') {
+        setScheduleData(scheduleRes.value?.schedule || null);
+      }
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [revision, onError]);
@@ -62,12 +82,23 @@ export default function SlotChangeRequests({ onError, onWithdrawn, embedded = fa
   const requests = data?.requests || [];
   const counts = statusCounts(requests);
   const shown = filterByStatus(requests, filter);
+  const slotChange = scheduleData?.slotChange;
+  const canRequest = Boolean(slotChange?.options?.length);
+  const deadline = slotChange?.deadline ? new Date(slotChange.deadline) : null;
 
   return <section className={`swap-history slot-change-history${embedded ? ' slot-change-history--embedded' : ''}`} aria-label="My slot-change requests">
     {!embedded && <div className="swap-history-heading">
       <div><h2>My slot-change requests</h2>
         <p className="muted">Requests to change one assigned lecture, tutorial or lab group, with their status and your Advisor's or Coordinator's response.</p></div>
       <button type="button" className="swap-history-refresh" onClick={refresh} disabled={loading}>Refresh requests</button>
+    </div>}
+    {canRequest && <div className="slot-request-action-bar">
+      <ActionButton type="button" className="primary slot-request-launch-btn" icon="plus" onClick={() => setFormOpen(true)}>
+        Request
+      </ActionButton>
+      {deadline && !Number.isNaN(deadline.getTime()) && <span className="slot-request-deadline-pill">
+        <Icon name="clock" size={13} />Closes {deadline.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
+      </span>}
     </div>}
     {loading && <LoadingIndicator label="Loading your slot-change requests" />}
     {!loading && error && <div role="alert" className="alert error">{error} <button type="button" onClick={refresh}>Try again</button></div>}
@@ -89,6 +120,43 @@ export default function SlotChangeRequests({ onError, onWithdrawn, embedded = fa
           withdrawing={withdrawingId === request.id} busy={Boolean(withdrawingId)} onWithdraw={withdraw}
           error={withdrawError.id === request.id ? withdrawError.message : ''} />)}</ul>}
     </>}
+
+    <dialog ref={formDialog} className="advising-detail-dialog advising-detail-dialog--compact" aria-label="Request a slot change"
+      onCancel={() => setFormOpen(false)}
+      onClick={event => { if (event.target === formDialog.current) setFormOpen(false); }}>
+      {formOpen && canRequest && <>
+        <header className="advising-dialog-header">
+          <div className="advising-dialog-title-wrap">
+            <div className="advising-dialog-pills">
+              <span className="advising-dialog-type-pill"><Icon name="swap" size={12} />Slot change</span>
+              {deadline && !Number.isNaN(deadline.getTime()) && <span className="advising-dialog-meta-pill">
+                Closes {deadline.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
+              </span>}
+            </div>
+            <h2>Request a slot change</h2>
+          </div>
+          <div className="advising-dialog-header-actions">
+            <ActionButton type="button" className="secondary advising-dialog-close" onClick={() => setFormOpen(false)} aria-label="Close slot change form">
+              <Icon name="close" size={16} />
+            </ActionButton>
+          </div>
+        </header>
+        <div className="advising-dialog-body">
+          <SlotChangeForm
+            key={`modal:${revision}`}
+            modal
+            slotChange={slotChange}
+            version={scheduleData.version}
+            onError={onError}
+            onCancel={() => setFormOpen(false)}
+            onSubmitted={() => {
+              setFormOpen(false);
+              refresh();
+            }}
+          />
+        </div>
+      </>}
+    </dialog>
   </section>;
 }
 
