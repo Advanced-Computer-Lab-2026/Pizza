@@ -30,6 +30,7 @@ const SubmittedGraduationPlans = lazy(() => import('./SubmittedGraduationPlans')
 const StudentExitExamRequests = lazy(() => import('./StudentExitExamRequests'));
 const MyGraduationPlan = lazy(() => import('./MyGraduationPlan'));
 const PendingWorkDashboard = lazy(() => import('./PendingWorkDashboard'));
+const AdminHomeDashboard = lazy(() => import('./AdminHomeDashboard'));
 const FinancialRecords = lazy(() => import('./FinancialRecords'));
 const ScheduleActivityHistory = lazy(() => import('./ScheduleActivityHistory'));
 const RecordsHub = lazy(() => import('./RecordsHub'));
@@ -1166,6 +1167,9 @@ function App() {
                 {profile.role === 'Coordinator' && <Suspense fallback={<LoadingIndicator label="Loading pending work" variant="page" />}>
                   <PendingWorkDashboard />
                 </Suspense>}
+                {profile.role === 'Administrator' && <Suspense fallback={<LoadingIndicator label="Loading overview" variant="page" />}>
+                  <AdminHomeDashboard onNavigate={navigateWorkspace} onError={handleError} />
+                </Suspense>}
               </WorkspaceOverview> : tab === 'profile' ? <MyProfileView profile={profile}
                 scheduleStatus={displayStatus(profile.student?.scheduleStatus)} scheduleClass={statusBadgeClass(profile.student?.scheduleStatus)}
                 standingClass={standingBadgeClass(profile.student?.academicStanding)} /> :
@@ -1210,260 +1214,260 @@ function App() {
     />
     ) :
 
-    tab === 'courses' ? (
-    <CourseCatalogueView
-      role={profile.role}
-      courses={courses}
-      visibleCourses={visibleCourses}
-      courseListLoading={courseListLoading}
-      busy={busy}
-      courseSearch={courseSearch}
-      setCourseSearch={setCourseSearch}
-      courseTypeFilter={courseTypeFilter}
-      setCourseTypeFilter={setCourseTypeFilter}
-      courseEditorOpen={courseEditorOpen}
-      setCourseEditorOpen={setCourseEditorOpen}
-      selectedCourse={selectedCourse}
-      setSelectedCourse={setSelectedCourse}
-      courseForm={courseForm}
-      setCourseForm={setCourseForm}
-      courseInvalidReason={courseInvalidReason}
-      onCreateCourse={createCourse}
-      onUpdateCourse={updateCourse}
-      onDeleteCourse={deleteCourse}
-      csvImportOpen={csvImportOpen}
-      setCsvImportOpen={setCsvImportOpen}
-      csvFile={csvFile}
-      setCsvFile={setCsvFile}
-      csvValidation={csvValidation}
-      setCsvValidation={setCsvValidation}
-      onValidateCsv={validateCourseCsv}
-      onImportCsv={importCoursesCsv}
-      onRefresh={loadCourses}
-      onOpenOfferings={() => { setTab('offerings'); setError(''); setNotice(''); }}
-      onCreateOffering={() => { setTab('createOffering'); setError(''); setNotice(''); }}
-      onClearFeedback={() => { setError(''); setNotice(''); }}
-    />
-    ) :
+                                tab === 'courses' ? (
+                                  <CourseCatalogueView
+                                    role={profile.role}
+                                    courses={courses}
+                                    visibleCourses={visibleCourses}
+                                    courseListLoading={courseListLoading}
+                                    busy={busy}
+                                    courseSearch={courseSearch}
+                                    setCourseSearch={setCourseSearch}
+                                    courseTypeFilter={courseTypeFilter}
+                                    setCourseTypeFilter={setCourseTypeFilter}
+                                    courseEditorOpen={courseEditorOpen}
+                                    setCourseEditorOpen={setCourseEditorOpen}
+                                    selectedCourse={selectedCourse}
+                                    setSelectedCourse={setSelectedCourse}
+                                    courseForm={courseForm}
+                                    setCourseForm={setCourseForm}
+                                    courseInvalidReason={courseInvalidReason}
+                                    onCreateCourse={createCourse}
+                                    onUpdateCourse={updateCourse}
+                                    onDeleteCourse={deleteCourse}
+                                    csvImportOpen={csvImportOpen}
+                                    setCsvImportOpen={setCsvImportOpen}
+                                    csvFile={csvFile}
+                                    setCsvFile={setCsvFile}
+                                    csvValidation={csvValidation}
+                                    setCsvValidation={setCsvValidation}
+                                    onValidateCsv={validateCourseCsv}
+                                    onImportCsv={importCoursesCsv}
+                                    onRefresh={loadCourses}
+                                    onOpenOfferings={() => { setTab('offerings'); setError(''); setNotice(''); }}
+                                    onCreateOffering={() => { setTab('createOffering'); setError(''); setNotice(''); }}
+                                    onClearFeedback={() => { setError(''); setNotice(''); }}
+                                  />
+                                ) :
 
-    <section className={activeStudent ? 'student-record-view' : 'student-management'}>
-      {!activeStudent && <section className="student-search-panel directory-search" role="search" aria-labelledby="student-search-title">
-        <div className="student-search-heading">
-          <h2 id="student-search-title"><label htmlFor="student-search-input">Find students</label></h2>
-          <span className="term-badge"><Icon name="calendar" size={14} />
-            {studentsTerm ? `${studentsTerm.season} ${studentsTerm.year} · ${studentsTerm.termCode}` : 'No current term'}
-          </span>
-        </div>
-        <form className="search-bar-row" onSubmit={event => {
-          event.preventDefault();
-          if (!busy) applyStudentFilters({ ...filters, search: studentSearchInput });
-        }}>
-          <div className="search-input-wrapper">
-            <Icon name="search" className="search-icon" size={18} />
-            <input
-              id="student-search-input"
-              className="search-input-field"
-              type="search"
-              placeholder="ID, name, or email"
-              value={studentSearchInput}
-              onChange={event => setStudentSearchInput(event.target.value)}
-            />
-            {(studentSearchInput || filters.search) && (
-              <ActionButton
-                type="button"
-                className="clear-search-btn"
-                aria-label="Clear search"
-                title="Clear search"
-                disabled={busy}
-                onClick={() => {
-                  setStudentSearchInput('');
-                  applyStudentFilters({ ...filters, search: '' });
-                }}
-              >
-                <Icon name="close" size={16} />
-              </ActionButton>
-            )}
-          </div>
-          <button type="submit" className="primary search-btn" disabled={busy}>Search</button>
-        </form>
-      </section>}
+                                  <section className={activeStudent ? 'student-record-view' : 'student-management'}>
+                                    {!activeStudent && <section className="student-search-panel directory-search" role="search" aria-labelledby="student-search-title">
+                                      <div className="student-search-heading">
+                                        <h2 id="student-search-title"><label htmlFor="student-search-input">Find students</label></h2>
+                                        <span className="term-badge"><Icon name="calendar" size={14} />
+                                          {studentsTerm ? `${studentsTerm.season} ${studentsTerm.year} · ${studentsTerm.termCode}` : 'No current term'}
+                                        </span>
+                                      </div>
+                                      <form className="search-bar-row" onSubmit={event => {
+                                        event.preventDefault();
+                                        if (!busy) applyStudentFilters({ ...filters, search: studentSearchInput });
+                                      }}>
+                                        <div className="search-input-wrapper">
+                                          <Icon name="search" className="search-icon" size={18} />
+                                          <input
+                                            id="student-search-input"
+                                            className="search-input-field"
+                                            type="search"
+                                            placeholder="ID, name, or email"
+                                            value={studentSearchInput}
+                                            onChange={event => setStudentSearchInput(event.target.value)}
+                                          />
+                                          {(studentSearchInput || filters.search) && (
+                                            <ActionButton
+                                              type="button"
+                                              className="clear-search-btn"
+                                              aria-label="Clear search"
+                                              title="Clear search"
+                                              disabled={busy}
+                                              onClick={() => {
+                                                setStudentSearchInput('');
+                                                applyStudentFilters({ ...filters, search: '' });
+                                              }}
+                                            >
+                                              <Icon name="close" size={16} />
+                                            </ActionButton>
+                                          )}
+                                        </div>
+                                        <button type="submit" className="primary search-btn" disabled={busy}>Search</button>
+                                      </form>
+                                    </section>}
 
-      {!activeStudent && <StudentDirectoryFilters groups={studentFilterGroups} quickFields={quickStudentFilters}
-        values={filters} directoryPath="/students" search={filters.search} busy={busy}
-        onApply={selected => applyStudentFilters({ ...filters, ...selected })} />}
+                                    {!activeStudent && <StudentDirectoryFilters groups={studentFilterGroups} quickFields={quickStudentFilters}
+                                      values={filters} directoryPath="/students" search={filters.search} busy={busy}
+                                      onApply={selected => applyStudentFilters({ ...filters, ...selected })} />}
 
-      {viewingStudentHistory ? (
-        // REQ 54: Coordinators may view any advising student's academic history.
-        <AcademicHistory key={activeStudent.student._id} path={'/academic-history/students/' + activeStudent.student._id} onError={handleError} showMandatoryCandidates />
-      ) : activeStudent ? (
-        <StudentProfileView record={activeStudent} headingRef={pageHeading} workflowStatus={displayStatus(activeStudent.student.workflowStatus)}
-          standingClass={standingBadgeClass(activeStudent.student.academicStanding)}
-          workflowClass={statusBadgeClass(activeStudent.student.workflowStatus)} scheduleActions={<>
-            <ActionButton type="button" className="secondary" icon="calendar" onClick={() => {
-              setScheduleStudentId(activeStudent.student.studentId); setTab('weeklySchedule'); setError(''); setNotice('');
-            }}>View weekly schedule</ActionButton>
-            {coordinatorAdvisingStudent && <>
-              <ActionButton type="button" className="secondary" icon="edit" onClick={() => {
-                setAdvisingDraftStudentId(activeStudent.student._id); setTab('advisingDraft'); setError(''); setNotice('');
-              }}>Edit draft schedule</ActionButton>
-              <ActionButton type="button" className="secondary" icon="book" onClick={() => setStudentHistoryOpen(true)}>View academic history</ActionButton>
-            </>}
-          </>}>
-          {activeStudent.student.studentType === 'Advising' && <AdvisingSummary studentId={activeStudent.student._id} />}
-          {coordinatorAdvisingStudent && (
-            <section className="student-profile-panel student-profile-management" aria-labelledby="student-advisor-assignment-title">
-              <h2 id="student-advisor-assignment-title">Advisor assignment</h2>
-              <form className="advisor-form" onSubmit={assignAdvisor}>
-                <label htmlFor="assignment-advisor">{activeStudent.student.assignedAdvisor ? 'Reassign advisor' : 'Assign advisor'}</label>
-                <div className="advisor-input-row">
-                  <select id="assignment-advisor" required disabled={busy} value={assignmentAdvisorId} onChange={event => setAssignmentAdvisorId(event.target.value)}>
-                    <option value="">Choose an active advisor</option>
-                    {advisors.filter(advisor => advisor.accountStatus === 'Active').map(advisor => <option key={advisor.id} value={advisor.id}>{advisor.fullName} — {advisor.email}</option>)}
-                  </select>
-                  <ActionButton className="primary" disabled={busy || !assignmentAdvisorId || assignmentAdvisorId === activeStudent.student.assignedAdvisor?._id}>
-                    {busy ? 'Saving…' : 'Save advisor assignment'}
-                  </ActionButton>
-                </div>
-                {!advisors.some(advisor => advisor.accountStatus === 'Active') && <p className="field-hint">Add an active advisor from the Advisors tab first.</p>}
-                <p className="field-hint">Reassignment preserves the student's schedule, requests, plans and advisor history.</p>
-              </form>
-            </section>
-          )}
-          {profile.role === 'Administrator' && (
-            <section className="student-profile-panel student-profile-management" aria-labelledby="student-account-access-title">
-              <h2 id="student-account-access-title">Account access</h2>
-              <ActionButton
-                id="toggle-account-status-btn"
-                className={activeStudent.user.accountStatus === 'Active' ? 'danger' : 'primary'}
-                disabled={busy}
-                onClick={() => toggleAccountStatus(activeStudent.user.id, activeStudent.user.accountStatus)}
-              >
-                {activeStudent.user.accountStatus === 'Active' ? 'Deactivate account' : 'Activate account'}
-              </ActionButton>
-              <p className="field-hint">
-                {activeStudent.user.accountStatus === 'Active'
-                  ? 'Deactivating prevents login but preserves all academic, scheduling and audit history.'
-                  : 'Activating allows the user to log in again.'}
-              </p>
-            </section>
-          )}
-          {activeStudent.student.studentType === 'Advising' && canAccessPage(profile, 'scheduleActivity') &&
-            <Suspense fallback={<LoadingIndicator label="Loading schedule activity" />}>
-              <ScheduleActivityHistory key={activeStudent.student._id} studentId={activeStudent.student._id} showFilters={false} />
-            </Suspense>}
-        </StudentProfileView>
-      ) : (
-        <section className="student-results" aria-labelledby="student-results-title" aria-busy={busy}>
-          <div className="student-results-heading">
-            <h2 id="student-results-title">Results</h2>
-            {busy ? <LoadingIndicator label="Loading students" variant="inline" /> :
-              <span className="results-count-badge" role="status">{students.length} {students.length === 1 ? 'student' : 'students'} shown</span>}
-          </div>
-          {students.length > 0 && <>
-            <p className="student-results-scroll-hint">Scroll for more columns</p>
-            <div className="student-directory" tabIndex={0} role="region" aria-label="Student results table">
-              <table className="student-table">
-                <thead>
-                  <tr>
-                    <th scope="col" className="student-identity-column">Student</th>
-                    <th scope="col">Type</th>
-                    <th scope="col">Major</th>
-                    <th scope="col">Semester</th>
-                    <th scope="col">Standing</th>
-                    <th scope="col">Assigned Advisor</th>
-                    <th scope="col">Workflow Status</th>
-                    <th scope="col">Blocking Step</th>
-                    <th scope="col">Last Update</th>
-                    <th scope="col">Account</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {students.map(s => (
-                    <tr key={s._id}>
-                      <td className="student-identity-column">
-                        <div className="student-identity">
-                          <ActionButton type="button" className="student-link" disabled={busy} onClick={() => selectStudent(s._id)}
-                            aria-label={`Open details for ${s.user.fullName} (${s.studentId})`}>
-                            {s.user.fullName}<Icon name="chevron" size={13} />
-                          </ActionButton>
-                          <span className="student-id-pill">{s.studentId}</span>
-                          <a className="email-link" href={'mailto:' + s.user.email}>{s.user.email}</a>
-                        </div>
-                      </td>
-                      <td>
-                        <span className={`status-badge ${s.studentType === 'Advising' ? 'badge-type-advising' : 'badge-type-normal'}`}>
-                          {s.studentType}
-                        </span>
-                      </td>
-                      <td><span className="major-tag">{s.major}</span></td>
-                      <td>{s.currentSemester != null ? `Sem ${s.currentSemester}` : '—'}</td>
-                      <td>
-                        <span className={`status-badge ${standingBadgeClass(s.academicStanding)}`}>
-                          {s.academicStanding || 'Good'}
-                        </span>
-                      </td>
-                      <td>
-                        {s.studentType === 'Advising' ? (
-                          s.assignedAdvisor?.fullName ? (
-                            <div className="advisor-cell">
-                              <span className="advisor-name">{s.assignedAdvisor.fullName}</span>
-                              <span className="advisor-email">{s.assignedAdvisor.email}</span>
-                            </div>
-                          ) : (
-                            <span className="unassigned-text">Not assigned</span>
-                          )
-                        ) : (
-                          <span className="muted">Not applicable</span>
-                        )}
-                      </td>
-                      <td>
-                        <span className={`status-badge ${statusBadgeClass(s.workflowStatus)}`}>
-                          {displayStatus(s.workflowStatus)}
-                        </span>
-                      </td>
-                      <td>
-                        {s.blockingStep ? (
-                          <span className="blocking-step-badge">{s.blockingStep}</span>
-                        ) : (
-                          <span className="muted">None</span>
-                        )}
-                      </td>
-                      <td>
-                        <time dateTime={s.lastUpdatedAt || undefined}>
-                          {s.lastUpdatedAt ? new Date(s.lastUpdatedAt).toLocaleString('en-GB') : 'Not recorded'}
-                        </time>
-                      </td>
-                      <td>
-                        <span className={`status-badge ${s.user.accountStatus === 'Active' ? 'badge-active' : 'badge-inactive'}`}>
-                          {s.user.accountStatus}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </>}
-          {!students.length && !busy && (
-            <div className="empty">
-              <h3>No students found</h3>
-              <p>No students match your search query or selected filter criteria.</p>
-              <ActionButton type="button" className="secondary empty-reset-btn" onClick={handleClearFilters}>
-                Reset Filters & Search
-              </ActionButton>
-            </div>
-          )}
-          {studentCursor && (
-            <div className="load-more-container">
-              <ActionButton className="secondary" disabled={busy} onClick={() => loadStudents(studentCursor)}>
-                Load More Students
-              </ActionButton>
-            </div>
-          )}
-        </section>
-      )}
-    </section>}
-  </Suspense>
+                                    {viewingStudentHistory ? (
+                                      // REQ 54: Coordinators may view any advising student's academic history.
+                                      <AcademicHistory key={activeStudent.student._id} path={'/academic-history/students/' + activeStudent.student._id} onError={handleError} showMandatoryCandidates />
+                                    ) : activeStudent ? (
+                                      <StudentProfileView record={activeStudent} headingRef={pageHeading} workflowStatus={displayStatus(activeStudent.student.workflowStatus)}
+                                        standingClass={standingBadgeClass(activeStudent.student.academicStanding)}
+                                        workflowClass={statusBadgeClass(activeStudent.student.workflowStatus)} scheduleActions={<>
+                                          <ActionButton type="button" className="secondary" icon="calendar" onClick={() => {
+                                            setScheduleStudentId(activeStudent.student.studentId); setTab('weeklySchedule'); setError(''); setNotice('');
+                                          }}>View weekly schedule</ActionButton>
+                                          {coordinatorAdvisingStudent && <>
+                                            <ActionButton type="button" className="secondary" icon="edit" onClick={() => {
+                                              setAdvisingDraftStudentId(activeStudent.student._id); setTab('advisingDraft'); setError(''); setNotice('');
+                                            }}>Edit draft schedule</ActionButton>
+                                            <ActionButton type="button" className="secondary" icon="book" onClick={() => setStudentHistoryOpen(true)}>View academic history</ActionButton>
+                                          </>}
+                                        </>}>
+                                        {activeStudent.student.studentType === 'Advising' && <AdvisingSummary studentId={activeStudent.student._id} />}
+                                        {coordinatorAdvisingStudent && (
+                                          <section className="student-profile-panel student-profile-management" aria-labelledby="student-advisor-assignment-title">
+                                            <h2 id="student-advisor-assignment-title">Advisor assignment</h2>
+                                            <form className="advisor-form" onSubmit={assignAdvisor}>
+                                              <label htmlFor="assignment-advisor">{activeStudent.student.assignedAdvisor ? 'Reassign advisor' : 'Assign advisor'}</label>
+                                              <div className="advisor-input-row">
+                                                <select id="assignment-advisor" required disabled={busy} value={assignmentAdvisorId} onChange={event => setAssignmentAdvisorId(event.target.value)}>
+                                                  <option value="">Choose an active advisor</option>
+                                                  {advisors.filter(advisor => advisor.accountStatus === 'Active').map(advisor => <option key={advisor.id} value={advisor.id}>{advisor.fullName} — {advisor.email}</option>)}
+                                                </select>
+                                                <ActionButton className="primary" disabled={busy || !assignmentAdvisorId || assignmentAdvisorId === activeStudent.student.assignedAdvisor?._id}>
+                                                  {busy ? 'Saving…' : 'Save advisor assignment'}
+                                                </ActionButton>
+                                              </div>
+                                              {!advisors.some(advisor => advisor.accountStatus === 'Active') && <p className="field-hint">Add an active advisor from the Advisors tab first.</p>}
+                                              <p className="field-hint">Reassignment preserves the student's schedule, requests, plans and advisor history.</p>
+                                            </form>
+                                          </section>
+                                        )}
+                                        {profile.role === 'Administrator' && (
+                                          <section className="student-profile-panel student-profile-management" aria-labelledby="student-account-access-title">
+                                            <h2 id="student-account-access-title">Account access</h2>
+                                            <ActionButton
+                                              id="toggle-account-status-btn"
+                                              className={activeStudent.user.accountStatus === 'Active' ? 'danger' : 'primary'}
+                                              disabled={busy}
+                                              onClick={() => toggleAccountStatus(activeStudent.user.id, activeStudent.user.accountStatus)}
+                                            >
+                                              {activeStudent.user.accountStatus === 'Active' ? 'Deactivate account' : 'Activate account'}
+                                            </ActionButton>
+                                            <p className="field-hint">
+                                              {activeStudent.user.accountStatus === 'Active'
+                                                ? 'Deactivating prevents login but preserves all academic, scheduling and audit history.'
+                                                : 'Activating allows the user to log in again.'}
+                                            </p>
+                                          </section>
+                                        )}
+                                        {activeStudent.student.studentType === 'Advising' && canAccessPage(profile, 'scheduleActivity') &&
+                                          <Suspense fallback={<LoadingIndicator label="Loading schedule activity" />}>
+                                            <ScheduleActivityHistory key={activeStudent.student._id} studentId={activeStudent.student._id} showFilters={false} />
+                                          </Suspense>}
+                                      </StudentProfileView>
+                                    ) : (
+                                      <section className="student-results" aria-labelledby="student-results-title" aria-busy={busy}>
+                                        <div className="student-results-heading">
+                                          <h2 id="student-results-title">Results</h2>
+                                          {busy ? <LoadingIndicator label="Loading students" variant="inline" /> :
+                                            <span className="results-count-badge" role="status">{students.length} {students.length === 1 ? 'student' : 'students'} shown</span>}
+                                        </div>
+                                        {students.length > 0 && <>
+                                          <p className="student-results-scroll-hint">Scroll for more columns</p>
+                                          <div className="student-directory" tabIndex={0} role="region" aria-label="Student results table">
+                                            <table className="student-table">
+                                              <thead>
+                                                <tr>
+                                                  <th scope="col" className="student-identity-column">Student</th>
+                                                  <th scope="col">Type</th>
+                                                  <th scope="col">Major</th>
+                                                  <th scope="col">Semester</th>
+                                                  <th scope="col">Standing</th>
+                                                  <th scope="col">Assigned Advisor</th>
+                                                  <th scope="col">Workflow Status</th>
+                                                  <th scope="col">Blocking Step</th>
+                                                  <th scope="col">Last Update</th>
+                                                  <th scope="col">Account</th>
+                                                </tr>
+                                              </thead>
+                                              <tbody>
+                                                {students.map(s => (
+                                                  <tr key={s._id}>
+                                                    <td className="student-identity-column">
+                                                      <div className="student-identity">
+                                                        <ActionButton type="button" className="student-link" disabled={busy} onClick={() => selectStudent(s._id)}
+                                                          aria-label={`Open details for ${s.user.fullName} (${s.studentId})`}>
+                                                          {s.user.fullName}<Icon name="chevron" size={13} />
+                                                        </ActionButton>
+                                                        <span className="student-id-pill">{s.studentId}</span>
+                                                        <a className="email-link" href={'mailto:' + s.user.email}>{s.user.email}</a>
+                                                      </div>
+                                                    </td>
+                                                    <td>
+                                                      <span className={`status-badge ${s.studentType === 'Advising' ? 'badge-type-advising' : 'badge-type-normal'}`}>
+                                                        {s.studentType}
+                                                      </span>
+                                                    </td>
+                                                    <td><span className="major-tag">{s.major}</span></td>
+                                                    <td>{s.currentSemester != null ? `Sem ${s.currentSemester}` : '—'}</td>
+                                                    <td>
+                                                      <span className={`status-badge ${standingBadgeClass(s.academicStanding)}`}>
+                                                        {s.academicStanding || 'Good'}
+                                                      </span>
+                                                    </td>
+                                                    <td>
+                                                      {s.studentType === 'Advising' ? (
+                                                        s.assignedAdvisor?.fullName ? (
+                                                          <div className="advisor-cell">
+                                                            <span className="advisor-name">{s.assignedAdvisor.fullName}</span>
+                                                            <span className="advisor-email">{s.assignedAdvisor.email}</span>
+                                                          </div>
+                                                        ) : (
+                                                          <span className="unassigned-text">Not assigned</span>
+                                                        )
+                                                      ) : (
+                                                        <span className="muted">Not applicable</span>
+                                                      )}
+                                                    </td>
+                                                    <td>
+                                                      <span className={`status-badge ${statusBadgeClass(s.workflowStatus)}`}>
+                                                        {displayStatus(s.workflowStatus)}
+                                                      </span>
+                                                    </td>
+                                                    <td>
+                                                      {s.blockingStep ? (
+                                                        <span className="blocking-step-badge">{s.blockingStep}</span>
+                                                      ) : (
+                                                        <span className="muted">None</span>
+                                                      )}
+                                                    </td>
+                                                    <td>
+                                                      <time dateTime={s.lastUpdatedAt || undefined}>
+                                                        {s.lastUpdatedAt ? new Date(s.lastUpdatedAt).toLocaleString('en-GB') : 'Not recorded'}
+                                                      </time>
+                                                    </td>
+                                                    <td>
+                                                      <span className={`status-badge ${s.user.accountStatus === 'Active' ? 'badge-active' : 'badge-inactive'}`}>
+                                                        {s.user.accountStatus}
+                                                      </span>
+                                                    </td>
+                                                  </tr>
+                                                ))}
+                                              </tbody>
+                                            </table>
+                                          </div>
+                                        </>}
+                                        {!students.length && !busy && (
+                                          <div className="empty">
+                                            <h3>No students found</h3>
+                                            <p>No students match your search query or selected filter criteria.</p>
+                                            <ActionButton type="button" className="secondary empty-reset-btn" onClick={handleClearFilters}>
+                                              Reset Filters & Search
+                                            </ActionButton>
+                                          </div>
+                                        )}
+                                        {studentCursor && (
+                                          <div className="load-more-container">
+                                            <ActionButton className="secondary" disabled={busy} onClick={() => loadStudents(studentCursor)}>
+                                              Load More Students
+                                            </ActionButton>
+                                          </div>
+                                        )}
+                                      </section>
+                                    )}
+                                  </section>}
+        </Suspense>
       </section >
     </main >}
   </div >;
