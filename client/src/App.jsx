@@ -58,7 +58,7 @@ const pageTitles = {
   home: 'Home',
   profile: 'My profile', weeklySchedule: 'Weekly schedule', wallet: 'Finances',
   registeredCourses: 'Registered courses', swaps: 'Swaps',
-  academicHistory: 'My academic history', schedulingPreferences: 'Scheduling preferences',
+  academicHistory: 'Academic History', schedulingPreferences: 'Scheduling preferences',
   advisingRequests: 'Requests', advisingStudents: 'Advising students', advisingDraft: 'Advising draft schedule',
   notifications: 'Notifications', academicTerms: 'Academic terms', courses: 'Course catalogue',
   createOffering: 'Create course offering', offerings: 'Course offerings',

@@ -5,7 +5,7 @@ const pages = [
   { tab: 'registeredCourses', label: 'Registered courses', icon: 'book', normalOnly: true },
   { tab: 'swaps', label: 'Swaps', icon: 'swap', normalOnly: true },
   { tab: 'wallet', label: 'Finances', icon: 'wallet', advisingOnly: true },
-  { tab: 'academicHistory', label: 'My academic history', icon: 'book', advisingOnly: true },
+  { tab: 'academicHistory', label: 'Academic History', icon: 'book', advisingOnly: true },
   { tab: 'schedulingPreferences', label: 'Scheduling preferences', icon: 'clock', advisingOnly: true },
   { tab: 'myExitExams', label: 'My exit-exam requests', icon: 'book', advisingOnly: true },
   { tab: 'myGraduationPlan', label: 'My graduation plan', icon: 'book', advisingOnly: true },
