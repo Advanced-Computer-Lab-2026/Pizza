@@ -176,7 +176,7 @@ export function paymentReturnRequest(search = window.location.search) {
 1. Clone the repository and open a terminal in its root directory.
 
    ```sh
-   git clone <repository-url>
+   git clone https://github.com/Advanced-Computer-Lab-2026/Pizza.git
    cd <repository-directory>
    ```
 
