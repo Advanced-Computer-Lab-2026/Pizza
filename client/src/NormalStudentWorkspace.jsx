@@ -22,12 +22,11 @@ function NormalStudentHome({ profile, onNavigate, scheduleStatus, request }) {
   const registration = data?.schedule?.registeredCourses;
   const courseCount = registration?.courses?.length ?? 0;
   const totalCredits = registration?.totalCreditHours;
-  const coursesTarget = profile.student?.studentType === 'Advising' ? 'weeklySchedule' : 'registeredCourses';
   return <WorkspaceOverview profile={profile} onNavigate={onNavigate} date={date}
     currentTerm={data?.term || data?.schedule?.term}
     scheduleSummary={<TodaySchedule request={request} date={date} />}>
     <div className="admin-kpi-grid admin-kpi-grid--two" role="list" aria-label="Student metrics" style={{ marginTop: 16, marginBottom: 16 }}>
-      <button type="button" className="admin-kpi-card admin-kpi-card--schwarz" onClick={() => onNavigate(coursesTarget)}>
+      <button type="button" className="admin-kpi-card admin-kpi-card--schwarz" onClick={() => onNavigate('registeredCourses')}>
         <span className="admin-kpi-icon"><Icon name="book" size={20} /></span>
         <div>
           <strong>{request.loading ? '—' : courseCount}</strong>

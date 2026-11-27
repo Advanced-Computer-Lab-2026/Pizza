@@ -1131,7 +1131,7 @@ function App() {
         ]} /></div>}
 
         <Suspense fallback={<LoadingIndicator label="Loading this page" variant="page" />}>
-          {(normalStudent && ['home', 'registeredCourses', 'swaps'].includes(tab)) || (profile.role === 'Student' && tab === 'home') ? <NormalStudentWorkspace key={profile.id} page={tab}
+          {(normalStudent && ['home', 'registeredCourses', 'swaps'].includes(tab)) || (profile.role === 'Student' && ['home', 'registeredCourses'].includes(tab)) ? <NormalStudentWorkspace key={profile.id} page={tab}
             profile={profile} onNavigate={navigateWorkspace} onError={handleError} formatScheduleStatus={displayStatus} /> :
             tab === 'myExitExams' && canAccessPage(profile, tab) ? <StudentExitExamRequests key={profile.id} onError={handleError} onBack={() => setTab('home')} /> :
               tab === 'myGraduationPlan' && canAccessPage(profile, tab) ? <MyGraduationPlan key={profile.id} onError={handleError} onBack={() => setTab('home')} /> :

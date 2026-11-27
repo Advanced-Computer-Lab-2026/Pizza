@@ -2,7 +2,7 @@ const staff = ['Administrator', 'Coordinator'];
 const pages = [
   { tab: 'home', label: 'Home', icon: 'home', roles: ['Student', 'Advisor', ...staff] },
   { tab: 'weeklySchedule', label: 'Weekly schedules', studentLabel: 'My weekly schedule', icon: 'calendar', roles: ['Student', 'Advisor', ...staff], excludeNormal: true },
-  { tab: 'registeredCourses', label: 'Registered courses', icon: 'book', normalOnly: true },
+  { tab: 'registeredCourses', label: 'Registered courses', icon: 'book', roles: ['Student'] },
   { tab: 'swaps', label: 'Swaps', icon: 'swap', normalOnly: true },
   { tab: 'wallet', label: 'Finances', icon: 'wallet', advisingOnly: true },
   { tab: 'academicHistory', label: 'Academic History', icon: 'book', advisingOnly: true },
