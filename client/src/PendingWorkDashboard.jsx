@@ -1,28 +1,127 @@
 import LoadingIndicator from './ui/LoadingIndicator';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import ActionButton from './ui/ActionButton';
 import Icon from './ui/Icon';
 import { localDateLabel, pendingWorkViewState, requestTypeLabel, workflowStatusLabel } from './pendingWorkDashboardState';
 import './PendingWorkDashboard.css';
 
-export default function PendingWorkDashboard() {
-  const [result, setResult] = useState({ data: null, loading: true, error: '' });
-  const [refresh, setRefresh] = useState(0);
-  useEffect(() => {
-    let active = true;
-    api('/pending-work-dashboard').then(data => {
-      if (active) setResult({ data, loading: false, error: '' });
-    }).catch(error => {
-      if (active) setResult(current => ({ ...current, loading: false, error: error.message }));
-    });
-    return () => { active = false; };
-  }, [refresh]);
+const AUTO_REFRESH_MS = 30_000;
 
-  const refreshDashboard = () => {
-    setResult(current => ({ ...current, loading: true, error: '' }));
-    setRefresh(value => value + 1);
+function mergeSubmittedGraduationPlans(dashboard, submittedPlans) {
+  if (!dashboard) return dashboard;
+  const plans = (submittedPlans || []).filter(plan => plan?.status === 'Submitted');
+  if (!plans.length) return dashboard;
+
+  const studentById = new Map();
+  const studentByCode = new Map();
+  for (const group of dashboard.studentGroups || []) {
+    for (const student of group.students || []) {
+      if (student.id) studentById.set(student.id, student);
+      if (student.studentId) studentByCode.set(student.studentId, student);
+    }
+  }
+
+  const planGroups = new Map();
+  for (const plan of plans) {
+    const matched = studentById.get(plan.student?.id) || studentByCode.get(plan.student?.studentId);
+    const advisor = matched?.assignedAdvisor || (plan.advisor ? { id: plan.advisor.id || '', fullName: plan.advisor.fullName } : null);
+    const student = matched || {
+      id: plan.student?.id || '',
+      studentId: plan.student?.studentId || '',
+      fullName: plan.student?.fullName || plan.student?.user?.fullName || null,
+      studentType: 'Advising',
+      assignedAdvisor: advisor
+    };
+    const key = `Advising\u0000GraduationPlan\u0000${advisor?.id || ''}`;
+    if (!planGroups.has(key)) {
+      planGroups.set(key, {
+        studentType: 'Advising',
+        requestType: 'GraduationPlan',
+        advisor,
+        requests: []
+      });
+    }
+    planGroups.get(key).requests.push({
+      student,
+      request: {
+        id: `grad-plan-${plan.id}`,
+        requestType: 'GraduationPlan',
+        status: plan.status,
+        submittedAt: plan.submittedAt || null,
+        courseCount: Number.isFinite(plan.courseCount) ? plan.courseCount : null
+      }
+    });
+  }
+
+  const combinedGroups = [...(dashboard.requestGroups || []), ...planGroups.values()].sort(
+    (a, b) =>
+      a.studentType.localeCompare(b.studentType) ||
+      a.requestType.localeCompare(b.requestType) ||
+      (a.advisor?.fullName || '').localeCompare(b.advisor?.fullName || '')
+  );
+
+  return {
+    ...dashboard,
+    requestGroups: combinedGroups,
+    totals: {
+      ...dashboard.totals,
+      requests: (dashboard.totals?.requests || 0) + plans.length
+    }
   };
+}
+
+export default function PendingWorkDashboard({ onNavigate }) {
+  const [result, setResult] = useState({ data: null, loading: true, error: '', updatedAt: null });
+  const inFlight = useRef(false);
+  const mounted = useRef(true);
+
+  const loadDashboard = useCallback(async ({ silent = false } = {}) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    if (!silent) {
+      setResult(current => ({ ...current, loading: true, error: '' }));
+    }
+    try {
+      const [dashboard, submitted] = await Promise.all([
+        api('/pending-work-dashboard'),
+        api('/submitted-graduation-plans?status=Submitted').catch(() => ({ plans: [] }))
+      ]);
+      if (!mounted.current) return;
+      const merged = mergeSubmittedGraduationPlans(dashboard, submitted?.plans);
+      setResult({ data: merged, loading: false, error: '', updatedAt: new Date() });
+    } catch (error) {
+      if (!mounted.current) return;
+      setResult(current => ({ ...current, loading: false, error: error.message }));
+    } finally {
+      inFlight.current = false;
+    }
+  }, []);
+
+  useEffect(() => {
+    mounted.current = true;
+    loadDashboard();
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') loadDashboard({ silent: true });
+    };
+    const handleFocus = () => loadDashboard({ silent: true });
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('focus', handleFocus);
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') loadDashboard({ silent: true });
+    }, AUTO_REFRESH_MS);
+
+    return () => {
+      mounted.current = false;
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('focus', handleFocus);
+      window.clearInterval(interval);
+    };
+  }, [loadDashboard]);
+
+  const refreshDashboard = () => loadDashboard({ silent: false });
 
   const view = pendingWorkViewState(result);
   return <section className="pending-work-dashboard" aria-label="Coordinator pending-work dashboard" aria-busy={result.loading}>
@@ -30,8 +129,11 @@ export default function PendingWorkDashboard() {
       <div><h2>Pending work</h2><p>Current-term student status, blockers, and requests.</p></div>
       <div className="pending-work-tools">
         {result.data?.term && <p className="pending-work-term" role="status">{result.data.term.season} {result.data.term.year} · {result.data.term.termCode}</p>}
-        <ActionButton type="button" className="secondary" disabled={result.loading}
-          onClick={refreshDashboard}>Refresh</ActionButton>
+        {result.updatedAt && <span className="pending-work-updated" title="Automatically refreshes every 30 seconds and when returning to this tab">
+          Updated {result.updatedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+        </span>}
+        <ActionButton type="button" className="secondary" icon="refresh" disabled={result.loading}
+          onClick={refreshDashboard}>{result.loading ? 'Refreshing…' : 'Refresh'}</ActionButton>
       </div>
     </header>
     <div className="pending-work-body">
@@ -68,7 +170,12 @@ export default function PendingWorkDashboard() {
             </section>)}
         </section>
         <section aria-labelledby="pending-work-requests-title">
-          <h3 id="pending-work-requests-title">Requests awaiting action and completed group swaps</h3>
+          <div className="pending-work-section-head">
+            <h3 id="pending-work-requests-title">Requests awaiting action and completed group swaps</h3>
+            {onNavigate && <ActionButton type="button" className="secondary" icon="inbox" onClick={() => onNavigate('advisingRequests')}>
+              Review requests
+            </ActionButton>}
+          </div>
           {!result.data.requestGroups.length ? <div className="empty"><h4>No requests to review</h4><p>There are no open or completed group swaps or advising requests awaiting action.</p></div> :
             result.data.requestGroups.map(group => <section className="pending-work-group" key={`${group.studentType}:${group.requestType}:${group.advisor?.id || 'unassigned'}`}>
               <h4>{group.studentType} · {requestTypeLabel(group.requestType)} · {group.advisor?.fullName || 'No assigned Advisor'}</h4>
@@ -82,6 +189,7 @@ export default function PendingWorkDashboard() {
                   {request.courses?.filter(course => course.courseCode).map(course => <span key={course.courseCode}>{course.courseCode} — {course.title}{course.hours !== null ? ` · ${course.hours} hours` : ''}</span>)}
                   {request.componentType && <span>{request.componentType}</span>}
                   {request.settlementStatus && <span>Settlement: {request.settlementStatus}</span>}
+                  {Number.isFinite(request.courseCount) && <span>{request.courseCount} {request.courseCount === 1 ? 'planned course' : 'planned courses'}</span>}
                 </div><time dateTime={request.submittedAt || undefined}>Submitted {localDateLabel(request.submittedAt)}</time>
               </li>)}</ul>
             </section>)}

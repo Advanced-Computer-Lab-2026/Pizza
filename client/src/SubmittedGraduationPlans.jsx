@@ -13,8 +13,9 @@ import './SubmittedGraduationPlans.css';
 
 const emptyFilters = { status: '', advisor: '', from: '', through: '' };
 const formatDate = value => value ? new Date(value).toLocaleString('en-GB') : 'Not recorded';
-const studentName = student => student?.fullName || student?.user?.fullName;
-const studentLabel = student => [studentName(student), student?.studentId]
+const studentName = (student, names) =>
+  student?.fullName || student?.user?.fullName || (student?.id ? names?.[student.id] : '') || '';
+const studentLabel = (student, names) => [studentName(student, names), student?.studentId]
   .filter(Boolean).join(' · ') || 'Student details unavailable';
 const termLabel = term => term
   ? [term.termCode, [term.season, term.year].filter(Boolean).join(' ')].filter(Boolean).join(' · ') || 'Term details unavailable'
@@ -70,6 +71,8 @@ export default function SubmittedGraduationPlans({ role, onError }) {
   const [decisionError, setDecisionError] = useState('');
   const [decisionNotice, setDecisionNotice] = useState(null);
   const [decisionOutcome, setDecisionOutcome] = useState(null);
+  const [studentNames, setStudentNames] = useState({});
+  const fetchedStudentIds = useRef(new Set());
   const decisionInFlight = useRef(false);
   const listGeneration = useRef(0);
   const detailsDialog = useRef(null);
@@ -148,6 +151,36 @@ export default function SubmittedGraduationPlans({ role, onError }) {
     return () => { active = false; };
   }, [selectedId, detailRevision, onError]);
 
+  useEffect(() => {
+    if (role !== 'Coordinator' && role !== 'Advisor') return undefined;
+    const fetchedIds = fetchedStudentIds.current;
+    const candidates = [...plans.map(plan => plan.student), details?.student].filter(Boolean);
+    const missingIds = [...new Set(
+      candidates
+        .filter(student => student?.id && !student.fullName && !student.user?.fullName && !fetchedIds.has(student.id))
+        .map(student => student.id)
+    )];
+    if (!missingIds.length) return undefined;
+    missingIds.forEach(id => fetchedIds.add(id));
+    let active = true;
+    let completed = false;
+    const endpointPrefix = role === 'Coordinator' ? '/students/' : '/advising-students/';
+    Promise.all(missingIds.map(id =>
+      api(endpointPrefix + encodeURIComponent(id))
+        .then(data => [id, data?.user?.fullName || data?.student?.user?.fullName || data?.student?.fullName || ''])
+        .catch(() => [id, ''])
+    )).then(entries => {
+      completed = true;
+      if (!active) return;
+      const resolved = Object.fromEntries(entries.filter(([, name]) => Boolean(name)));
+      if (Object.keys(resolved).length) setStudentNames(current => ({ ...current, ...resolved }));
+    });
+    return () => {
+      active = false;
+      if (!completed) missingIds.forEach(id => fetchedIds.delete(id));
+    };
+  }, [plans, details, role]);
+
   function resetListForCriteriaChange() {
     listGeneration.current += 1;
     setPlans([]);
@@ -204,7 +237,7 @@ export default function SubmittedGraduationPlans({ role, onError }) {
     try {
       const action = status === 'Accepted' ? 'Accept' : 'Reject';
       const confirmed = await askToConfirm(
-        `${action} the submitted graduation plan for ${studentLabel(details.student)}?${status === 'Rejected' ? ' It will return to its creating Advisor as a private draft.' : ''}`,
+        `${action} the submitted graduation plan for ${studentLabel(details.student, studentNames)}?${status === 'Rejected' ? ' It will return to its creating Advisor as a private draft.' : ''}`,
         { title: `${action} graduation plan`, confirmLabel: `${action} plan`, cancelLabel: 'Keep submitted plan', destructive: status === 'Rejected' }
       );
       if (!confirmed) return;
@@ -317,14 +350,17 @@ export default function SubmittedGraduationPlans({ role, onError }) {
       <div className="advising-students-scroll" tabIndex={0} role="region" aria-label="Submitted graduation plans table">
         <table className="student-table submitted-plans-table">
           <thead><tr><th scope="col">Student</th><th scope="col">Advisor</th><th scope="col">Submitted</th><th scope="col">Status</th><th scope="col">Details</th></tr></thead>
-          <tbody>{plans.map(plan => <tr key={plan.id}>
-            <td><strong>{studentName(plan.student) || 'Student details unavailable'}</strong>
-              {plan.student?.studentId && <span className="submitted-plan-student-id">{plan.student.studentId}</span>}</td>
-            <td>{plan.advisor?.fullName || 'Advisor details unavailable'}</td>
-            <td><time dateTime={plan.submittedAt}>{formatDate(plan.submittedAt)}</time></td>
-            <td><PlanStatus status={plan.status} /></td>
-            <td><ActionButton type="button" className="secondary" onClick={() => openPlan(plan.id)}>Open plan</ActionButton></td>
-          </tr>)}</tbody>
+          <tbody>{plans.map(plan => {
+            const name = studentName(plan.student, studentNames);
+            return <tr key={plan.id}>
+              <td><strong>{name || plan.student?.studentId || 'Student details unavailable'}</strong>
+                {name && plan.student?.studentId && <span className="submitted-plan-student-id">{plan.student.studentId}</span>}</td>
+              <td>{plan.advisor?.fullName || 'Advisor details unavailable'}</td>
+              <td><time dateTime={plan.submittedAt}>{formatDate(plan.submittedAt)}</time></td>
+              <td><PlanStatus status={plan.status} /></td>
+              <td><ActionButton type="button" className="secondary" onClick={() => openPlan(plan.id)}>Open plan</ActionButton></td>
+            </tr>;
+          })}</tbody>
         </table>
       </div>
     </>}
@@ -346,8 +382,8 @@ export default function SubmittedGraduationPlans({ role, onError }) {
               {details?.status && <span className="advising-dialog-status" data-status={details.status}>{details.status}</span>}
             </div>
             <h2>
-              <span>{details ? studentName(details.student) || 'Graduation plan details' : 'Graduation plan details'}</span>
-              {details?.student?.studentId && <span className="advising-dialog-student-id">{details.student.studentId}</span>}
+              <span>{details ? studentName(details.student, studentNames) || details.student?.studentId || 'Graduation plan details' : 'Graduation plan details'}</span>
+              {details && studentName(details.student, studentNames) && details.student?.studentId && <span className="advising-dialog-student-id">{details.student.studentId}</span>}
             </h2>
           </div>
           <div className="advising-dialog-header-actions">
@@ -371,7 +407,7 @@ export default function SubmittedGraduationPlans({ role, onError }) {
           </div>}
           {details && <>
             <dl className="advising-detail-grid">
-              <div><dt>Student</dt><dd>{studentName(details.student) || 'Unavailable'}{details.student?.studentId && <small>{details.student.studentId}</small>}</dd></div>
+              <div><dt>Student</dt><dd>{studentName(details.student, studentNames) || details.student?.studentId || 'Unavailable'}{studentName(details.student, studentNames) && details.student?.studentId && <small>{details.student.studentId}</small>}</dd></div>
               <div><dt>Requesting Advisor</dt><dd>{details.advisor?.fullName || 'Advisor details unavailable'}</dd></div>
               <div><dt>Submitted</dt><dd><time dateTime={details.submittedAt}>{formatDate(details.submittedAt)}</time></dd></div>
               <div className="advising-detail-highlight"><dt>Assigned courses</dt><dd>{details.courseCount ?? 0}</dd></div>

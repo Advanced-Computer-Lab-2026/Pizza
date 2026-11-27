@@ -1166,7 +1166,7 @@ function App() {
                         role={profile.role} studentId={scheduleStudentId} onError={handleError} onBack={scheduleStudentId ? () => setTab(profile.role === 'Advisor' ? 'advisingStudents' : 'students') : undefined} /> : tab === 'createOffering' ? <CourseOfferingCreate draftOwner={profile.id} onError={handleError} onCancel={() => { setTab('courses'); loadCourses(); }} /> : tab === 'offerings' ? <CourseOfferingsView draftOwner={profile.id} onError={handleError} /> : tab === 'standardSchedules' ? <ScheduleTemplatesView draftOwner={profile.id} onError={handleError} /> : tab === 'home' ? <WorkspaceOverview
                           profile={profile} onNavigate={navigateWorkspace} unread={unread} scheduleStatus={displayStatus(profile.student?.scheduleStatus)}>
                           {profile.role === 'Coordinator' && <Suspense fallback={<LoadingIndicator label="Loading pending work" variant="page" />}>
-                            <PendingWorkDashboard />
+                            <PendingWorkDashboard onNavigate={navigateWorkspace} />
                           </Suspense>}
                           {profile.role === 'Administrator' && <Suspense fallback={<LoadingIndicator label="Loading overview" variant="page" />}>
                             <AdminHomeDashboard onNavigate={navigateWorkspace} onError={handleError} />
@@ -1311,7 +1311,7 @@ function App() {
                                             setScheduleStudentId(activeStudent.student.studentId); setTab('weeklySchedule'); setError(''); setNotice('');
                                           }}>View weekly schedule</ActionButton>
                                           {coordinatorAdvisingStudent && <>
-                                            <ActionButton type="button" className="secondary" icon="edit" onClick={() => {
+                                            <ActionButton type="button" className="secondary" icon="edit" showLabel onClick={() => {
                                               setAdvisingDraftStudentId(activeStudent.student._id); setTab('advisingDraft'); setError(''); setNotice('');
                                             }}>Edit draft schedule</ActionButton>
                                             <ActionButton type="button" className="secondary" icon="book" onClick={() => setStudentHistoryOpen(true)}>View academic history</ActionButton>

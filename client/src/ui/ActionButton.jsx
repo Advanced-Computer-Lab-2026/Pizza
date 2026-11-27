@@ -22,11 +22,11 @@ function iconFor(label) {
   return null;
 }
 
-export default function ActionButton({ children, icon, className = '', disabled, loading, title, ...props }) {
+export default function ActionButton({ children, icon, showLabel = false, className = '', disabled, loading, title, ...props }) {
   const label = textOf(children).trim();
   const actionLabel = props['aria-label'] || label;
-  const actionIcon = /^edit\b/i.test(actionLabel) ? 'edit'
-    : /^(remove|delete)\b/i.test(actionLabel) ? 'trash' : null;
+  const actionIcon = !showLabel && (/^edit\b/i.test(actionLabel) ? 'edit'
+    : /^(remove|delete)\b/i.test(actionLabel) ? 'trash' : null);
   const hasIcon = Children.toArray(children).some(child => isValidElement(child) && child.type === Icon);
   const name = actionIcon || icon || (!hasIcon && !/nav|brand|link|dismiss|remove-btn|clear-search/.test(className) ? iconFor(label) : null);
   const trashButton = name === 'trash' || Children.toArray(children).some(child => isValidElement(child) && child.type === Icon && child.props.name === 'trash');

@@ -84,7 +84,7 @@ function AdvisingStudentDetails({
       scheduleActions={<>
         <ActionButton type="button" className="secondary" icon="calendar"
           onClick={() => onViewSchedule(student.studentId)}>View weekly schedule</ActionButton>
-        <ActionButton type="button" className="secondary" icon="edit"
+        <ActionButton type="button" className="secondary" icon="edit" showLabel
           onClick={() => onViewDraft(id)}>Edit draft schedule</ActionButton>
         <ActionButton type="button" className="secondary" icon="book"
           onClick={() => onSelectSection('history')}>View academic history</ActionButton>

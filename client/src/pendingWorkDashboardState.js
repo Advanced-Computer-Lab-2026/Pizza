@@ -33,5 +33,6 @@ export function workflowStatusLabel(status) {
 
 export function requestTypeLabel(type) {
   return ({ WholeSwap: 'Group swap', SlotChange: 'Slot change', ExtraHour: 'Extra hours',
-    MandatoryRemoval: 'Mandatory course removal', ExitExam: 'Exit exam' })[type] || type || 'Request';
+    MandatoryRemoval: 'Mandatory course removal', ExitExam: 'Exit exam',
+    GraduationPlan: 'Graduation plan' })[type] || type || 'Request';
 }

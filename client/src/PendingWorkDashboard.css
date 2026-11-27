@@ -25,8 +25,11 @@
 
 .pending-work-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .pending-work-tools .pending-work-term { padding: 6px 9px; border: 1px solid #6a5434; border-radius: 6px; background: #3b3020; color: #ffe3a0; font-weight: 650; }
+.pending-work-updated { padding: 5px 9px; border: 1px solid #ffffff26; border-radius: 6px; background: #ffffff12; color: #e8dfcc; font-size: 12px; font-variant-numeric: tabular-nums; }
 .pending-work-tools .secondary { min-height: 36px; padding: 6px 11px; border-color: #ffda70; background: #ffda70; color: #282014; }
 .pending-work-tools .secondary:hover:not(:disabled) { border-color: #ffe59e; background: #ffe59e; }
+.pending-work-section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 9px; }
+.pending-work-section-head h3 { margin: 0; font-size: 17px; letter-spacing: -.015em; }
 
 .pending-work-body {
   display: grid;
