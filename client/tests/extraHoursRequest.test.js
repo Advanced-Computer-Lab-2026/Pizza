@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { extraHoursDraft, egp } from '../src/extraHoursRequest.js';
-const options = { availableHours: 3, bachelorAvailableHours: 8, bachelorEligible: true, projectHours: 20,
+const options = { availableHours: 3, bachelorAvailableHours: 8, bachelorEligible: true, bachelorSeason: 'Winter',
   allowedHours: 30, committedHours: 0, maximumTotalHours: 33, plannedCourses: [{ course: 'base', credits: 25 }],
   courses: [{ course: 'new', credits: 4, pricePerHour: 800, core: true }, { course: 'repeat', credits: 4, pricePerHour: 1000, core: true }] };
 
@@ -22,5 +22,5 @@ test('REQ83 form explains empty, probation, pending, excessive and invalid-hour 
 test('REQ83 bachelor companions require the saved project and full companion credits', () => {
   assert.equal(extraHoursDraft(options, { new: '4', repeat: '4' }, true).blocker, undefined);
   assert.match(extraHoursDraft(options, { new: '1' }, true).blocker, /full credit hours/);
-  assert.match(extraHoursDraft({ ...options, projectHours: 0 }, { new: '4' }, true).blocker, /Save an eligible bachelor/);
+  assert.match(extraHoursDraft({ ...options, bachelorSeason: null }, { new: '4' }, true).blocker, /Save a bachelor project season/);
 });

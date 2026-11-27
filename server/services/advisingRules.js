@@ -1,17 +1,18 @@
 const Course = require('../models/Course');
 const AcademicHistory = require('../models/AcademicHistory');
 const { Request } = require('../models/Request');
+const { isBachelorProjectCourse } = require('../utils/bachelorProject');
 const id = value => String(value?._id || value || '');
 const major = value => {
   const key = String(value || '').trim().toLowerCase().replace(/\s+/g, ' ');
   return { 'computer science': 'cs', csen: 'cs', 'media engineering & technology': 'met', 'media engineering and technology': 'met' }[key] || key;
 };
 const isEnglish = c => /english|research paper writing|\brpw\b/i.test(`${c.title} ${c.courseCode}`);
-const isProject = c => /bachelor.*project/i.test(c.title);
 const isHumanity = c => /german|seminar|introduction to management|project management/i.test(c.title);
 
 function calculate(student, history, catalogue, requests = [], schedule = null) {
-  const records = history?.records || [];
+  const projectIds = new Set(catalogue.filter(isBachelorProjectCourse).map(id));
+  const records = (history?.records || []).filter(record => !projectIds.has(id(record.course)));
   const passed = new Set(records.filter(r => r.resultStatus === 'Passed').map(r => id(r.course)));
   const failed = new Set(records.filter(r => r.resultStatus === 'Failed' && !passed.has(id(r.course))).map(r => id(r.course)));
   const removed = new Set(requests.filter(r => r.requestType === 'MandatoryRemoval' && r.status === 'Approved').map(r => id(r.course)));
@@ -20,7 +21,7 @@ function calculate(student, history, catalogue, requests = [], schedule = null) 
   const probation = Number(history?.cumulativeGPA) >= 3.7;
   const allowed = probation ? Math.ceil(standard * .75) : standard;
   const program = catalogue.filter(c => !c.major || [major(student.major), major(student.faculty)].includes(major(c.major)));
-  const foundation = program.filter(c => c.recommendedSemester >= 1 && c.recommendedSemester <= 6 && !isProject(c));
+  const foundation = program.filter(c => c.recommendedSemester >= 1 && c.recommendedSemester <= 6 && !isBachelorProjectCourse(c));
   const english = catalogue.filter(isEnglish);
   const missing = foundation.filter(c => !passed.has(id(c)));
   const bachelorEligible = Boolean(history && foundation.length && english.some(c => /research paper writing|\brpw\b/i.test(`${c.title} ${c.courseCode}`))) && english.every(c => passed.has(id(c))) && missing.length <= 2 && missing.every(c => failed.has(id(c)));
@@ -38,7 +39,7 @@ function calculate(student, history, catalogue, requests = [], schedule = null) 
     else if (approved.some(r => !['Paid', 'Deferred'].includes(r.status))) workflowStatus = 'AwaitingPaymentChoice';
   }
   return { allowed, standard, probation, reasons: [...reasons], bachelorEligible, mandatory, passed: [...passed], failed: [...failed],
-    selectedCourses: (schedule?.courses || []).map(e => id(e.course)),
+    selectedCourses: (schedule?.courses || []).filter(e => !projectIds.has(id(e.course)) && e.category !== 'BachelorProject').map(e => id(e.course)),
     approvedCompanionCourses: probation ? [] : active.filter(r => r.bachelorCompanions).flatMap(r => (r.items || []).map(i => id(i.course))),
     completedHours: history?.totalHoursCompleted || 0, approvedHours: probation ? 0 : active.reduce((n, r) => n + (r.additionalHours ?? r.totalHours ?? 0), 0),
     approvedCourses: probation ? [] : active.flatMap(r => (r.items || []).map(i => id(i.course))), workflowStatus,
@@ -54,16 +55,17 @@ function checkSelectionRules({ rules, entries, previous = [], bachelorSeason, re
   const selected = new Set(entries.map(e => id(e.course)));
   const catalogue = new Map(rules.catalogue.map(c => [id(c), c]));
   const courseFor = entry => catalogue.get(id(entry.course));
-  const projects = entries.filter(e => isProject(courseFor(e)));
-  const companions = entries.filter(e => !isProject(courseFor(e)));
-  if (projects.length > 1 || (projects.length && (!rules.bachelorEligible || !bachelorSeason))) {
-    report('An eligible bachelor project requires a Winter or Spring selection.');
+  const hasBachelorProject = Boolean(bachelorSeason);
+  if (entries.some(entry => isBachelorProjectCourse(courseFor(entry)))) {
+    report('Set the bachelor project season in the draft instead of selecting a course offering.');
   }
-  if (!projects.length && bachelorSeason) report('Select a bachelor project before choosing its season.');
-  const humanities = companions.filter(e => isHumanity(courseFor(e)));
-  const core = companions.filter(e => !isHumanity(courseFor(e)));
-  if (projects.length && (humanities.length > 2 || core.length > 2 || core.some(e => courseFor(e).courseType !== 'Core'))) {
-    report('With a bachelor project select at most two core courses and two humanities.');
+  if (hasBachelorProject) {
+    if (!rules.bachelorEligible) report('This student is not eligible for the bachelor project.');
+    const humanities = entries.filter(e => isHumanity(courseFor(e)));
+    const core = entries.filter(e => !isHumanity(courseFor(e)));
+    if (humanities.length > 2 || core.length > 2 || core.some(e => courseFor(e).courseType !== 'Core')) {
+      report('With a bachelor project select at most two core courses and two humanities.');
+    }
   }
   const missing = rules.mandatory.filter(course => !selected.has(course));
   if (requireComplete) {
@@ -95,11 +97,11 @@ function checkSelectionRules({ rules, entries, previous = [], bachelorSeason, re
   if (hours > limit) {
     report(`Selected credit hours exceed the allowed and approved hours (${hours} selected, ${limit} permitted).`);
   }
-  if (projects.length && companions.some(e => !rules.approvedCompanionCourses.includes(id(e.course)))) {
+  if (hasBachelorProject && entries.some(e => !rules.approvedCompanionCourses.includes(id(e.course)))) {
     report('Bachelor companion courses require extra-hours approval before adding them.');
   }
-  return entries.map(entry => ({ ...entry, category: isProject(courseFor(entry)) ? 'BachelorProject' :
-    projects.length ? 'Extra' : rules.mandatory.includes(id(entry.course)) ? 'Mandatory' : 'Regular' }));
+  return entries.map(entry => ({ ...entry, category: hasBachelorProject ? 'Extra' :
+    rules.mandatory.includes(id(entry.course)) ? 'Mandatory' : 'Regular' }));
 }
 
 function applySelectionRules(input) {
@@ -107,4 +109,4 @@ function applySelectionRules(input) {
   return checkSelectionRules({ ...input, report: message => { throw new OfferingError(message, 409); } });
 }
 
-module.exports = { calculate, loadRules, applySelectionRules, checkSelectionRules, id, isProject, isHumanity };
+module.exports = { calculate, loadRules, applySelectionRules, checkSelectionRules, id, isHumanity };

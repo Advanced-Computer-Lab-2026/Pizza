@@ -45,7 +45,7 @@ A real **Pending, approvable request** has now been added for **Mostafa Ibrahim
 detail validation returned **canApprove: true**. Its ID is
 `6af4c2cceb43b77511b00250`. Start at step 2 below; do not submit a duplicate.
 This is a bachelor companion request, so approval is required even though the
-20-hour project plus the four-credit course fits the 24-hour allowance. Schedule
+four-credit course fits the 24-hour allowance. Schedule
 assignments and seats were unchanged. Setup script:
 `server/scripts/add-extra-hours-approval-test.js`; it preserves existing decisions.
 
@@ -60,9 +60,9 @@ backend/frontend and open http://localhost:5173. Tests created no live requests.
 
 1. **Create a valid request.** As Mona: Advising students → Mostafa (64-10009) →
    Edit draft schedule → Request academic approval → Request extra hours.
-   His saved draft already has a 20-hour bachelor project. Check **Bachelor-project
+   His saved draft has a bachelor project season. Check **Bachelor-project
    companion courses**, select **CSEN703**, and review. It has **4 full credit
-   hours**, EGP800/hour, **EGP3,200 total**, planned total 24 and allowance increase
+   hours**, EGP800/hour, **EGP3,200 total**, planned total 4 and allowance increase
    0. Approval is still required because it is a bachelor companion. Submit once.
 2. **84/85:** As Coordinator: Advising requests → Request type **Extra hours**.
    Search **64-10009**, apply and open details. Verify student, Mona, four course

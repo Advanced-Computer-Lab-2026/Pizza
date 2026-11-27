@@ -7,6 +7,7 @@ const User = require('../models/User');
 const Student = require('../models/StudentProfile');
 const AcademicTerm = require('../models/AcademicTerm');
 const Plan = require('../models/GraduationPlan');
+const Notification = require('../models/Notification');
 const createApp = require('../app');
 
 const ids = Object.fromEntries(['advisor1', 'advisor2', 'coordinator', 'student1', 'student2', 'winter', 'spring', 'p1', 'p2', 'p3', 'draft', 'rejected']
@@ -34,6 +35,7 @@ const students = [
   { _id: ids.student1, studentId: '64-12345', user: { fullName: 'Student One' } },
   { _id: ids.student2, studentId: '64-67890', user: { fullName: 'Student Two' } }
 ];
+const studentUser = new mongoose.Types.ObjectId().toString();
 const users = [
   { _id: ids.advisor1, fullName: 'Mona Advisor', email: 'mona.advisor@guc.edu.eg', role: 'Advisor' },
   { _id: ids.advisor2, fullName: 'Hana Advisor', email: 'hana.advisor@guc.edu.eg', role: 'Advisor' },
@@ -86,12 +88,22 @@ function detailPopulated(plan) {
 async function api(t, { role = 'Coordinator', actor, concurrentDecision = false, loggedIn = true,
   completionTermEnd = new Date('2026-03-01T00:00:00.000Z') } = {}) {
   const state = { role, actor: actor || (role === 'Advisor' ? ids.advisor1 : ids.coordinator), plans: initialPlans(), concurrentDecision, loggedIn };
-  const queryLog = [];
+  const queryLog = [], notices = [];
+  const session = { withTransaction: async work => work(session), endSession: async () => {} };
+  t.mock.method(mongoose, 'startSession', async () => session);
   t.mock.method(AuthSession, 'findOne', async () => state.loggedIn ? ({ user: state.actor, authVersion: 0 }) : null);
   t.mock.method(User, 'findById', () => simpleChain({ _id: state.actor, role: state.role, accountStatus: 'Active',
     inAdvisingSystem: true, email: state.role === 'Student' ? 'student@student.guc.edu.eg' : 'staff@guc.edu.eg', authVersion: 0 }));
   t.mock.method(User, 'find', filter => simpleChain(users.filter(row => matches(row, filter))));
   t.mock.method(Student, 'find', filter => simpleChain(students.filter(row => matches(row, filter))));
+  t.mock.method(Student, 'findOne', filter => {
+    assert.equal(filter.studentType, 'Advising');
+    return { ...simpleChain(filter._id === ids.student1 ? { user: studentUser } : null),
+      session(value) { assert.equal(value, session); return this; } };
+  });
+  t.mock.method(Notification, 'create', async (rows, options) => {
+    assert.equal(options.session, session); notices.push(...rows); return rows;
+  });
   t.mock.method(Plan, 'find', filter => {
     queryLog.push(filter);
     const rows = state.plans.filter(row => matches(row, filter)).sort((a, b) => b.submittedAt - a.submittedAt || String(b._id).localeCompare(String(a._id)));
@@ -127,7 +139,7 @@ async function api(t, { role = 'Coordinator', actor, concurrentDecision = false,
   const server = createApp({ secret: 'graduation-review-test-secret-with-at-least-32-characters', rateLimit: false }).listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
-  return { state, queryLog, async request(path, method = 'GET', body) {
+  return { state, queryLog, notices, async request(path, method = 'GET', body) {
     const response = await fetch(`http://127.0.0.1:${server.address().port}/api${path}`, { method,
       headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'GUC-Portal', Cookie: `guc_session=${'a'.repeat(64)}` },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
@@ -186,6 +198,8 @@ test('113: Coordinator accepts only submitted plans with an in-year schedule and
   assert.equal(result.body.decision.decidedBy, ids.coordinator); assert.equal(result.body.decision.history.length, 1);
   assert.equal(service.state.plans.find(plan => plan._id === ids.p1).isPrivateDraft, false);
   assert.equal((await service.request(`${endpoint}/${ids.p1}/decision`, 'POST', decisionBody('Rejected'))).status, 409);
+  assert.deepEqual(service.notices.map(notice => notice.recipient), [studentUser]);
+  assert.equal(service.notices[0].title, 'Graduation plan accepted');
 });
 
 test('113: Coordinator cannot accept a plan scheduled to finish more than one year after submission', async t => {
@@ -207,6 +221,7 @@ test('113: Coordinator rejection returns a creator-private Draft and retains dec
   assert.equal(service.state.plans[0].responseNote, 'Reviewed against the remaining requirements.');
   assert.equal(service.state.plans[0].decidedBy, ids.coordinator); assert(service.state.plans[0].decidedAt);
   assert.equal(service.state.plans[0].decisionHistory[0].status, 'Rejected');
+  assert.equal(service.notices[0].title, 'Graduation plan rejected');
   assert.equal((await service.request(endpoint)).body.plans.some(plan => plan.id === ids.p1), false);
   const foreignAdvisor = await api(t, { role: 'Advisor', actor: ids.advisor2 });
   assert.equal((await foreignAdvisor.request(endpoint)).body.plans.some(plan => plan.id === ids.p1), false);

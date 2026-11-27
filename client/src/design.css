@@ -157,37 +157,6 @@
   gap: 3px;
   align-self: stretch;
 }
-.sidebar-intro {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  padding: 4px 12px 26px;
-  margin-bottom: 19px;
-  border-bottom: 1px solid #3b3c43;
-  color: #fff;
-}
-.sidebar-emblem {
-  display: grid;
-  place-items: center;
-  width: 35px;
-  height: 35px;
-  border: 1px solid #66604c;
-  border-radius: 10px;
-  color: var(--gold);
-  background: #32312e;
-}
-.sidebar-intro>span:last-child {
-  display: grid;
-  gap: 5px;
-}
-.sidebar-intro strong {
-  font-size: 13px;
-}
-.sidebar-intro small {
-  font-size: 9px;
-  letter-spacing: .12em;
-  color: #b9bac4;
-}
 .account-layout aside>.eyebrow {
   font-size: 9px;
   letter-spacing: .14em;
@@ -228,25 +197,6 @@
 }
 .account-layout .nav.active svg {
   color: #fff;
-}
-.nav .badge {
-  margin-left: auto;
-  background: #fff;
-  color: var(--crimson);
-}
-.sidebar-bottom {
-  margin-top: auto;
-  padding: 40px 12px 0;
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  color: #acadb9;
-  font-size: 10px;
-  line-height: 1.7;
-}
-.sidebar-bottom svg {
-  color: var(--gold);
-  flex: none;
 }
 .account-content {
   width: 100%;
@@ -537,7 +487,7 @@ legend {
 .details>div {
   min-width: 0;
 }
-.list-heading,.student-management-header,.schedule-heading,.offering-browser-heading {
+.list-heading,.schedule-heading,.offering-browser-heading {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -545,7 +495,7 @@ legend {
   gap: 16px;
   margin: 24px 0 18px;
 }
-.list-heading h2,.schedule-heading h2,.student-management-header h2 {
+.list-heading h2,.schedule-heading h2 {
   margin: 0 0 5px;
 }
 .list-heading p,.schedule-heading p {
@@ -712,18 +662,7 @@ legend {
   flex-direction: column;
   gap: 20px;
 }
-.student-management-header {
-  margin-top: 0;
-}
-.student-management-title {
-  color: var(--ink);
-  font-size: 21px;
-}
-.student-management-subtitle {
-  color: var(--muted);
-  font-size: 12px;
-}
-.student-header-meta,.filter-header-left,.filter-action-buttons,.active-tags-container {
+.filter-action-buttons,.active-tags-container {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -782,43 +721,24 @@ legend {
 .filter-group select {
   margin: 0;
 }
-.filter-controls-header,.filter-footer-row {
+.filter-footer-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
   gap: 12px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--line);
-}
-.filter-footer-row {
-  border: 0;
+  padding: 12px 0 0;
   border-top: 1px solid var(--line);
-  padding-bottom: 0;
 }
-.filter-header-title {
-  font-size: 10px;
-  font-weight: 750;
-  text-transform: uppercase;
-  letter-spacing: .07em;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-}
-.clear-all-filters-btn,.tag-remove-btn {
+.tag-remove-btn {
   border: 0;
   background: none;
   color: var(--crimson);
   font-size: 12px;
-}
-.clear-all-filters-btn {
-  text-decoration: underline;
+  padding: 0 3px;
 }
 .active-tags-container {
   flex: 1;
-}
-.tag-remove-btn {
-  padding: 0 3px;
 }
 .tag-key {
   color: #55515a;
@@ -928,47 +848,6 @@ legend {
   border: 1px solid var(--line);
   border-radius: 12px;
   padding: 24px;
-}
-.notification-list {
-  list-style: none;
-  padding: 0;
-}
-.notification-list li {
-  display: flex;
-  gap: 20px;
-  background: #fff;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 22px;
-  margin-bottom: 12px;
-}
-.notification-list li.unread {
-  border-left: 3px solid var(--gold);
-}
-.notification-list li>div {
-  flex: 1;
-  min-width: 0;
-}
-.notification-title {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-.notification-title h2 {
-  font-size: 15px;
-  margin-bottom: 8px;
-}
-.notification-title span {
-  color: var(--crimson);
-  font-size: 9px;
-  letter-spacing: .08em;
-  text-transform: uppercase;
-}
-.notification-list p {
-  font-size: 13px;
-  color: var(--ink-soft);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 time {
   color: var(--muted);
@@ -1735,27 +1614,6 @@ footer {
   justify-content: space-between;
   gap: 16px;
 }
-.loading {
-  padding: 24vh 10%;
-  text-align: center;
-  color: var(--muted);
-}
-.loading:before {
-  content: '';
-  display: block;
-  width: 34px;
-  height: 34px;
-  border: 3px solid #dedee5;
-  border-top-color: var(--crimson);
-  border-radius: 50%;
-  margin: 0 auto 20px;
-  animation: spin .8s linear infinite;
-}
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
 @keyframes toast-enter {
   from {
     opacity: 0;
@@ -1818,7 +1676,7 @@ footer {
     overflow-x: auto;
     gap: 5px;
   }
-  .sidebar-intro,.sidebar-bottom,.account-layout aside>.eyebrow {
+  .account-layout aside>.eyebrow {
     display: none;
   }
   .account-layout .nav {
@@ -1926,7 +1784,7 @@ footer {
   .profile-card,.student-filter-card,.add-advisor-card,.advisors-list-section,.academic-history-section,.wallet-view,.catalogue-form,.term-form,.offering-fieldset,.offering-component {
     padding: 20px;
   }
-  .search-bar-row,.advisor-input-row,.schedule-heading,.notification-list li {
+  .search-bar-row,.advisor-input-row,.schedule-heading {
     flex-wrap: wrap;
   }
   .advisor-input-row button {

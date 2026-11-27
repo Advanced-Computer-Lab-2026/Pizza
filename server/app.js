@@ -37,6 +37,7 @@ const AdvisorAssignmentHistory = require('./models/AdvisorAssignmentHistory');
 const transaction = require('./services/transactions');
 const { hashPassword, verifyPassword, validatePassword } = require('./utils/passwords');
 const { getCurrentTerm } = require('./utils/currentTerm');
+const { isBachelorProjectCourse } = require('./utils/bachelorProject');
 const { studentWorkflowStages, studentListItem } = require('./services/studentDirectory');
 const sendResetEmail = require('./services/resetEmail');
 const { generateAdvisorPassword, nameFromEmail, sendAdvisingSystemEmail } = require('./services/advisingEmail');
@@ -153,6 +154,9 @@ function validateCourseCsv(csvText) {
         row: rowNumber,
         message: 'Course name is required.'
       });
+    }
+    if (isBachelorProjectCourse({ courseCode, title: name })) {
+      errors.push({ row: rowNumber, message: 'Set the bachelor project season in the advising draft.' });
     }
 
     const credits = Number(creditHours);
@@ -551,6 +555,7 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
 
   app.get('/api/students', authenticated, authorize(['Coordinator', 'Administrator']), async (req, res) => {
     const { search, studentType, advisorId, assignedAdvisor, major, semester, currentSemester, standing, academicStanding, workflowStatus, blockingStep, accountStatus, cursor } = req.query;
+    const countOnly = req.query.countOnly === 'true';
 
     const match = {};
 
@@ -594,7 +599,7 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
     }
 
     // 2. Pagination (Cursor)
-    if (cursor && mongoose.isObjectIdOrHexString(cursor)) {
+    if (!countOnly && cursor && mongoose.isObjectIdOrHexString(cursor)) {
       match._id = { $lt: new mongoose.Types.ObjectId(cursor) };
     }
 
@@ -633,7 +638,7 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
       pipeline.push({ $match: userMatch });
     }
 
-    pipeline.push({ $sort: { _id: -1 } });
+    if (!countOnly) pipeline.push({ $sort: { _id: -1 } });
 
     // Workflow status resolution map (REQ 6 & REQ 8)
     const workflowStatusAliases = {
@@ -673,10 +678,16 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
     try {
       // REQ 6: the workflow status is calculated for the current term, so a status filter runs
       // after the calculation; without one, only the requested page is looked up.
-      const term = await getCurrentTerm();
-      if (!resolvedStatus) pipeline.push({ $limit: 21 });
-      pipeline.push(...studentWorkflowStages(term?._id ?? null));
-      if (resolvedStatus) pipeline.push({ $match: { workflowStatus: resolvedStatus } }, { $limit: 21 });
+      const term = !countOnly || resolvedStatus ? await getCurrentTerm() : null;
+      if (!countOnly && !resolvedStatus) pipeline.push({ $limit: 21 });
+      if (!countOnly || resolvedStatus) pipeline.push(...studentWorkflowStages(term?._id ?? null));
+      if (resolvedStatus) pipeline.push({ $match: { workflowStatus: resolvedStatus } });
+
+      if (countOnly) {
+        const [count] = await StudentProfile.aggregate([...pipeline, { $count: 'total' }]);
+        return res.json({ total: count?.total ?? 0 });
+      }
+      if (resolvedStatus) pipeline.push({ $limit: 21 });
 
       const results = await StudentProfile.aggregate(pipeline);
 
@@ -733,6 +744,11 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
       student.lastUpdate = now;
       await student.save({ session });
       await AdvisorAssignmentHistory.create([{ student: student._id, advisor: advisor._id, assignedAt: now, assignedBy: req.user._id }], { session });
+      await createInAppNotification({
+        recipient: advisor._id, type: 'AdvisorAssigned', title: 'New student assigned',
+        message: `Student ${student.studentId} has been assigned to you. Open Advising students to view the assignment.`,
+        relatedEntityType: 'StudentProfile', relatedEntityId: student._id
+      }, session);
       return {
         assignedAdvisor,
         changed: true,
@@ -740,17 +756,6 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
         message: previous ? 'Advisor reassigned successfully.' : 'Advisor assigned successfully.'
       };
     });
-    if (result.changed) {
-      await createInAppNotification({
-        recipient: result.assignedAdvisor._id,
-        type: 'AdvisorAssigned',
-        title: 'New student assigned',
-        message: `Student ID ${result.studentId} has been assigned to you. Open your advising dashboard to view the assignment.`,
-        relatedEntityType: 'StudentProfile',
-        relatedEntityId: result.studentId
-      });
-    }
-
     res.status(result.status || 200).json(result);
   });
 
@@ -1180,6 +1185,10 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
         return res.status(400).json({
           message: 'Course code, title, credits, and course type are required.'
         });
+      }
+
+      if (isBachelorProjectCourse({ courseCode, title })) {
+        return res.status(400).json({ message: 'Set the bachelor project season in the advising draft.' });
       }
 
       const existingCourse = await Course.findOne({

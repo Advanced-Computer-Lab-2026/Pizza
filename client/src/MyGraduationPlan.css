@@ -1,10 +1,281 @@
-.my-graduation-plan { display: grid; gap: 1rem; min-width: 0; }
-.my-graduation-plan-card h3 { margin-top: 0; }
-.my-graduation-plan-status { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: .25rem .65rem; background: #f1f8f3; color: #235b35; font-size: 12px; font-weight: 650; }
-.my-graduation-plan-terms { margin-top: 1.5rem; }
-.my-graduation-plan-term-list { display: grid; gap: .75rem; }
-.my-graduation-plan-term { border: 1px solid var(--line); border-radius: 9px; padding: 1rem; }
-.my-graduation-plan-term h5 { margin: 0; font-size: 1rem; }
-.my-graduation-plan-term p { margin: .35rem 0; }
-.my-graduation-plan-term ul { display: grid; gap: .4rem; padding-left: 1.25rem; }
-.my-graduation-plan-term li { overflow-wrap: anywhere; }
+/* My Graduation Plan — Modern German Flag Theme */
+
+.my-graduation-plan {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.my-grad-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 28px 20px;
+  text-align: center;
+}
+
+.my-grad-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 13px;
+  background: var(--gold-soft);
+  color: #705200;
+}
+
+.my-grad-empty p { margin: 0; color: var(--muted); }
+
+.my-grad-shell {
+  display: grid;
+  gap: 16px;
+  animation: my-grad-rise .36s var(--ease, cubic-bezier(.22, .8, .24, 1)) both;
+}
+
+.my-grad-hero {
+  padding: 18px 22px 22px;
+  border-radius: 15px;
+  background:
+    var(--flag) bottom / 100% 5px no-repeat,
+    linear-gradient(135deg, var(--de-black) 0%, #24242a 100%);
+  color: #fffaf0;
+  box-shadow: 0 12px 28px #12121222;
+}
+
+.my-grad-hero-copy {
+  display: grid;
+  gap: 8px;
+}
+
+.my-grad-hero-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.my-grad-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.my-grad-pill--gold { background: var(--de-gold); color: var(--de-black); }
+.my-grad-pill--status { background: #e6f7ed; color: #146334; }
+.my-grad-pill--meta { background: #ffffff1a; border: 1px solid #ffffff30; color: #fffaf0; }
+
+.my-grad-hero h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: #fffaf0;
+  font-size: clamp(18px, 2.2vw, 23px);
+}
+
+.my-grad-student-id {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #ffffff18;
+  color: var(--de-gold);
+  font-family: Consolas, monospace;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.my-grad-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 10px;
+  margin: 0;
+}
+
+.my-grad-facts > div {
+  padding: 11px 14px;
+  border: 1px solid #ece5d5;
+  border-radius: 11px;
+  background: #faf7f0;
+  transition: transform .18s ease, box-shadow .18s ease;
+}
+
+.my-grad-facts > div:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px #1212120f;
+}
+
+.my-grad-fact--gold {
+  border-color: #ebd594 !important;
+  background: linear-gradient(135deg, #fff8de, #fffdf4) !important;
+}
+
+.my-grad-fact--emerald {
+  border-color: #bfe0cc !important;
+  background: linear-gradient(135deg, #eefaf2, #f9fdfb) !important;
+}
+
+.my-grad-facts dt {
+  margin: 0 0 4px;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.my-grad-facts dd {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.my-grad-facts dd small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.my-grad-terms-panel {
+  display: grid;
+  gap: 12px;
+}
+
+.my-grad-section-head h4 {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 15px;
+  color: var(--de-black);
+}
+
+.my-grad-section-head h4 svg {
+  color: var(--de-red-deep);
+}
+
+.my-grad-term-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+  gap: 12px;
+}
+
+.my-grad-term-card {
+  display: grid;
+  align-content: start;
+  border: 1px solid #e7dbb9;
+  border-top: 3px solid var(--de-gold-deep);
+  border-radius: 13px;
+  background: #fffefa;
+  box-shadow: 0 8px 20px #1212120a;
+  overflow: hidden;
+  animation: my-grad-rise .38s calc(.05s + var(--term-i, 0) * .05s) var(--ease, ease) both;
+  transition: transform .18s ease, box-shadow .18s ease;
+}
+
+.my-grad-term-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 26px #12121212;
+}
+
+.my-grad-term-head {
+  padding: 11px 14px;
+  background: linear-gradient(120deg, #fff5d4, #fffaf0);
+  border-bottom: 1px solid #ece0be;
+}
+
+.my-grad-term-head h5 {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--de-black);
+}
+
+.my-grad-term-dates {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.my-grad-term-empty {
+  margin: 0;
+  padding: 12px 14px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.my-grad-course-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.my-grad-course-list li {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+}
+
+.my-grad-course-list li + li {
+  border-top: 1px solid #f0ece2;
+}
+
+.my-grad-course-info {
+  display: grid;
+  justify-items: start;
+  gap: 3px;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.my-grad-course-code {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #ffecec;
+  color: var(--de-red-deep);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.my-grad-exit-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #e9f6ee;
+  border: 1px solid #bfe0cc;
+  color: #166534;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.my-grad-credit-chip {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #f4f1ea;
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+@keyframes my-grad-rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .my-grad-shell,
+  .my-grad-term-card,
+  .my-grad-facts > div {
+    animation: none !important;
+    transition: none !important;
+  }
+}

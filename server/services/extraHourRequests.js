@@ -1,7 +1,8 @@
 const mongoose = require('mongoose');
 const GraduationPlan = require('../models/GraduationPlan');
 const Offering = require('../models/CourseOffering');
-const { id, isProject, isHumanity } = require('./advisingRules');
+const { id, isHumanity } = require('./advisingRules');
+const { isBachelorProjectCourse } = require('../utils/bachelorProject');
 const { matchesAdvisingGroup } = require('./advisingOfferingEligibility');
 
 const committedStatuses = new Set(['Approved', 'AwaitingPayment', 'Paid', 'Deferred']);
@@ -41,13 +42,18 @@ async function extraHourOptions(ctx, { ignoreRequestId, allowReview = false, now
   const committed = relevant.filter(request => committedStatuses.has(request.status));
   const committedHours = sum(committed.map(request => request.additionalHours ?? request.totalHours ?? 0));
   const committedCourses = new Set(committed.flatMap(request => (request.items || []).map(item => id(item.course))));
-  const eligible = rules.catalogue.filter(course => !isProject(course) && !rules.passed.includes(id(course)) &&
+  const eligible = rules.catalogue.filter(course => !isBachelorProjectCourse(course) && !rules.passed.includes(id(course)) &&
     !(course.prerequisites || []).some(prerequisite => !rules.passed.includes(id(prerequisite))) &&
     (!course.recommendedSemester || course.recommendedSemester <= student.currentSemester) &&
     (!course.offeringSeason || course.offeringSeason === term.season) &&
     offerings.some(offering => id(offering.course) === id(course) && matchesAdvisingGroup(offering, course, student)));
   const maximumTotalHours = rules.probation ? rules.allowed : Math.min(34, rules.allowed + (graduation.withinOneYear ? 34 : 3));
-  const project = (schedule?.courses || []).map(entry => rules.catalogue.find(course => id(course) === id(entry.course))).find(course => course && isProject(course));
+  const bachelorSeason = schedule?.bachelorSeason || null;
+  const plannedCourses = [...new Set([...(schedule?.courses || []).filter(entry => entry.category !== 'BachelorProject').map(entry => id(entry.course)),
+    ...committedCourses])]
+    .map(courseId => rules.catalogue.find(course => id(course) === courseId))
+    .filter(course => course && !isBachelorProjectCourse(course))
+    .map(course => ({ course: id(course), credits: course.credits }));
   const pending = relevant.find(request => request.status === 'Pending');
   let blockedReason = null;
   if (rules.probation) blockedReason = 'Probation students cannot receive extra hours.';
@@ -60,12 +66,9 @@ async function extraHourOptions(ctx, { ignoreRequestId, allowReview = false, now
     term: { termCode: term.termCode, season: term.season }, standardHours: rules.standard, allowedHours: rules.allowed,
     probation: rules.probation, maximumTotalHours, committedHours, availableHours: available(rules.allowed),
     graduation, blockedReason, pendingRequestId: pending ? id(pending) : null,
-    bachelorEligible: rules.bachelorEligible, projectHours: project?.credits || 0,
-    bachelorAvailableHours: project ? available(project.credits) : 0,
-    plannedCourses: [...new Set([...(schedule?.courses || []).map(entry => id(entry.course)),
-      ...committed.flatMap(request => (request.items || []).map(item => id(item.course)))])]
-      .map(courseId => rules.catalogue.find(course => id(course) === courseId)).filter(Boolean)
-      .map(course => ({ course: id(course), credits: course.credits })),
+    bachelorEligible: rules.bachelorEligible, bachelorSeason,
+    bachelorAvailableHours: bachelorSeason ? Math.max(0, sum([maximumTotalHours, ...plannedCourses.map(course => -course.credits)])) : 0,
+    plannedCourses,
     courses: eligible.map(course => {
       const repeated = (rules.history?.records || []).some(record => id(record.course) === id(course));
       return { course: id(course), courseCode: course.courseCode, title: course.title, credits: course.credits,
@@ -122,11 +125,11 @@ function quoteExtraRequest(ctx, options, input) {
   const totalHours = sum(items.map(item => item.hours));
   if (input.bachelorCompanions) {
     const courses = input.items.map(item => options.courses.find(course => course.course === item.course));
-    if (!options.bachelorEligible || !options.projectHours) fail('Select an eligible bachelor project in the saved draft before requesting companion courses.');
+    if (!options.bachelorEligible || !options.bachelorSeason) fail('Save a bachelor project season for this eligible student before requesting companion courses.');
     const previous = ctx.rules.requests.filter(request => request.requestType === 'ExtraHour' && request.bachelorCompanions && committedStatuses.has(request.status));
     const all = [...new Set([...previous.flatMap(request => request.items.map(item => id(item.course))), ...input.items.map(item => item.course)])]
       .map(courseId => ctx.rules.catalogue.find(course => id(course) === courseId));
-    if (all.some(course => !course || isProject(course)) || all.filter(isHumanity).length > 2 ||
+    if (all.some(course => !course || isBachelorProjectCourse(course)) || all.filter(isHumanity).length > 2 ||
       all.filter(course => !isHumanity(course)).length > 2 || all.some(course => !isHumanity(course) && course.courseType !== 'Core') ||
       items.some((item, index) => item.hours !== courses[index].credits)) {
       fail('Bachelor companions must be at most two core courses and two humanities in total; request all their credit hours.');

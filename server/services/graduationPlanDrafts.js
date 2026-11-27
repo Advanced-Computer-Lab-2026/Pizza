@@ -114,7 +114,7 @@ async function remove(input) {
 }
 async function submit(input) {
   bodyFields(input.body, ['expectedVersion']); expectedVersion(input.body);
-  const result = await transaction(async session => {
+  return transaction(async session => {
     const plan = await owned(input, session); editable(plan, input.body.expectedVersion);
     const ctx = await creation.loadContext(input.studentId, session);
     await lockTerms(ctx.terms.map(term => term._id), session);
@@ -126,14 +126,14 @@ async function submit(input) {
       ...(!validation.exitExamRequest && { $unset: { exitExamRequest: '' } }), $inc: { __v: 1 }
     }, { session, returnDocument: 'after', runValidators: true }).lean();
     if (!updated) fail('This graduation plan changed. Refresh it before submitting.', 409);
+    await notifications.notifyActiveCoordinators({
+      type: 'GraduationPlanSubmitted', title: 'Graduation plan awaiting review',
+      message: `A graduation plan for student ${ctx.student.studentId} has been submitted for your decision.`,
+      relatedEntityType: 'GraduationPlan', relatedEntityId: updated._id
+    }, session);
     return { message: 'Graduation plan submitted. It is now read-only while awaiting the Coordinator’s decision.',
       ...await detailView(updated, ctx), studentId: ctx.student.studentId };
   });
-  // Reuse member 3's helper after commit; private drafts never generate this event.
-  await notifications.notifyActiveCoordinators({ type: 'GraduationPlanSubmitted', title: 'Graduation plan awaiting review',
-    message: `A graduation plan for student ${result.studentId} has been submitted for your decision.`,
-    relatedEntityType: 'GraduationPlan', relatedEntityId: result.plan.id });
-  return result;
 }
 
 module.exports = { list, detail, saveNew, update, remove, submit, submissionValidation };

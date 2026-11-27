@@ -55,7 +55,7 @@ const ScheduleSchema = new mongoose.Schema({
     offering: { type: mongoose.Schema.Types.ObjectId, ref: 'CourseOffering' },
     category: {
       type: String,
-      enum: ['Mandatory', 'Regular', 'Extra', 'BachelorProject'],
+      enum: ['Mandatory', 'Regular', 'Extra'],
       required: true
     },
     // Each slot identifies a group, including all of that group's weekly meetings.
@@ -68,6 +68,7 @@ const ScheduleSchema = new mongoose.Schema({
     ref: 'ScheduleTemplate'
   },
   groupNumber: Number,
+  // A saved season indicates the student is taking the bachelor project.
   bachelorSeason: { type: String, enum: ['Winter', 'Spring'] },
   reopenReason: String,
   lastUpdatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }

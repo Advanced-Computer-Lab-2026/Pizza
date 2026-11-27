@@ -33,7 +33,7 @@ export default function CourseOfferingDuplicate({ terms, initialTarget = '', onB
     if (!source || !target || pending.current) return;
     pending.current = true; setBusy('preview'); setError(''); setPreview(null);
     try {
-      const data = await api('/course-offerings/duplicate/preview', { method: 'POST', body: { sourceTerm: source._id, targetTerm: target._id } });
+      const data = await api('/course-offerings/duplicate/preview', { method: 'POST', body: { sourceTerm: source._id, targetTerm: target._id }, readOnly: true });
       if (mounted.current) setPreview(data);
     } catch (err) { if (mounted.current) { setError(err.message); if (err.status === 401) onError?.(err); } }
     finally { pending.current = false; if (mounted.current) setBusy(''); }
@@ -54,8 +54,7 @@ export default function CourseOfferingDuplicate({ terms, initialTarget = '', onB
 
   return <section className="offering-browser offering-duplicate" aria-busy={Boolean(busy)}>
     <ActionButton type="button" className="secondary" disabled={Boolean(busy)} onClick={onBack}>Back to course offerings</ActionButton>
-    <div className="duplication-heading"><span className="duplication-kicker">TERM PREPARATION</span><h2>Duplicate course offerings</h2>
-      <p className="muted">Reuse a previous term’s teaching structure, then review the new drafts before publishing.</p></div>
+    <div className="duplication-heading"><span className="duplication-kicker">TERM PREPARATION</span><h2>Duplicate course offerings</h2></div>
     <ol className="duplication-steps" aria-label="Duplication progress">
       {['Choose terms', 'Review preview', 'Review drafts'].map((step, i) => <li key={step} aria-current={(result ? 2 : preview ? 1 : 0) === i ? 'step' : undefined}><span>{i + 1}</span>{step}</li>)}
     </ol>
@@ -74,8 +73,7 @@ export default function CourseOfferingDuplicate({ terms, initialTarget = '', onB
       <div className="duplication-policy"><strong>Every copy starts as an unpublished draft.</strong>
         <p>Courses, instructors, eligible groups, meetings, rooms and maximum capacities are copied. Assigned students start at zero and remaining seats equal maximum capacity. Enrollments, schedules, requests and activity history are excluded.</p>
         <p>Courses already offered in the target term are skipped. Unavailable catalogue courses are listed and excluded. Room and instructor conflicts are flagged for review.</p></div>
-      <div className="offering-actions"><ActionButton className="primary" type="submit" disabled={!source || Boolean(busy)} title={!source ? 'Choose a target term, source year and source season.' : undefined}>{busy === 'preview' ? 'Loading preview…' : preview ? 'Refresh preview' : 'Preview duplication'}</ActionButton>
-        <ActionButton className="secondary" type="button" disabled={Boolean(busy)} onClick={onBack}>Cancel</ActionButton></div>
+      <div className="offering-actions"><ActionButton className="primary" type="submit" disabled={!source || Boolean(busy)} loading={busy === 'preview'} title={!source ? 'Choose a target term, source year and source season.' : undefined}>{preview ? 'Refresh preview' : 'Preview duplication'}</ActionButton></div>
     </form>}
     {error && <p className="alert error" role="alert">{error} Preview again to check the latest source and target.</p>}
     {busy === 'copy' && <p role="status">Creating unpublished drafts… Keep this page open until the result appears.</p>}
@@ -103,9 +101,7 @@ export default function CourseOfferingDuplicate({ terms, initialTarget = '', onB
           </tbody></table></div></details>
         </>}
       </li>)}</ul>
-      <div className="draft-actions">{result ? <ActionButton type="button" className="primary" onClick={() => onReview(result.target._id)}>Review target offerings</ActionButton> : <>
-        <ActionButton type="button" className="primary" disabled={Boolean(busy) || !preview.summary.toCopy} onClick={duplicate} title={!preview.summary.toCopy ? 'No valid new offerings are available. Review excluded courses or choose another source.' : undefined}>Create {preview.summary.toCopy} unpublished draft{preview.summary.toCopy === 1 ? '' : 's'}</ActionButton>
-        <ActionButton type="button" className="secondary" disabled={Boolean(busy)} onClick={onBack}>Cancel</ActionButton></>}
+      <div className="draft-actions">{result ? <ActionButton type="button" className="primary" onClick={() => onReview(result.target._id)}>Review target offerings</ActionButton> : <ActionButton type="button" className="primary" disabled={Boolean(busy) || !preview.summary.toCopy} onClick={duplicate} title={!preview.summary.toCopy ? 'No valid new offerings are available. Review excluded courses or choose another source.' : undefined}>Create {preview.summary.toCopy} unpublished draft{preview.summary.toCopy === 1 ? '' : 's'}</ActionButton>}
       </div>
     </section>}
   </section>;

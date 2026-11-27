@@ -20,6 +20,8 @@ async function main() {
       const req = route.request(), url = new URL(req.url()), endpoint = url.pathname.replace('/api', '');
       let data = {};
       if (endpoint === '/me') data = { profile: { id: 'user', role, fullName: role === 'Student' ? 'Mostafa Ibrahim' : 'Coordinator', email: role === 'Student' ? 'mostafa@student.guc.edu.eg' : 'coordinator@guc.edu.eg', ...(role === 'Student' ? { student: { studentType: 'Advising' } } : {}) } };
+      else if (endpoint === '/notifications') data = { notifications: [], unreadCount: 0 };
+      else if (endpoint === '/pending-work-dashboard') data = { totals: { students: 0, requests: 0 }, studentGroups: [], requestGroups: [] };
       else if (endpoint === '/schedules/extra-hours-requests') {
         const query = Object.fromEntries(url.searchParams); queries.push(query);
         const shown = requests.filter(row => (role !== 'Student' || row.student.studentId === '64-10009' && row.coordinatorDecision === 'Approved') &&
@@ -36,12 +38,13 @@ async function main() {
         data = { request: record, review: role === 'Coordinator' && record.status === 'Pending' ? record._id === 'r3' ?
           { canApprove: false, quote: null, issues: ['Partial course hours must be corrected before approval.'] } : { canApprove: true, issues: [], quote: { ...record } } : null };
       }
+      if (endpoint.endsWith('/history')) data = [];
       await route.fulfill({ json: data });
     });
     const open = async () => {
       await page.goto(process.env.TEST_BASE_URL || 'http://127.0.0.1:5174');
       await page.getByRole('button', { name: 'Advising requests', exact: true }).first().click();
-      if (role !== 'Student') await page.getByRole('combobox', { name: /^Request type/ }).selectOption('ExtraHour');
+      if (role === 'Coordinator') await page.getByRole('button', { name: 'Extra hours', exact: true }).click();
     };
     await open(); const screen = page.locator('.extra-hours-review-page');
     await screen.getByText('3 requests found · Page 1').waitFor();
@@ -74,7 +77,7 @@ async function main() {
     await screen.getByRole('button', { name: 'Open extra-hours request for 64-10009' }).click(); await screen.getByRole('heading', { name: 'Requested courses and itemized cost' }).waitFor();
     assert.equal(await screen.getByRole('button', { name: 'Approve request' }).count(), 0);
     await page.setViewportSize({ width: 390, height: 844 });
-    if (await page.getByRole('button', { name: 'Collapse navigation', exact: true }).count()) await page.getByRole('button', { name: 'Collapse navigation', exact: true }).click();
+    await page.mouse.move(300, 20);
     await page.waitForFunction(() => document.querySelector('#workspace-navigation').getBoundingClientRect().width <= 65);
     await screen.locator('.extra-hours-detail h4').first().scrollIntoViewIfNeeded();
     await screen.locator('.extra-hours-detail h4').first().evaluate(node => window.scrollTo(0, window.scrollY + node.getBoundingClientRect().top - 90));

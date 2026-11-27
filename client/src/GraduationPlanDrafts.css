@@ -1,7 +1,203 @@
-.graduation-drafts { display: grid; gap: 1rem; min-width: 0; }
-.graduation-drafts-scroll { overflow-x: auto; }
-.graduation-drafts-scroll select { min-width: 14rem; max-width: 100%; }
-.graduation-drafts-totals, .graduation-drafts-actions { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; }
-.graduation-drafts-list { list-style: none; padding: 0; display: grid; gap: 1rem; }
-.graduation-drafts-list li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; border: 1px solid var(--border, #dce1e8); border-radius: .75rem; padding: 1rem; }
-.graduation-drafts .muted { overflow-wrap: anywhere; }
+/* Graduation Plan Drafts & Editor — Modern German Flag Theme */
+
+.gpd-action-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 16px;
+  border: 1px solid #ecdbaf;
+  border-radius: 13px;
+  background: linear-gradient(125deg, #fff5d6, #fffaf0 70%);
+  animation: gpc-rise .36s .04s var(--ease, ease) both;
+}
+
+.gpd-privacy-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 650;
+  color: #5d4300;
+}
+
+.gpd-privacy-note svg {
+  color: var(--de-red-deep);
+  flex: none;
+}
+
+.gpd-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gpd-draft-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 17px 18px 15px;
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--de-gold-deep);
+  border-radius: 15px;
+  background: #fffefa;
+  box-shadow: 0 8px 22px #1212120a;
+  transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+  animation: gpc-rise .38s calc(.05s + var(--draft-i, 0) * .045s) var(--ease, ease) both;
+}
+
+.gpd-draft-card:hover {
+  transform: translateY(-3px);
+  border-top-color: var(--de-red);
+  box-shadow: 0 14px 30px #12121216;
+}
+
+.gpd-draft-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.gpd-status-pill {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--gold-soft);
+  border: 1px solid #ecd282;
+  color: #6b4e00;
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+.gpd-draft-meta {
+  display: grid;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.gpd-draft-meta > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.gpd-ref-chip {
+  display: inline-flex;
+  width: fit-content;
+  max-width: 100%;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #f3efe4;
+  font-family: Consolas, monospace;
+  font-size: 11px;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.gpd-draft-footer {
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid #f0ebe0;
+}
+
+.gpd-open-btn {
+  width: 100%;
+  justify-content: space-between;
+  min-height: 36px;
+  font-weight: 700;
+}
+
+.gpd-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 28px 20px;
+  text-align: center;
+}
+
+.gpd-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 13px;
+  background: var(--gold-soft);
+  color: #705200;
+}
+
+.gpd-empty p { margin: 0; color: var(--muted); }
+
+/* Decision history inside editor */
+.gpd-history-card {
+  display: grid;
+  gap: 10px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-inline-start: 5px solid var(--de-black);
+  border-radius: 13px;
+  background: #fffefa;
+  box-shadow: var(--shadow);
+}
+
+.gpd-history-card h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 15px;
+  color: var(--de-black);
+}
+
+.gpd-history-card h3 svg { color: var(--de-red-deep); }
+
+.gpd-history-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gpd-history-list li {
+  padding: 10px 12px;
+  border: 1px solid #ece5d5;
+  border-inline-start: 3px solid var(--de-gold);
+  border-radius: 9px;
+  background: #fcfaf4;
+  font-size: 13px;
+}
+
+.gpd-history-list li > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.gpd-history-list time { color: var(--muted); font-size: 12px; }
+.gpd-history-list p { margin: 5px 0 0; white-space: pre-wrap; }
+
+.gpd-dirty-wrap {
+  font-size: 12.5px;
+}
+
+.gpd-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gpd-action-strip,
+  .gpd-draft-card {
+    animation: none !important;
+    transition: none !important;
+  }
+}

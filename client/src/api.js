@@ -1,4 +1,5 @@
 import { showToast } from './ui/feedback.js';
+import { startApiRead } from './apiReadActivity.js';
 
 function apiError(message, status, errors = [], cause) {
   const error = new Error(message, cause ? { cause } : undefined);
@@ -38,8 +39,9 @@ async function readJson(response) {
   return data;
 }
 
-export async function api(path, { method = 'GET', body } = {}) {
+export async function api(path, { method = 'GET', body, notify = true, readOnly = false } = {}) {
   const changingData = !['GET', 'HEAD'].includes(method.toUpperCase());
+  const finishRead = !changingData || readOnly ? startApiRead() : null;
   try {
     const options = {
       method, credentials: 'include',
@@ -60,40 +62,45 @@ export async function api(path, { method = 'GET', body } = {}) {
         await new Promise(resolve => setTimeout(resolve, attempt === 0 ? 250 : 750));
       }
     }
-    if (changingData && !path.includes('/validate') && !path.endsWith('/preview')) {
-      const fallback = path === '/auth/login' ? 'You are signed in. Welcome to your academic workspace.'
-        : path === '/auth/logout' ? 'You have been signed out.'
-        : method.toUpperCase() === 'DELETE' ? 'The selected record was removed.'
+    if (notify && changingData && !path.includes('/validate') && !path.endsWith('/preview')) {
+      const fallback = method.toUpperCase() === 'DELETE' ? 'The selected record was removed.'
         : 'Your changes were saved.';
       showToast(data?.message || fallback);
     }
     return data;
   } catch (error) {
-    if (changingData) showToast(error.message, 'error');
+    if (notify && changingData) showToast(error.message, 'error');
     throw error;
+  } finally {
+    finishRead?.();
   }
 }
 
 // REQ 56: downloads a file (such as a PDF) with its server-provided file name. A failure is read
 // as the usual JSON error, and a response of the wrong type is refused, so a broken file is never saved.
 export async function apiDownload(path, { type, filename } = {}) {
-  const response = await request(path, { credentials: 'include', headers: { 'X-Requested-With': 'GUC-Portal' } });
-  if (!response.ok) {
-    await readJson(response);
-    throw apiError('Request failed. Please try again.', response.status);
-  }
-  if (type && !(response.headers.get('Content-Type') || '').startsWith(type)) {
-    throw apiError('The server returned an unexpected file. Please try again.', response.status);
-  }
-  let blob;
+  const finishRead = startApiRead();
   try {
-    blob = await response.blob();
-  } catch (cause) {
-    throw apiError('The download was interrupted. Please try again.', response.status, [], cause);
+    const response = await request(path, { credentials: 'include', headers: { 'X-Requested-With': 'GUC-Portal' } });
+    if (!response.ok) {
+      await readJson(response);
+      throw apiError('Request failed. Please try again.', response.status);
+    }
+    if (type && !(response.headers.get('Content-Type') || '').startsWith(type)) {
+      throw apiError('The server returned an unexpected file. Please try again.', response.status);
+    }
+    let blob;
+    try {
+      blob = await response.blob();
+    } catch (cause) {
+      throw apiError('The download was interrupted. Please try again.', response.status, [], cause);
+    }
+    if (!blob.size) throw apiError('The server returned an empty file. Please try again.', response.status);
+    const named = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') || '')?.[1];
+    return { blob, filename: named || filename };
+  } finally {
+    finishRead();
   }
-  if (!blob.size) throw apiError('The server returned an empty file. Please try again.', response.status);
-  const named = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') || '')?.[1];
-  return { blob, filename: named || filename };
 }
 
 // Saves a downloaded file through a temporary link, as the schedule download (REQ 49) does.

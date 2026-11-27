@@ -31,6 +31,13 @@ test('an in-flight stale refresh cannot turn a just-read reminder unread or incr
   assert.equal(markNotificationRead(feed,item(2,true)).unread,1);
 });
 
+test('an authoritative background page removes deleted notifications instead of continuing to display them', () => {
+  const initial = mergeNotificationPage(emptyNotificationFeed(), page([item(3), item(2), item(1)], 'older'));
+  const afterDelete = mergeNotificationPage(initial, page([item(2)]), 'background');
+  assert.deepEqual(afterDelete.notifications, [item(2)]);
+  assert.equal(afterDelete.nextCursor, null);
+});
+
 function targets() {
   const target = new EventTarget();const document = new EventTarget();document.visibilityState = 'visible';
   const intervals = new Map();

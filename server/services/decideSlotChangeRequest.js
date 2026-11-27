@@ -5,7 +5,7 @@ const RequestHistory = require('../models/RequestHistory');
 const { SlotChangeRequest } = require('../models/Request');
 const transaction = require('./transactions');
 const { assignCourseSlots } = require('./seatAllocation');
-const { createInAppNotification } = require('./notificationService');
+const notifications = require('./notificationService');
 
 const componentFields = { Lecture: 'lectureSlotId', Tutorial: 'tutorialSlotId', Lab: 'labSlotId' };
 const idOf = value => String(value?._id || value || '');
@@ -39,7 +39,7 @@ async function decideSlotChangeRequest({ requestId, user, body, now = new Date()
   if (!['Advisor', 'Coordinator'].includes(user?.role)) fail(403, 'You do not have permission for this action.');
   const decision = parseDecision(body);
 
-  const result = await transaction(async session => {
+  return transaction(async session => {
     const request = await SlotChangeRequest.findById(requestId).session(session);
     if (!request) fail(404, 'Slot-change request not found.');
 
@@ -89,30 +89,25 @@ async function decideSlotChangeRequest({ requestId, user, body, now = new Date()
       performedBy: user._id, ...(decision.responseNote && { note: decision.responseNote })
     }], { session });
 
+    await notifications.createInAppNotification({
+      recipient: student.user, type: `SlotChange${decision.status}`,
+      title: `Slot-change request ${decision.status.toLowerCase()}`,
+      message: decision.status === 'Approved'
+        ? 'Your slot-change request was approved. Open Weekly schedule to see the replacement group.'
+        : 'Your slot-change request was rejected. Open your advising requests to see the decision.',
+      relatedEntityType: 'SlotChangeRequest', relatedEntityId: request._id
+    }, session);
     return {
-      studentUserId: student.user,
-      response: {
-        message: `Slot-change request ${decision.status.toLowerCase()}.`,
-        request: {
-          id: String(resolved._id),
-          status: resolved.status,
-          approvedSlotId: resolved.approvedSlotId || null,
-          responseNote: resolved.responseNote || null,
-          resolvedAt: resolved.resolvedAt
-        }
+      message: `Slot-change request ${decision.status.toLowerCase()}.`,
+      request: {
+        id: String(resolved._id),
+        status: resolved.status,
+        approvedSlotId: resolved.approvedSlotId || null,
+        responseNote: resolved.responseNote || null,
+        resolvedAt: resolved.resolvedAt
       }
     };
   });
-   await createInAppNotification({
-    recipient: result.studentUserId,
-    type: `SlotChange${decision.status}`,
-    title: `Slot-change request ${decision.status.toLowerCase()}`,
-    message: `Your slot-change request has been ${decision.status.toLowerCase()}.`,
-    relatedEntityType: 'SlotChangeRequest',
-    relatedEntityId: requestId
-  });
-
-  return result.response;
 }
 
 module.exports = { decideSlotChangeRequest, parseDecision };

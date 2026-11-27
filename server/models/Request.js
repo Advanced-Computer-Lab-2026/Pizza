@@ -108,6 +108,16 @@ const ExtraHourRequest = Request.discriminator('ExtraHour', new mongoose.Schema(
   settlementOption: { type: String, enum: ['Wallet', 'Gateway', 'Deferred'] },
   settlementStatus: { type: String, enum: ['Pending', 'Processing', 'Settled', 'Refunded', 'Cancelled'] },
   settlementPayment: { type: mongoose.Schema.Types.ObjectId, ref: 'PaymentTransaction' },
+  financialReversal: {
+    type: new mongoose.Schema({
+      record: { type: mongoose.Schema.Types.ObjectId, required: true },
+      requestedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+      requestedAt: { type: Date, required: true },
+      reason: { type: String, required: true, maxlength: 2000 },
+      resolvedAt: Date
+    }, { _id: false }),
+    default: undefined
+  },
   advisor: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
 }));
 

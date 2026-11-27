@@ -1,0 +1,250 @@
+.student-swaps {
+  --swap-surface: #fffefa;
+  --swap-inset: #f7f4ed;
+  --swap-padding: clamp(14px, 2vw, 24px);
+  container: student-swaps / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(12px, 1.5vw, 18px);
+}
+
+.student-swaps > * {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.student-swaps > :is(.swap-destinations, .open-swap-requests, .swap-history) {
+  margin: 0;
+  padding: var(--swap-padding);
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--swap-accent);
+  border-radius: 15px;
+  background: var(--swap-surface);
+  box-shadow: var(--shadow);
+}
+
+.student-swaps > .swap-destinations { --swap-accent: var(--de-red-deep); }
+.student-swaps > .open-swap-requests { --swap-accent: #bc8b22; }
+.student-swaps > .swap-history { --swap-accent: var(--ink-soft); }
+
+@container student-swaps (min-width: 950px) {
+  .student-swaps > :is(.swap-destinations, .open-swap-requests) { grid-column: auto; }
+}
+
+.student-swaps > p { margin: 0; }
+
+.student-swaps :is(.swap-destinations-heading, .open-swap-heading, .swap-history-heading) {
+  display: flex;
+  flex-flow: row wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 16px;
+  margin-bottom: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.student-swaps :is(.swap-destinations-heading, .open-swap-heading, .swap-history-heading) > div {
+  flex: 1 1 225px;
+  min-width: 0;
+}
+
+.student-swaps :is(.swap-destinations-heading, .open-swap-heading, .swap-history-heading) h2 {
+  margin: 0 0 5px;
+  font-size: clamp(17px, 2vw, 21px);
+  line-height: 1.25;
+  letter-spacing: -.025em;
+}
+
+.student-swaps :is(.swap-destinations-heading, .open-swap-heading, .swap-history-heading) p {
+  max-width: 65ch;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.student-swaps :is(.swap-refresh, .open-swap-heading > button, .swap-history-refresh) {
+  width: auto;
+  max-width: 100%;
+  min-height: 36px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink-soft);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.student-swaps :is(.swap-refresh, .open-swap-heading > button, .swap-history-refresh):hover:not(:disabled) {
+  border-color: #baad95;
+  background: var(--swap-inset);
+  color: var(--ink);
+}
+
+.student-swaps > section > p { font-size: 13px; }
+
+.student-swaps > section > p[role="status"]:last-child,
+.student-swaps .swap-history-empty {
+  margin: 0;
+  padding: 13px 14px;
+  border: 1px dashed #d8cfbd;
+  border-radius: 8px;
+  background: var(--swap-inset);
+  color: var(--muted);
+}
+
+.student-swaps :is(.swap-destinations, .open-swap-requests) > label {
+  margin: 12px 0 6px;
+  font-size: 13px;
+}
+
+.student-swaps :is(.swap-destinations, .open-swap-requests) > select {
+  max-width: none;
+  border-color: #ccc4b4;
+  border-radius: 9px;
+}
+
+.student-swaps .swap-count,
+.student-swaps .open-swap-requests > p[role="status"]:not(:last-child) {
+  margin: 0;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.student-swaps .swap-destinations > select + p { margin: 9px 0 0; }
+
+.student-swaps :is(.swap-preview, .open-swap-preview, .swap-request-form) {
+  min-width: 0;
+  margin: 16px 0 0;
+  padding: clamp(12px, 1.7vw, 18px);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--swap-inset);
+  overflow-wrap: anywhere;
+}
+
+.student-swaps :is(.swap-preview, .open-swap-preview, .swap-request-form) > h3 {
+  margin: 0 0 10px;
+  font-size: 16px;
+}
+
+.student-swaps :is(.swap-preview, .open-swap-preview) > p,
+.student-swaps .swap-request-form > button + p { margin: 8px 0 0; font-size: 12px; }
+
+.student-swaps .swap-request-current {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 125px), 1fr));
+  gap: 10px;
+}
+
+.student-swaps .swap-request-current > div {
+  padding: 9px 10px;
+  border-radius: 8px;
+  background: var(--swap-surface);
+}
+
+.student-swaps :is(.swap-request-current, .swap-history-details) dt {
+  color: var(--muted);
+  font-size: 12px;
+  text-transform: none;
+  letter-spacing: normal;
+  opacity: 1;
+}
+
+.student-swaps :is(.swap-request-current, .swap-history-details) dd { font-size: 13px; }
+
+.student-swaps .swap-request-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: 8px;
+  padding: 6px 0 0;
+  border: 0;
+}
+
+.student-swaps .swap-request-groups legend { padding: 0; font-size: 13px; }
+
+.student-swaps .swap-request-groups .swap-request-option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: start;
+  gap: 2px 8px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--swap-surface);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.student-swaps .swap-request-option > span { grid-column: 2; font-size: 11px; font-weight: 400; }
+.student-swaps .swap-request-option:has(input:checked) { border-color: #c99778; background: #fcf0e8; }
+.student-swaps .swap-request-review { border: 1px solid #e4d4ac; border-left: 3px solid #bc8b22; border-radius: 8px; }
+
+.student-swaps .swap-completion-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  margin-top: 16px;
+}
+
+.student-swaps .swap-completion-actions > button {
+  min-height: 40px;
+  padding: 8px 13px;
+  border: 1px solid var(--de-red-deep);
+  border-radius: 9px;
+  background: var(--de-red-deep);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.student-swaps .swap-completion-actions > button:hover:not(:disabled) { background: #741715; }
+.student-swaps .swap-completion-actions > button:disabled { opacity: .6; }
+.student-swaps .swap-completion-actions > p { flex: 1 1 175px; margin: 0; font-size: 12px; }
+
+.student-swaps .swap-history-filters { gap: 6px; margin: 0 0 10px; }
+
+.student-swaps .swap-history-filters button {
+  min-height: 36px;
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+.student-swaps .swap-history-filters button:hover { background: var(--swap-inset); }
+.student-swaps .swap-history-filters button[aria-pressed="true"] { border-color: #d8ad9a; background: #faebe3; color: var(--de-red-deep); }
+.student-swaps .swap-history-filters button[aria-pressed="true"] .swap-history-count { background: #fffefa; }
+
+.student-swaps .swap-history-card {
+  min-width: 0;
+  padding: clamp(12px, 1.8vw, 18px);
+  border-radius: 11px;
+  overflow-wrap: anywhere;
+}
+
+.student-swaps .swap-history-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--swap-inset);
+}
+
+.student-swaps .swap-history-details > div { flex: 1 1 135px; }
+.student-swaps .swap-history-details > .wide { flex-basis: 100%; }
+
+.student-swaps .swap-history-groups { padding-top: 12px; border-top: 1px solid var(--line); }
+.student-swaps .swap-history-groups summary { color: var(--de-red-deep); font-size: 13px; }
+
+@container student-swaps (min-width: 540px) {
+  .student-swaps .swap-history-card-head > .muted { margin-inline-start: auto; }
+}
+
+@container student-swaps (max-width: 450px) {
+  .student-swaps :is(.swap-preview, .open-swap-preview, .swap-history-group) .schedule-stats > div { min-width: 50%; padding: 10px; }
+  .student-swaps :is(.swap-preview, .open-swap-preview, .swap-history-group) .calendar-tools { justify-content: flex-start; gap: 9px; }
+  .student-swaps :is(.swap-preview, .open-swap-preview, .swap-history-group) .calendar-legend { flex-wrap: wrap; gap: 5px 9px; }
+}

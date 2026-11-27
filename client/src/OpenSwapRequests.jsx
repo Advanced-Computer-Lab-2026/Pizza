@@ -1,5 +1,7 @@
+import LoadingIndicator from './ui/LoadingIndicator';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
+import { askToConfirm } from './ui/feedback';
 import WeeklyCalendar from './WeeklyCalendar';
 import './OpenSwapRequests.css';
 
@@ -39,12 +41,9 @@ export default function OpenSwapRequests({ onError, onCompleted }) {
 
     if (!selectedRequest) return;
 
-    const confirmed = window.confirm(
-      `Complete this whole-schedule swap?\n\n` +
-      `You will move to Group ${selectedRequest.currentGroup}.\n\n` +
-      `All your lecture, tutorial and lab slots will be exchanged ` +
-      `with the other student's slots.\n\n` +
-      `This action cannot be undone.`
+    const confirmed = await askToConfirm(
+      `You will move to Group ${selectedRequest.currentGroup}. All your lecture, tutorial and lab slots will be exchanged with the other student's slots. This action cannot be undone.`,
+      { title: 'Complete whole-schedule swap', confirmLabel: 'Complete swap', cancelLabel: 'Keep my schedule' }
     );
 
     if (!confirmed) return;
@@ -80,7 +79,7 @@ export default function OpenSwapRequests({ onError, onCompleted }) {
         <p className="muted">Only requests you are eligible to complete are shown. Requesters remain anonymous.</p></div>
       <button type="button" onClick={refresh} disabled={loading}>Refresh requests</button>
     </div>
-    {loading && <p role="status">Checking open swap requests…</p>}
+    {loading && <LoadingIndicator label="Checking open swap requests" />}
     {!loading && error && <div role="alert" className="alert error">{error} <button type="button" onClick={refresh}>Try again</button></div>}
     {!loading && !error && requests.length === 0 && <p role="status">{data?.message || 'No eligible open swap requests are available.'}</p>}
     {!loading && !error && requests.length > 0 && <>

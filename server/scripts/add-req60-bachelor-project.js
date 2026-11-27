@@ -13,17 +13,16 @@ const Schedule = require('../models/Schedule');
 const Offering = require('../models/CourseOffering');
 const { Request } = require('../models/Request');
 const { getCurrentTerm } = require('../utils/currentTerm');
-const { loadRules, applySelectionRules, id, isProject } = require('../services/advisingRules');
+const { loadRules, applySelectionRules, id } = require('../services/advisingRules');
+const { isBachelorProjectCourse } = require('../utils/bachelorProject');
 const transaction = require('../services/transactions');
 const lock = require('../services/schedulingLock');
 
 const sampleCourses = [
-  // Fixture hours allow the full two-core/two-humanities combination within the 34-hour cap.
-  { courseCode: 'REQ60-BPROJ', title: 'Bachelor Project (REQ 60 test)', credits: 20, courseType: 'Core', recommendedSemester: 8 },
   { courseCode: 'REQ60-GERMAN', title: 'German (REQ 60 test)', credits: 4, courseType: 'Huma', recommendedSemester: 8 },
   { courseCode: 'REQ60-SEMINAR', title: 'Seminar (REQ 60 test)', credits: 2, courseType: 'Huma', recommendedSemester: 8 }
 ];
-const codes = ['REQ60-BPROJ', 'CSEN703', 'CSEN704', 'REQ60-GERMAN', 'REQ60-SEMINAR'];
+const codes = ['CSEN703', 'CSEN704', 'REQ60-GERMAN', 'REQ60-SEMINAR'];
 
 async function main() {
   await mongoose.connect(process.env.MONGO_URI, { serverSelectionTimeoutMS: 10000 });
@@ -61,7 +60,7 @@ async function main() {
     const added = await Course.create(sampleCourses.map(c => ({ ...c, major: 'Computer Science', faculty: 'MET', description: 'Synthetic REQ 60 manual-testing fixture; hours are test data, not an official curriculum value.', prerequisites: [] })), { session, ordered: true });
     const catalogue = await Course.find().session(session).lean();
     const passed = new Set(academic.records.filter(r => r.resultStatus === 'Passed').map(r => id(r.course)));
-    const foundation = catalogue.filter(c => ['MET', 'Computer Science', 'CS'].includes(c.major) && c.recommendedSemester >= 1 && c.recommendedSemester <= 6 && !isProject(c));
+    const foundation = catalogue.filter(c => ['MET', 'Computer Science', 'CS'].includes(c.major) && c.recommendedSemester >= 1 && c.recommendedSemester <= 6 && !isBachelorProjectCourse(c));
     const english = catalogue.filter(c => /english|research paper writing|\brpw\b/i.test(`${c.title} ${c.courseCode}`));
     for (const course of [...new Map([...foundation, ...english].map(c => [id(c), c])).values()]) {
       if (passed.has(id(course))) continue;
@@ -91,23 +90,22 @@ async function main() {
     assert.equal(rules.probation, false);
     assert.equal(rules.mandatory.length, 0);
     const entries = offerings.map(o => ({ course: o.course, offering: o._id, lectureSlotId: o.slots[0].slotId }));
-    for (const season of ['Winter', 'Spring']) assert.equal(applySelectionRules({ rules, entries: [entries[0]], bachelorSeason: season })[0].category, 'BachelorProject');
-    assert.throws(() => applySelectionRules({ rules, entries: [entries[0]] }), /Winter or Spring/);
-    assert.throws(() => applySelectionRules({ rules, entries: entries.slice(0, 2), bachelorSeason: 'Winter' }), /extra-hours approval/);
-    const companions = entries.slice(1).map(e => ({ course: e.course, hours: catalogue.find(c => id(c) === id(e.course)).credits }));
+    for (const season of ['Winter', 'Spring']) assert.deepEqual(applySelectionRules({ rules, entries: [], bachelorSeason: season }), []);
+    assert.throws(() => applySelectionRules({ rules, entries: entries.slice(0, 1), bachelorSeason: 'Winter' }), /extra-hours approval/);
+    const companions = entries.map(e => ({ course: e.course, hours: catalogue.find(c => id(c) === id(e.course)).credits }));
     const approvedRules = { ...rules, approvedCompanionCourses: companions.map(i => id(i.course)),
       requests: [{ requestType: 'ExtraHour', status: 'Approved', bachelorCompanions: true, items: companions }] };
-    assert.equal(applySelectionRules({ rules: approvedRules, entries, bachelorSeason: 'Winter' }).length, 5);
+    assert.equal(applySelectionRules({ rules: approvedRules, entries, bachelorSeason: 'Winter' }).length, codes.length);
     return { studentId: current.studentId, fullName: user.fullName, studentType: current.studentType, semester: current.currentSemester,
       advisor: advisor.email, term: term.termCode, bachelorEligible: rules.bachelorEligible, gpa: academic.cumulativeGPA,
       completedHours: academic.totalHoursCompleted, allowedHours: rules.allowed, companionHours: companions.reduce((n, c) => n + c.hours, 0),
-      courses: codes, checks: 'Both seasons accepted; missing season and unapproved companions rejected; approved 2-core/2-humanities combination accepted.' };
+      courses: codes, checks: 'Both seasons accepted without a course row; unapproved companions rejected; approved 2-core/2-humanities combination accepted.' };
   });
   const savedStudent = await Student.findById(student._id).lean();
   const savedSchedule = await Schedule.findOne({ student: student._id, term: term._id }).lean();
   const savedRules = await loadRules(savedStudent, term, savedSchedule);
   assert(savedRules.bachelorEligible && savedSchedule.status === 'Draft' && savedSchedule.courses.length === 0);
-  assert.equal(await Offering.countDocuments({ term: term._id, section: 'REQ60', isPublished: true }), 5);
+  assert.equal(await Offering.countDocuments({ term: term._id, section: 'REQ60', isPublished: true }), codes.length);
   console.log(JSON.stringify({ ...result, backupPath, verifiedAfterCommit: true }, null, 2));
 }
 main().catch(error => { console.error('REQ 60 setup failed:', error.message); process.exitCode = 1; }).finally(() => mongoose.disconnect());

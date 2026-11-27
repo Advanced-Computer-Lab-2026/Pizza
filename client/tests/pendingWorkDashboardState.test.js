@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { localDateLabel, pendingWorkViewState, requestTypeLabel, workflowStatusLabel } from '../src/pendingWorkDashboardState.js';
-import { canAccessPage, navigationFor } from '../src/workspaceNavigation.js';
+import { canAccessPage, navigationGroupsFor } from '../src/workspaceNavigation.js';
 
 test('pending-work page has distinct loading, empty, error, and ready states', () => {
   assert.equal(pendingWorkViewState({ loading: true, error: '', data: null }), 'loading');
@@ -20,7 +20,7 @@ test('dashboard labels use the workflow and request types already stored by the 
   assert.equal(localDateLabel('invalid'), 'Not recorded');
 });
 
-test('REQ 122 navigation is available to Coordinators only', () => {
+test('Pending work has no standalone tab', () => {
   for (const profile of [
     { role: 'Coordinator' },
     { role: 'Advisor' },
@@ -28,8 +28,7 @@ test('REQ 122 navigation is available to Coordinators only', () => {
     { role: 'Student', student: { studentType: 'Normal' } },
     { role: 'Student', student: { studentType: 'Advising' } }
   ]) {
-    const canView = profile.role === 'Coordinator';
-    assert.equal(canAccessPage(profile, 'pendingWorkDashboard'), canView);
-    assert.equal(navigationFor(profile).some(page => page.tab === 'pendingWorkDashboard'), canView);
+    assert.equal(canAccessPage(profile, 'pendingWorkDashboard'), false);
+    assert.ok(navigationGroupsFor(profile).every(group => group.pages.every(page => page.tab !== 'pendingWorkDashboard')));
   }
 });

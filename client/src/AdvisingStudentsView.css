@@ -1,4 +1,12 @@
 .advising-students { min-width: 0; }
+.advising-student-directory { --directory-table-width: 720px; }
+.advising-student-directory[hidden] { display: none; }
+.advising-student-directory .student-results-heading h2 { margin-inline-end: auto; }
+.advising-directory-note { margin: 0 0 10px; font-size: 13px; }
+.advising-student-directory .student-table td:last-child { white-space: normal; }
+@container student-directory (min-width: 770px) {
+  .advising-student-directory .student-results-scroll-hint { display: none; }
+}
 .advising-students-scroll { overflow-x: auto; margin: 20px 0; background: white; border: 1px solid var(--line); border-radius: 8px; }
 .advising-students-scroll:focus-visible { outline: 2px solid var(--crimson); outline-offset: 3px; }
 .advising-students td:last-child { white-space: nowrap; }

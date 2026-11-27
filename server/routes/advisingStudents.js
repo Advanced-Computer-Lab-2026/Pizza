@@ -28,7 +28,7 @@ const filterKeys = ['advisor', 'major', 'advisingReason', 'scheduleStatus', 'pen
 // (case-insensitive, partial match, input treated literally).
 // REQ 52: optional filters, combined with each other and with the search.
 // REQ 53: the same pipeline loads one selected student (by id) for the advising details.
-function listPipeline({ termId, cursor, search, filters = {}, id }) {
+function listPipeline({ termId, cursor, search, filters = {}, id, countOnly = false }) {
   const pattern = search && new RegExp(escapeRegex(search), 'i');
   return [
     { $match: { studentType: 'Advising', ...(id ? { _id: new mongoose.Types.ObjectId(id) } : {}),
@@ -36,18 +36,20 @@ function listPipeline({ termId, cursor, search, filters = {}, id }) {
       ...(filters.advisor ? { assignedAdvisor: new mongoose.Types.ObjectId(filters.advisor) } : {}),
       ...(filters.major ? { major: filters.major } : {}),
       ...(filters.advisingReason ? { advisingReasons: filters.advisingReason } : {}) } },
-    { $sort: { studentId: 1 } },
+    ...(!countOnly ? [{ $sort: { studentId: 1 } }] : []),
     { $lookup: { from: 'users', localField: 'user', foreignField: '_id', as: 'user',
       pipeline: [{ $project: { fullName: 1, email: 1 } }] } },
     { $unwind: '$user' },
     ...(pattern ? [{ $match: { $or: [{ studentId: pattern }, { 'user.fullName': pattern }, { 'user.email': pattern }] } }] : []),
-    { $lookup: { from: 'users', localField: 'assignedAdvisor', foreignField: '_id', as: 'advisor',
-      pipeline: [{ $project: { fullName: 1, email: 1 } }] } },
-    { $lookup: { from: 'schedules', let: { student: '$_id' }, as: 'schedule', pipeline: [
-      { $match: { $expr: { $and: [{ $eq: ['$student', '$$student'] }, { $eq: ['$term', termId] }] } } },
-      { $project: { status: 1, updatedAt: 1 } }
-    ] } },
-    ...require('../services/advisingWorkflowStatus')(termId, true),
+    ...(!countOnly ? [{ $lookup: { from: 'users', localField: 'assignedAdvisor', foreignField: '_id', as: 'advisor',
+      pipeline: [{ $project: { fullName: 1, email: 1 } }] } }] : []),
+    ...(!countOnly || filters.scheduleStatus ? [
+      { $lookup: { from: 'schedules', let: { student: '$_id' }, as: 'schedule', pipeline: [
+        { $match: { $expr: { $and: [{ $eq: ['$student', '$$student'] }, { $eq: ['$term', termId] }] } } },
+        { $project: { status: 1, updatedAt: 1 } }
+      ] } },
+      ...require('../services/advisingWorkflowStatus')(termId, true)
+    ] : []),
     // Same derived status the list displays: no current-term schedule means Not Started.
     ...(filters.scheduleStatus ? [{ $match: { $expr: { $eq: [
       '$advisingWorkflowStatus', filters.scheduleStatus] } } }] : []),
@@ -59,10 +61,12 @@ function listPipeline({ termId, cursor, search, filters = {}, id }) {
       ] } },
       { $match: { pendingRequest: { $ne: [] } } }
     ] : []),
-    { $limit: pageSize + 1 },
-    { $project: { advisingWorkflowStatus: 1, studentId: 1, blockingStep: 1, lastUpdate: 1, user: 1,
-      ...(id ? { major: 1, currentSemester: 1, academicStanding: 1, advisingReasons: 1 } : {}),
-      advisor: { $arrayElemAt: ['$advisor', 0] }, schedule: { $arrayElemAt: ['$schedule', 0] } } }
+    ...(countOnly ? [{ $count: 'total' }] : [
+      { $limit: pageSize + 1 },
+      { $project: { advisingWorkflowStatus: 1, studentId: 1, blockingStep: 1, lastUpdate: 1, user: 1,
+        ...(id ? { major: 1, currentSemester: 1, academicStanding: 1, advisingReasons: 1 } : {}),
+        advisor: { $arrayElemAt: ['$advisor', 0] }, schedule: { $arrayElemAt: ['$schedule', 0] } } }
+    ])
   ];
 }
 
@@ -109,8 +113,9 @@ router.get('/filters', async (req, res) => {
 });
 
 router.get('/', async (req, res) => {
-  const { cursor, search } = req.query;
-  if (Object.keys(req.query).some(key => key !== 'cursor' && key !== 'search' && !filterKeys.includes(key)) ||
+  const { cursor, search, countOnly: countQuery } = req.query;
+  if (Object.keys(req.query).some(key => key !== 'cursor' && key !== 'search' && key !== 'countOnly' && !filterKeys.includes(key)) ||
+      (countQuery !== undefined && countQuery !== 'true') ||
       (cursor !== undefined && (typeof cursor !== 'string' || !studentIdFormat.test(cursor)))) {
     return res.status(400).json({ message: 'Invalid advising student list query. Refresh the list and try again.' });
   }
@@ -119,8 +124,11 @@ router.get('/', async (req, res) => {
   }
   const filters = readFilters(req.query);
   if (!filters) return res.status(400).json({ message: 'One of the selected filters is not valid. Clear the filters and try again.' });
-  const term = await getCurrentTerm();
-  const rows = await StudentProfile.aggregate(listPipeline({ termId: term?._id ?? null, cursor, search: search?.trim(), filters }));
+  const countOnly = countQuery === 'true';
+  const term = !countOnly || filters.scheduleStatus || filters.pendingRequestType ? await getCurrentTerm() : null;
+  const rows = await StudentProfile.aggregate(listPipeline({ termId: term?._id ?? null,
+    cursor: countOnly ? null : cursor, search: search?.trim(), filters, countOnly }));
+  if (countOnly) return res.json({ total: rows[0]?.total ?? 0 });
   const page = rows.slice(0, pageSize);
   res.json({
     term: term ? { termCode: term.termCode, year: term.year, season: term.season } : null,

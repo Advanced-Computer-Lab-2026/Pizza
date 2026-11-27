@@ -12,11 +12,19 @@ const AcademicTerm = require('../models/AcademicTerm');
 const Schedule = require('../models/Schedule');
 const Notification = require('../models/Notification');
 const AuthSession = require('../models/AuthSession');
+const Course = require('../models/Course');
+const CourseOffering = require('../models/CourseOffering');
+const AcademicHistory = require('../models/AcademicHistory');
+const AdvisorAssignmentHistory = require('../models/AdvisorAssignmentHistory');
+const ScheduleActivity = require('../models/ScheduleActivity');
+const RequestHistory = require('../models/RequestHistory');
+const DeferredCharge = require('../models/DeferredCharge');
+const { Request } = require('../models/Request');
 const createApp = require('../app');
 const { runAdvisingDeadlineReminders } = require('../services/advisingDeadlineReminder');
 
-test('REQ121 real database reminders, concurrent workers, staff visibility and mark-as-read', {
-  skip:process.env.RUN_ISOLATED_DB_TEST !== '1', timeout:120000
+test('Real database notifications, deadline reminders and inbox permissions', {
+  skip:process.env.RUN_ISOLATED_DB_TEST !== '1', timeout:180000
 },async t => {
   const ownerToken = randomUUID();
   const databaseName = `pizza_req121_test_${ownerToken.replaceAll('-','').slice(0,16)}`;
@@ -71,7 +79,7 @@ test('REQ121 real database reminders, concurrent workers, staff visibility and m
     await once(server,'listening');
     const administrator = await User.create({fullName:'REQ121 Test Administrator',email:'req121.admin@guc.edu.eg',password:'ReminderTestPassword123!',role:'Administrator'});
     const tokens = new Map();
-    for (const user of [advisor,otherAdvisor,coordinator,users[4],administrator]) {
+    for (const user of [advisor,otherAdvisor,coordinator,users[4],users[5],administrator]) {
       const token = randomBytes(32).toString('hex');tokens.set(String(user._id),token);
       await AuthSession.create({user:user._id,tokenHash:createHash('sha256').update(token).digest('hex'),authVersion:0,expiresAt:new Date(Date.now()+3600000)});
     }
@@ -142,6 +150,89 @@ test('REQ121 real database reminders, concurrent workers, staff visibility and m
       await AcademicTerm.updateOne({_id:term._id},{$set:{advisingDeadline:now}});
       assert.equal((await run()).dueTerms,0);
       assert.equal(await Notification.countDocuments(),before);
+    });
+
+    await t.test('real schedule, assignment, slot and financial actions reach only the intended inboxes', async () => {
+      for (const model of [Course, CourseOffering, AcademicHistory, AdvisorAssignmentHistory, ScheduleActivity, RequestHistory, DeferredCharge, Request]) {
+        await model.createCollection();
+      }
+      const actor = users[4];
+      const otherStudent = users[5];
+      const call = async (user, method, path, body) => {
+        const response = await fetch(`http://127.0.0.1:${server.address().port}/api${path}`, {
+          method, headers: { Cookie: `guc_session=${tokens.get(String(user._id))}`, 'X-Requested-With': 'GUC-Portal', 'Content-Type': 'application/json' },
+          ...(body !== undefined && { body: JSON.stringify(body) })
+        });
+        return { status: response.status, body: await response.json() };
+      };
+      const expect = async (user, method, path, body, status = 200) => {
+        const result = await call(user, method, path, body);
+        assert.equal(result.status, status, JSON.stringify(result.body));
+        return result.body;
+      };
+      const hasNotice = async (user, type) => (await request(user)).body.notifications.some(notice => notice.type === type);
+      const active = await AcademicTerm.create({ year: 2036, season: 'Winter', termCode: 'NOTICE_TEST',
+        termStart: '2020-01-01', termEnd: '2099-12-31', teachingStart: '2020-01-01', teachingEnd: '2099-12-31',
+        advisingDeadline: deadline(48), swapDeadline: deadline(48) });
+      const [core, foundation, rpw] = await Course.create([
+        { courseCode: 'CORE', title: 'Applied Computing', credits: 4, courseType: 'Core' },
+        { courseCode: 'BASE', title: 'Computing Foundations', credits: 4, courseType: 'Core', major: 'CS', recommendedSemester: 1 },
+        { courseCode: 'RPW', title: 'Research Paper Writing', credits: 3, courseType: 'Core' }
+      ]);
+      const offering = await CourseOffering.create({ term: active._id, course: core._id, section: 'A', isPublished: true, eligibleGroups: [{ major: 'CS', semester: 3 }],
+        slots: ['L1', 'L2'].map((slotId, index) => ({ slotId, type: 'Lecture', groupNumber: index + 1, maxCapacity: 5,
+          assignedCount: index ? 0 : 1, day: 'Monday', startTime: '08:00', endTime: '09:00', room: 'R1' })) });
+      const draft = await Schedule.create({ term: active._id, student: openStudent._id, scheduleType: 'Advising', status: 'Draft',
+        courses: [{ course: core._id, offering: offering._id, category: 'Regular', lectureSlotId: 'L1' }] });
+      const assignmentPath = `/students/${openStudent._id}/advisor`;
+      await expect(coordinator, 'PATCH', assignmentPath, { advisorId: advisor._id });
+      await expect(coordinator, 'PATCH', assignmentPath, { advisorId: advisor._id });
+      assert.equal(await Notification.countDocuments({ type: 'AdvisorAssigned', recipient: advisor._id }), 1);
+      assert.equal(await hasNotice(otherAdvisor, 'AdvisorAssigned'), false);
+
+      const draftPath = `/schedules/students/${openStudent._id}/draft`;
+      await expect(advisor, 'POST', draftPath + '/ready', { scheduleId: draft._id, expectedVersion: 1 });
+      assert(await hasNotice(actor, 'AdvisingScheduleReadyForReview'));
+      assert.equal(await hasNotice(otherStudent, 'AdvisingScheduleReadyForReview'), false);
+      const slotPath = '/schedules/me/slot-changes';
+      const submitSlot = () => expect(actor, 'POST', slotPath, {
+        scheduleId: draft._id, expectedVersion: 2, course: core._id, offering: offering._id, fromSlotId: 'L1', componentType: 'Lecture'
+      }, 201);
+      const submitted = await submitSlot();
+      assert(await hasNotice(advisor, 'SlotChangeSubmitted'));
+      await expect(actor, 'POST', slotPath + `/${submitted.request.id}/withdraw`, {});
+      assert(await hasNotice(advisor, 'SlotChangeWithdrawn'));
+      assert.equal(await hasNotice(otherAdvisor, 'SlotChangeWithdrawn'), false);
+      const second = await submitSlot();
+      await expect(coordinator, 'POST', `/schedules/slot-change-requests/${second.request.id}/decision`, { status: 'Rejected' });
+      assert(await hasNotice(actor, 'SlotChangeRejected'));
+      await expect(advisor, 'POST', draftPath + '/process', { scheduleId: draft._id, expectedVersion: 2 });
+      await expect(advisor, 'POST', draftPath + '/reopen', { scheduleId: draft._id, expectedVersion: 3, reason: 'Review a different group' });
+      for (const type of ['AdvisingScheduleProcessed', 'AdvisingScheduleReopened']) assert(await hasNotice(actor, type));
+
+      await AcademicHistory.create({ student: notStartedStudent._id, cumulativeGPA: 2,
+        records: [foundation, rpw].map(course => ({ course: course._id, term: terms[0]._id, attemptType: 'Regular', resultStatus: 'Passed' })) });
+      await Schedule.create({ term: active._id, student: notStartedStudent._id, scheduleType: 'Advising', status: 'Draft', bachelorSeason: 'Spring' });
+      const optionsPath = `/schedules/students/${notStartedStudent._id}/extra-hours`;
+      const extra = await expect(advisor, 'POST', optionsPath, { bachelorCompanions: true, items: [{ course: core._id, hours: 4 }] }, 201);
+      assert(await hasNotice(coordinator, 'ExtraHourSubmitted'));
+      const extraPath = `/schedules/extra-hours-requests/${extra._id}`;
+      await expect(coordinator, 'POST', extraPath + '/decision', { status: 'Approved', responseNote: 'Eligible companion', expectedVersion: 0, expectedTotalCost: 3200 });
+      assert(await hasNotice(otherStudent, 'ExtraHourApproved'));
+      assert.equal(await hasNotice(actor, 'ExtraHourApproved'), false);
+      await expect(otherStudent, 'POST', `/schedules/advising-requests/${extra._id}/settle`, { method: 'Deferred' });
+      assert(await hasNotice(otherStudent, 'ExtraHourChargeDeferred'));
+      const charge = await DeferredCharge.findOne({ request: extra._id }).lean();
+      const chargePath = `/schedules/extra-hours-financial-records/${charge._id}`;
+      const reversal = { requestId: extra._id, reason: 'Test an unpaid deferred charge' };
+      await expect(otherStudent, 'POST', chargePath + '/reversal-request', reversal, 403);
+      await expect(administrator, 'POST', chargePath + '/reversal-request', reversal, 201);
+      assert(await hasNotice(coordinator, 'FinancialReversalRequested'));
+      const records = await expect(coordinator, 'GET', '/schedules/extra-hours-financial-records');
+      assert.equal(records.find(record => record._id === String(charge._id)).pendingReversal.reason, reversal.reason);
+      await expect(coordinator, 'POST', chargePath + '/reverse', reversal);
+      assert(await hasNotice(otherStudent, 'ExtraHourDeferredChargeCancelled'));
+      assert.equal(await hasNotice(actor, 'ExtraHourDeferredChargeCancelled'), false);
     });
   } finally {
     if (server) await new Promise(resolve=>{server.close(resolve);server.closeAllConnections();});

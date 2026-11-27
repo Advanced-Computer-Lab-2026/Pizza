@@ -74,7 +74,9 @@ async function endpoint(t, changes = {}) {
     assert(!Array.isArray(input)); const row = { ...input, _id: ids.other, __v: 0 };
     writes.push({ created: row }); state.plans.push(row); return structuredClone(row);
   });
-  t.mock.method(notifications, 'notifyActiveCoordinators', async notice => { notices.push(notice); return []; });
+  t.mock.method(notifications, 'notifyActiveCoordinators', async (notice, notificationSession) => {
+    assert.equal(notificationSession, session); notices.push(notice); return [];
+  });
   const server = createApp({ secret: 'graduation-drafts-test-secret-at-least-32-characters', rateLimit: false }).listen(0, '127.0.0.1');
   await once(server, 'listening'); t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
   return { state, writes, queries, locks, notices, async request(path, method = 'GET', body) {

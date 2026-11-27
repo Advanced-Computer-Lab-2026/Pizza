@@ -66,6 +66,10 @@ open **http://localhost:5173**. The frontend uses port 5173 with `strictPort` so
 cannot silently move to another port when an existing frontend occupies 5173.
 Stop the previous frontend process before restarting it if the port is busy.
 
+Restart the backend manually after changing server files. To restart the backend
+automatically on file changes, run `npm.cmd run dev:watch` from `server`. API
+requests can fail briefly while the watched backend restarts.
+
 The backend's default `CLIENT_ORIGIN` is `http://localhost:5173`. A frontend on
 another port can load read-only pages, but form submissions will fail with
 **Request origin could not be verified** unless `CLIENT_ORIGIN` is explicitly

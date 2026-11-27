@@ -22,7 +22,7 @@ const fail = (message, status = 400) => { throw Object.assign(new Error(message)
 const validId = value => typeof value === 'string' && mongoose.isObjectIdOrHexString(value);
 const text = value => typeof value === 'string' && value.trim().length > 0 && value.trim().length <= 2000;
 const {
-  createInAppNotification,
+  notifyAssignedAdvisor,
   notifyActiveCoordinators
 } = require('../services/notificationService');
 const handle = (roles, fn) => async (req, res) => {
@@ -115,32 +115,16 @@ router.post('/me/slot-changes', handle(['Student'], async (req, res) => {
       fromSlotId: slot.slotId, ...(note && { preferenceNote: note }), submittedBy: req.user._id, status: 'Pending'
     }], { session });
     await audit(request, req.user._id, undefined, session);
-    return {
-      request,
-      slot,
-      studentAdvisor: student.assignedAdvisor
+    const notification = {
+      type: 'SlotChangeSubmitted', title: 'New slot-change request',
+      message: `Student ${student.studentId} submitted a slot-change request for ${slot.courseCode} (${slot.type}).`,
+      relatedEntityType: 'SlotChangeRequest', relatedEntityId: request._id
     };
+    await notifyAssignedAdvisor(student, notification, session);
+    await notifyActiveCoordinators(notification, session);
+    return { request, slot };
   });
   const { request, slot } = result;
-
-  const notification = {
-    type: 'SlotChangeSubmitted',
-    title: 'New slot-change request',
-    message: `A student submitted a slot-change request for ${slot.courseCode} (${slot.type}).`,
-    relatedEntityType: 'SlotChangeRequest',
-    relatedEntityId: request._id
-  };
-
-  // Notify the student's assigned advisor.
-  if (result.studentAdvisor) {
-    await createInAppNotification({
-      ...notification,
-      recipient: result.studentAdvisor
-    });
-  }
-
-  // Notify active coordinators.
-  await notifyActiveCoordinators(notification);
 
   res.status(201).json({
     message: 'Slot-change request submitted. Your assigned group stays in place while it is pending.',
@@ -198,7 +182,13 @@ router.post('/students/:id/mandatory-removals', handle(['Advisor'], async (req, 
       student: ctx.student._id, term: ctx.term._id, course: req.body.course,
       submittedBy: req.user._id, requestedBy: req.user._id, reason: req.body.reason.trim(), reasonCode: req.body.reasonCode
     }], { session });
-    await audit(request, req.user._id, null, session); return request;
+    await audit(request, req.user._id, null, session);
+    await notifyActiveCoordinators({
+      type: 'MandatoryRemovalSubmitted', title: 'Mandatory-course removal awaiting a decision',
+      message: `Student ${ctx.student.studentId} has a mandatory-course removal request awaiting review in Advising requests.`,
+      relatedEntityType: 'Request', relatedEntityId: request._id
+    }, session);
+    return request;
   });
   res.status(201).json(result);
 }));
@@ -275,7 +265,15 @@ router.post('/extra-hours-financial-records/:id/reverse', handle(['Coordinator',
   const record = await require('../services/extraHourPayments').reverseSettlement({
     requestId, recordId: req.params.id, actor: req.user._id, reason: reason.trim()
   });
-  res.json({ status: record.status, date: record.refundedAt || record.cancelledAt });
+  res.json({ status: record.status, date: record.refundedAt || record.cancelledAt, pendingReversal: null });
+}));
+router.post('/extra-hours-financial-records/:id/reversal-request', handle(['Coordinator', 'Administrator'], async (req, res) => {
+  const { requestId, reason } = req.body || {};
+  if (!validId(req.params.id) || !validId(requestId) || !text(reason)) fail('Select a financial record and enter a reversal reason of up to 2,000 characters.');
+  const pendingReversal = await require('../services/extraHourPayments').requestReversal({
+    requestId, recordId: req.params.id, actor: req.user._id, reason: reason.trim()
+  });
+  res.status(201).json({ pendingReversal });
 }));
 router.get('/extra-hours-financial-records', handle(['Administrator', 'Coordinator', 'Student'], async (req, res) => {
   res.json(await require('../services/financialRecords')(req.user));
@@ -332,7 +330,13 @@ router.post('/students/:id/extra-hours', handle(['Advisor'], async (req, res) =>
       student: ctx.student._id, term: ctx.term._id, submittedBy: req.user._id, advisor: req.user._id,
       ...quote, settlementStatus: 'Pending'
     }], { session });
-    await audit(request, req.user._id, null, session); return request;
+    await audit(request, req.user._id, null, session);
+    await notifyActiveCoordinators({
+      type: 'ExtraHourSubmitted', title: 'Extra-hours request awaiting a decision',
+      message: `Student ${ctx.student.studentId} has an extra-hours request awaiting review in Advising requests.`,
+      relatedEntityType: 'Request', relatedEntityId: request._id
+    }, session);
+    return request;
   }); res.status(201).json({ ...result.toObject(), message: 'Extra-hours request submitted. Track the Coordinator’s decision in Advising requests.' });
 }));
 router.post('/advising-requests/:id/settle', handle(['Student'], async (req, res) => {

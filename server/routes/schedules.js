@@ -13,6 +13,7 @@ const { eligibleOpenRequest, publicOpenRequest } = require('../services/schedule
 const { historyStatuses, historyItem, sortHistory, groupKey } = require('../services/swapRequestHistory');
 const AcademicTerm = require('../models/AcademicTerm');
 const { getCurrentTerm } = require('../utils/currentTerm');
+const { isBachelorProjectCourse } = require('../utils/bachelorProject');
 const { submitWholeSwapRequest, submissionState, messages: submissionMessages } = require('../services/submitWholeSwapRequest');
 const { swapDeadlineOpen, swapDeadlinePassedMessage } = require('../services/swapDeadline');
 const {
@@ -449,7 +450,7 @@ router.get('/students/:id/draft', async (req, res) => {
             reopenReason: schedule.reopenReason,
             groupNumber: schedule.groupNumber || null,
             bachelorSeason: schedule.bachelorSeason || '',
-            courses: schedule.courses || [],
+            courses: (schedule.courses || []).filter(entry => entry.category !== 'BachelorProject'),
             updatedAt: schedule.updatedAt
           }
         : null,
@@ -567,6 +568,7 @@ router.put('/students/:id/draft', async (req, res) => {
         _id: schedule._id,
         status: schedule.status,
         version: schedule.version,
+        bachelorSeason: schedule.bachelorSeason || '',
         courses: schedule.courses,
         updatedAt: schedule.updatedAt,
         lastUpdatedBy: schedule.lastUpdatedBy
@@ -649,7 +651,7 @@ router.get('/students/:id/draft-options', async (req, res) => {
       ['lectureSlotId', 'tutorialSlotId', 'labSlotId'].filter(field => entry[field]).map(field => `${entry.offering}:${field}:${entry[field]}`)));
 
     const options = offerings
-      .filter(offering => offering.course)
+      .filter(offering => offering.course && !isBachelorProjectCourse(offering.course))
       .filter(offering => matchesAdvisingGroup(offering, offering.course, student))
       .filter(offering => !passedCourseIds.has(String(offering.course._id)))
       .filter(o => (o.course.prerequisites || []).every(p => passedCourseIds.has(String(p))))

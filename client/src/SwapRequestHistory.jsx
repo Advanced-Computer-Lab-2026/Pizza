@@ -1,5 +1,7 @@
+import LoadingIndicator from './ui/LoadingIndicator';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
+import { askToConfirm } from './ui/feedback';
 import WeeklyCalendar from './WeeklyCalendar';
 import {
   swapStatuses, swapStatusInfo, statusCounts, filterByStatus, groupLabel, groupList, termLabel,
@@ -20,7 +22,7 @@ export default function SwapRequestHistory({ onError, onWithdrawn }) {
   const refresh = useCallback(() => { setLoading(true); setRevision(value => value + 1); }, []);
 
   const withdraw = async request => {
-    if (withdrawingId || !window.confirm(withdrawConfirmation(request))) return;
+    if (withdrawingId || !await askToConfirm(withdrawConfirmation(request), { title: 'Withdraw swap request', destructive: true, confirmLabel: 'Withdraw request', cancelLabel: 'Keep request' })) return;
     setWithdrawingId(request.id);
     setWithdrawError({ id: '', message: '' });
     try {
@@ -62,7 +64,7 @@ export default function SwapRequestHistory({ onError, onWithdrawn }) {
         <p className="muted">Whole-schedule swap requests you submitted or completed, with their groups and status.</p></div>
       <button type="button" className="swap-history-refresh" onClick={refresh} disabled={loading}>Refresh requests</button>
     </div>
-    {loading && <p role="status">Loading your swap requests…</p>}
+    {loading && <LoadingIndicator label="Loading your swap requests" />}
     {!loading && error && <div role="alert" className="alert error">{error} <button type="button" onClick={refresh}>Try again</button></div>}
     {!loading && !error && requests.length === 0 &&
       <p role="status" className="swap-history-empty">{data?.message || 'You have not submitted or completed any whole-schedule swap requests yet.'}</p>}

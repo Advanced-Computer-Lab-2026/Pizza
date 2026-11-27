@@ -1,6 +1,60 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { api, apiDownload } from '../src/api.js';
+import { hasPendingApiReads, subscribeToApiReads } from '../src/apiReadActivity.js';
+
+test('read activity lasts until concurrent JSON and download bodies settle', async t => {
+  let finishJsonBody;
+  const jsonBody = new Promise(resolve => { finishJsonBody = resolve; });
+  let failDownloadBody;
+  const downloadBody = new Promise((_, reject) => { failDownloadBody = reject; });
+  t.mock.method(globalThis, 'fetch', async url => url === '/api/me'
+    ? { ok: true, status: 200, text: () => jsonBody }
+    : { ok: true, status: 200, blob: () => downloadBody });
+  const updates = [];
+  t.after(subscribeToApiReads(() => updates.push(hasPendingApiReads())));
+
+  const profile = api('/me');
+  const file = apiDownload('/file');
+  assert.deepEqual(updates, [true]);
+
+  finishJsonBody('{"profile":{}}');
+  assert.deepEqual(await profile, { profile: {} });
+  assert.equal(hasPendingApiReads(), true);
+  assert.deepEqual(updates, [true]);
+
+  failDownloadBody(new Error('Interrupted'));
+  await assert.rejects(file, /download was interrupted/);
+  assert.equal(hasPendingApiReads(), false);
+  assert.deepEqual(updates, [true, false]);
+});
+
+test('read activity stays active through a GET retry and clears on completion', async t => {
+  let attempts = 0;
+  t.mock.method(globalThis, 'fetch', async () => {
+    assert.equal(hasPendingApiReads(), true);
+    attempts++;
+    return new Response('{}', { status: attempts === 1 ? 503 : 200 });
+  });
+  const updates = [];
+  t.after(subscribeToApiReads(() => updates.push(hasPendingApiReads())));
+
+  await api('/course-offerings');
+  assert.equal(attempts, 2);
+  assert.deepEqual(updates, [true, false]);
+});
+
+test('read-only previews are tracked without changing POST retry behavior', async t => {
+  const fetch = t.mock.method(globalThis, 'fetch', async url => {
+    assert.equal(hasPendingApiReads(), url.endsWith('/preview'));
+    return new Response('{}', { status: url.endsWith('/preview') ? 503 : 200 });
+  });
+
+  await api('/course-offerings', { method: 'POST' });
+  await assert.rejects(api('/course-offerings/duplicate/preview', { method: 'POST', readOnly: true }), { status: 503 });
+  assert.equal(fetch.mock.callCount(), 2);
+  assert.equal(hasPendingApiReads(), false);
+});
 
 test('submits JSON with credentials and required header and reads an offering response', async t => {
   t.mock.method(globalThis, 'fetch', async (url, options) => {

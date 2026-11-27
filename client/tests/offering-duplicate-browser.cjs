@@ -84,7 +84,8 @@ async function main() {
     await page.evaluate(() => { document.activeElement?.blur(); window.scrollTo(0, 0); });
     await page.screenshot({ path: path.join(output, 'desktop-preview.png'), fullPage: true });
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole('button', { name: 'Close navigation overlay' }).click();
+    await page.mouse.move(300, 20);
+    await page.waitForFunction(() => document.querySelector('#workspace-navigation').getBoundingClientRect().width <= 65);
     await page.screenshot({ path: path.join(output, 'mobile-preview.png'), animations: 'disabled' });
     await page.locator('.duplication-report').screenshot({ path: path.join(output, 'mobile-report.png'), animations: 'disabled' });
     const overflow = await page.evaluate(() => ({ width: document.documentElement.scrollWidth, viewport: innerWidth,

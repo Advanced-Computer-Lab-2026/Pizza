@@ -1,3 +1,4 @@
+import LoadingIndicator from './ui/LoadingIndicator';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
 import ActionButton from './ui/ActionButton';
@@ -66,7 +67,7 @@ export default function SwapDestinations({ onError, onSubmitted }) {
         <p className="muted">Compare complete weekly schedules for groups in your term with exactly your registered subjects.</p></div>
       <button type="button" className="swap-refresh" onClick={() => { setLoading(true); refresh(); }} disabled={loading}>Refresh groups</button>
     </div>
-    {loading && <p role="status">Checking eligible destination groups…</p>}
+    {loading && <LoadingIndicator label="Checking eligible destination groups" />}
     {!loading && error && <div role="alert" className="alert error">{error} <button type="button" onClick={() => { setLoading(true); refresh(); }}>Try again</button></div>}
     {!loading && !error && groups.length === 0 && <p role="status" className="swap-empty">{result?.message || 'No eligible destination groups are available right now.'}</p>}
     {!loading && !error && groups.length > 0 && <>

@@ -1,0 +1,96 @@
+.portal-loader {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 56px;
+}
+
+.portal-loader[data-variant="page"] { min-block-size: 100px; }
+.portal-loader[data-variant="inline"] { display: inline-flex; min-block-size: 0; vertical-align: middle; flex: none; }
+
+.portal-loading-screen {
+  display: grid;
+  place-items: center;
+  min-block-size: 100dvh;
+  background: radial-gradient(ellipse at center, var(--gold-soft), var(--paper) 65%);
+}
+
+.portal-loader-flag {
+  display: grid;
+  gap: 3px;
+  inline-size: 42px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fffefa;
+  box-shadow: var(--shadow);
+}
+
+.portal-loader-flag > span {
+  block-size: 3px;
+  border-radius: 2px;
+  background: var(--de-black);
+  transform-origin: left center;
+  animation: portal-flag-pulse 1.15s ease-in-out infinite;
+}
+
+.portal-loader-flag > span:nth-child(2) { background: var(--de-red); animation-delay: .12s; }
+.portal-loader-flag > span:nth-child(3) { background: var(--de-gold); animation-delay: .24s; }
+.portal-loader[data-variant="page"] .portal-loader-flag { gap: 4px; inline-size: 58px; padding: 8px; }
+.portal-loader[data-variant="page"] .portal-loader-flag > span { block-size: 4px; }
+.portal-loader[data-variant="inline"] .portal-loader-flag { gap: 2px; inline-size: 24px; padding: 3px; border-radius: 5px; box-shadow: none; }
+.portal-loader[data-variant="inline"] .portal-loader-flag > span { block-size: 2px; }
+
+.portal-loader-label {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.portal-read-progress {
+  position: fixed;
+  z-index: 45;
+  inset: 0 0 auto;
+  block-size: 4px;
+  overflow: hidden;
+  background: var(--gold-soft);
+  pointer-events: none;
+}
+
+.portal-read-progress::before {
+  content: '';
+  display: block;
+  inline-size: 40%;
+  min-inline-size: 110px;
+  block-size: 100%;
+  background: var(--flag);
+  animation: portal-read-sweep 1.2s ease-in-out infinite;
+}
+
+@keyframes portal-flag-pulse {
+  0%, 100% { transform: scaleX(.45); }
+  45% { transform: scaleX(1); }
+}
+
+@keyframes portal-read-sweep {
+  from { transform: translateX(-50%); }
+  to { transform: translateX(calc(100vw - 50%)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .portal-loader-flag > span, .portal-read-progress::before { animation: none; }
+  .portal-read-progress::before { margin-inline: auto; }
+}
+
+@media (forced-colors: active) {
+  .portal-loader-flag { border-color: CanvasText; }
+  .portal-loader-flag > span { background: CanvasText; forced-color-adjust: none; }
+  .portal-read-progress::before { background: Highlight; forced-color-adjust: none; }
+}
+
+@media print {
+  .portal-read-progress { display: none; }
+}

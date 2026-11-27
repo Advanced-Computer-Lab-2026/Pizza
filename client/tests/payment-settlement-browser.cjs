@@ -41,6 +41,7 @@ async function main() {
         _id: id, status, coordinatorDecision: 'Approved', settlementStage: status === 'Paid' ? 'Paid' : status === 'Deferred' ? 'Deferred' : active ? 'Processing' : 'AwaitingPaymentChoice',
         student: { studentId: '64-10009', user: { fullName: 'Mostafa Ibrahim' } }, submittedBy: { fullName: 'Dr. Mona El-Sayed' }, term: { termCode: 'W2026' },
         items: [{ course, courseCredits: 4, hours: 4, courseCategory: 'New', pricePerHour: 800, subtotal: 3200 }], totalHours: 4, additionalHours: 0, totalCost: 3200, responseNote: 'Approved for testing.' }, review: null };
+      if (endpoint.endsWith('/history')) data = [];
       await route.fulfill({ json: data });
     });
     const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:5174';
@@ -66,7 +67,7 @@ async function main() {
     const deferredDownload = page.waitForEvent('download'); await panel.getByRole('button', { name: 'Download deferral confirmation' }).click(); await (await deferredDownload).saveAs(path.join(output, 'deferral-confirmation.html'));
     assert(fs.readFileSync(path.join(output, 'deferral-confirmation.html'), 'utf8').includes('OUTSTANDING'));
     await page.setViewportSize({ width: 390, height: 844 });
-    if (await page.getByRole('button', { name: 'Collapse navigation', exact: true }).count()) await page.getByRole('button', { name: 'Collapse navigation', exact: true }).click();
+    await page.mouse.move(300, 20);
     await page.waitForFunction(() => document.querySelector('#workspace-navigation').getBoundingClientRect().width <= 65);
     await panel.locator('.settlement-confirmation').scrollIntoViewIfNeeded(); await panel.locator('.settlement-confirmation').evaluate(node => window.scrollTo(0, window.scrollY + node.getBoundingClientRect().top - 90));
     await page.screenshot({ path: path.join(output, 'deferral-mobile.png'), animations: 'disabled' }); assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));

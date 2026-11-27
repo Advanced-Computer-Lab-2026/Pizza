@@ -11,6 +11,8 @@ const Course = require('../models/Course');
 const CourseOffering = require('../models/CourseOffering');
 const AcademicHistory = require('../models/AcademicHistory');
 const Schedule = require('../models/Schedule');
+const ScheduleActivity = require('../models/ScheduleActivity');
+const Notification = require('../models/Notification');
 const { Request } = require('../models/Request');
 
 const currentTerm = require('../utils/currentTerm');
@@ -19,6 +21,7 @@ const createApp = require('../app');
 const ids = {
   student: '111111111111111111111111',
   otherStudent: '222222222222222222222222',
+  studentUser: 'dddddddddddddddddddddddd',
   user: '333333333333333333333333',
   advisor: '444444444444444444444444',
   term: '555555555555555555555555',
@@ -97,6 +100,7 @@ function student({ studentType = 'Advising' } = {}) {
   return {
     _id: ids.student,
     studentId: '64-12345',
+    user: ids.studentUser,
     studentType,
     faculty: 'Computer Science',
     major: 'Computer Science',
@@ -147,6 +151,11 @@ async function endpoint(t, {
 } = {}) {
   const saved = [];
   const seatSaves = [];
+  const notices = [];
+  t.mock.method(ScheduleActivity, 'create', async () => []);
+  t.mock.method(Notification, 'create', async (rows, options) => {
+    assert.equal(options.session, session); notices.push(...rows); return rows;
+  });
 
   t.mock.method(
     mongoose,
@@ -325,7 +334,7 @@ async function endpoint(t, {
   }));
 
   return {
-    saved, seatSaves,
+    saved, seatSaves, notices,
 
     async options() {
       const response = await fetch(`http://127.0.0.1:${server.address().port}/api/schedules/students/${ids.student}/draft-options`,
@@ -333,11 +342,11 @@ async function endpoint(t, {
       return { status: response.status, body: await response.json() };
     },
 
-    async request(body) {
+    async request(body, action) {
       const response = await fetch(
-        `http://127.0.0.1:${server.address().port}/api/schedules/students/${ids.student}/draft`,
+        `http://127.0.0.1:${server.address().port}/api/schedules/students/${ids.student}/draft${action ? '/'+action : ''}`,
         {
-          method: 'PUT',
+          method: action ? 'POST' : 'PUT',
           headers: {
             'Content-Type': 'application/json',
             'X-Requested-With': 'GUC-Portal',
@@ -384,6 +393,42 @@ test('advisor can create an advising draft schedule', async t => {
     ids.course1
   );
   assert.equal(api.saved.length, 1);
+});
+
+test('REQ60 saves either bachelor season without a course or seat reservation', async t => {
+  const courses = [
+    course({ id: ids.course1, code: 'CS501' }),
+    { ...course({ id: ids.course2, code: 'CS401' }), recommendedSemester: 4 },
+    course({ id: ids.prerequisite, code: 'RPW', title: 'Research Paper Writing' })
+  ];
+  const history = { records: [ids.course2, ids.prerequisite].map(course => ({ course, resultStatus: 'Passed' })) };
+  const api = await endpoint(t, { courses, history });
+
+  for (const season of ['Winter', 'Spring']) {
+    const result = await api.request({ courses: [], bachelorSeason: season });
+    assert.equal(result.status, 200, result.body.message);
+    assert.equal(result.body.schedule.bachelorSeason, season);
+    assert.equal(api.saved.at(-1).bachelorSeason, season);
+    assert.deepEqual(result.body.schedule.courses, []);
+  }
+  assert.deepEqual(api.seatSaves, []);
+  const companion = await api.request({ ...payload(), bachelorSeason: 'Winter' });
+  assert.equal(companion.status, 409);
+  assert.match(companion.body.message, /companion courses require extra-hours approval/i);
+});
+
+test('REQ60 rejects ineligible or invalid selections and omits the old project offering', async t => {
+  const api = await endpoint(t, {
+    courses: [course({ id: ids.course1, code: 'REQ60-BPROJ', title: 'Bachelor Project (REQ 60 test)' })]
+  });
+  const ineligible = await api.request({ courses: [], bachelorSeason: 'Spring' });
+  assert.equal(ineligible.status, 409);
+  assert.match(ineligible.body.message, /not eligible/i);
+  assert.equal((await api.request({ courses: [], bachelorSeason: 'Summer' })).status, 400);
+  const oldOffering = await api.request(payload());
+  assert.equal(oldOffering.status, 409);
+  assert.match(oldOffering.body.message, /set the bachelor project season/i);
+  assert.deepEqual((await api.options()).body.offerings, []);
 });
 
 test('coordinator can create an advising draft schedule', async t => {
@@ -883,6 +928,27 @@ function savedComponentSchedule(courses) {
   return new Schedule({ _id: ids.schedule, student: ids.student, term: ids.term, scheduleType: 'Advising', status: 'Draft', version: 2, courses });
 }
 const componentEntry = slots => ({ course: ids.course1, offering: ids.offering1, ...slots });
+
+test('REQ117 review, process and reopen notify just the student after each successful transition', async t => {
+  const fixture = componentFixture();
+  const slots = { lectureSlotId: 'L1', tutorialSlotId: 'T1', labSlotId: 'B1' };
+  for (const slot of fixture.offerings[0].slots) {
+    if (Object.values(slots).includes(slot.slotId)) slot.assignedCount = 1;
+  }
+  const existingSchedule = savedComponentSchedule([{ ...componentEntry(slots), category: 'Regular' }]);
+  const api = await endpoint(t, { ...fixture, existingSchedule });
+  const body = () => ({ scheduleId: ids.schedule, expectedVersion: existingSchedule.version });
+  assert.equal((await api.request({ ...body(), expectedVersion: 1 }, 'ready')).status, 409);
+  assert.equal(api.notices.length, 0);
+  for (const action of ['ready', 'process', 'reopen', 'ready']) {
+    const response = await api.request({ ...body(), ...(action === 'reopen' && { reason: 'Adjust one course' }) }, action);
+    assert.equal(response.status, 200, response.body.message);
+  }
+  assert.deepEqual(api.notices.map(notice => [notice.recipient, notice.type]), [
+    [ids.studentUser, 'AdvisingScheduleReadyForReview'], [ids.studentUser, 'AdvisingScheduleProcessed'],
+    [ids.studentUser, 'AdvisingScheduleReopened'], [ids.studentUser, 'AdvisingScheduleReadyForReview']
+  ]);
+});
 
 test('REQ 75 returns calculated capacities, all component meetings and the student’s saved full group', async t => {
   const fixture = componentFixture(); fixture.offerings[0].slots[0].assignedCount = 1;

@@ -47,12 +47,13 @@ async function endpoint(t, { role = 'Advisor', loggedIn = true, term = { _id: oi
     const status = pipeline.find(stage => stage.$match?.$expr)?.$match.$expr.$eq[1];
     const pending = pipeline.find(stage => stage.$lookup?.as === 'pendingRequest')?.$lookup.pipeline[0].$match.$expr.$and;
     const pendingType = pending?.find(condition => condition.$eq[0] === '$requestType').$eq[1];
-    return rows.filter(row => (!id || String(row._id) === String(id)) &&
+    const matches = rows.filter(row => (!id || String(row._id) === String(id)) &&
       (!search || search.some(condition => Object.entries(condition).every(([path, pattern]) => pattern.test(value(row, path) ?? '')))) &&
       (!assignedAdvisor || String(row.advisor?._id) === String(assignedAdvisor)) &&
       (!major || row.major === major) && (!advisingReasons || (row.advisingReasons || []).includes(advisingReasons)) &&
       (!status || (row.schedule?.status ?? 'Not Started') === status) &&
       (!pendingType || (row.pendingRequests || []).some(request => request.status === 'Pending' && request.requestType === pendingType)));
+    return pipeline.at(-1).$count === 'total' && matches.length ? [{ total: matches.length }] : matches;
   });
   t.mock.method(Request, 'find', query => ({ select: () => ({ sort: () => ({ lean: async () => {
     requestQueries.push(query);
@@ -130,6 +131,21 @@ test('the list is paginated by student ID', async t => {
 
   await api.request('?cursor=64-10025');
   assert.deepEqual(api.pipelines[1][0].$match, { studentType: 'Advising', studentId: { $gt: '64-10025' } });
+});
+
+test('advising count covers every page and uses the search and selected filters', async t => {
+  const rows = Array.from({ length: 27 }, (_, index) => row(index + 1, {
+    major: 'DMET', schedule: { status: 'PendingApproval' },
+    pendingRequests: [{ requestType: 'ExtraHour', status: 'Pending' }]
+  }));
+  const api = await endpoint(t, { rows: [...rows, row(28, { major: 'DMET' })] });
+  const result = await api.request('?countOnly=true&cursor=64-10025&search=Student&major=DMET&scheduleStatus=PendingApproval&pendingRequestType=ExtraHour');
+  assert.deepEqual(result, { status: 200, body: { total: 27 } });
+  const [pipeline] = api.pipelines;
+  assert.deepEqual(pipeline[0].$match, { studentType: 'Advising', major: 'DMET' });
+  assert.equal(pipeline.some(stage => stage.$limit || stage.$sort || stage.$lookup?.as === 'advisor'), false);
+  assert.deepEqual(pipeline.at(-1), { $count: 'total' });
+  assert.deepEqual((await api.request('?countOnly=true&search=Nobody')).body, { total: 0 });
 });
 
 test('an empty list is returned when there are no advising students', async t => {

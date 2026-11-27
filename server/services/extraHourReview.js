@@ -11,6 +11,7 @@ const { extraHourOptions, parseExtraRequest, quoteExtraRequest } = require('./ex
 const { getCurrentTerm } = require('../utils/currentTerm');
 const transaction = require('./transactions');
 const lock = require('./schedulingLock');
+const notifications = require('./notificationService');
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
 const decisions = ['Pending', 'Approved', 'Rejected'];
 const settlementStates = ['NotApproved', 'AwaitingPaymentChoice', 'Processing', 'Paid', 'Deferred', 'Failed', 'Cancelled', 'Refunded'];
@@ -152,6 +153,13 @@ async function decideExtraHours({ requestId, user, body }) {
     if (!saved) fail('This request was decided by another user. Refresh the details.', 409);
     await History.create([{ request: request._id, action: `ExtraHour${body.status}`, oldStatus: 'Pending', newStatus: body.status,
       performedBy: user._id, note: body.responseNote.trim() }], { session });
+    await notifications.notifyAdvisingStudent(request.student, {
+      type: `ExtraHour${body.status}`, title: `Extra-hours request ${body.status.toLowerCase()}`,
+      message: body.status === 'Approved'
+        ? 'Your extra-hours request was approved. Open Advising requests to pay or confirm next-installment deferral.'
+        : `Your extra-hours request was rejected. Coordinator response: ${update.responseNote}`,
+      relatedEntityType: 'Request', relatedEntityId: request._id
+    }, session);
     return { message: body.status === 'Approved' ? 'Request approved. The student must settle it before the hours and courses become usable.' : 'Extra-hours request rejected.', request: saved };
   });
 }

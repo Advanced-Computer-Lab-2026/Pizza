@@ -8,6 +8,7 @@ const { eligibleDestinations } = require('./scheduleSwapDestinations');
 const { scheduleSnapshot } = require('./scheduleSwapOpenRequests');
 const { swapDeadlineOpen, swapDeadlinePassedMessage } = require('./swapDeadline');
 const { getCurrentTerm } = require('../utils/currentTerm');
+const notifications = require('./notificationService');
 
 // REQ 35: a normal student submits one whole-schedule swap request for the current term.
 // The current group and complete current schedule come from the processed record; the student
@@ -107,6 +108,11 @@ async function submitWholeSwapRequest({ userId, desiredGroups }) {
         desiredGroups: groups.map(String),
         currentCourses: scheduleSnapshot(schedule)
       }], { session });
+      await notifications.createInAppNotification({
+        recipient: userId, type: 'WholeSwapOpened', title: 'Schedule swap request open',
+        message: `Your group swap request for ${term.termCode} is open. Open Swaps to check its status.`,
+        relatedEntityType: 'WholeSwapRequest', relatedEntityId: request._id
+      }, session);
 
       return {
         message: 'Your whole-schedule swap request has been submitted.',
