@@ -50,7 +50,7 @@ The screenshots below show the sign-in page and representative student and staff
 
 ### Student home and weekly schedule
 
-![Student home workspace and weekly schedule](docs/screenshots/student-home.png)
+![Student home workspace and weekly schedule](docs/screenshots/student-home.jpg)
 
 ### Standard schedule management
 
