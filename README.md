@@ -1,303 +1,306 @@
-# Pizza
+# University Schedule Management System
 
-## Advising deadline reminders (requirement 121)
+A role-based web application for managing academic schedules and advising workflows at the German University in Cairo (GUC). Students, advisors, coordinators and administrators use one system to plan and review schedules, manage academic records, and handle requests that were previously processed through separate, paper-based workflows.
 
-Assigned active Advisors and active Coordinators receive in-app reminders for
-open advising work in the 24 hours before the deadline. The backend checks at
-startup and hourly, with duplicate protection across workers. Preview recipients
-from `server` with `node scripts/run-advising-deadline-reminders.js --dry-run`.
-See the [requirement 121 testing guide](docs/requirement-121.md) for the one-off
-runner, website checks and isolated database tests.
+## Table of contents
 
-## Google Calendar (requirement 116)
+- [Motivation](#motivation)
+- [Build status](#build-status)
+- [Code style](#code-style)
+- [Screenshots](#screenshots)
+- [Technology stack](#technology-stack)
+- [Features](#features)
+- [Code examples](#code-examples)
+- [Installation and configuration](#installation-and-configuration)
+- [How to use](#how-to-use)
+- [API reference](#api-reference)
+- [Tests](#tests)
+- [Contributing](#contributing)
+- [Credits](#credits)
+- [License](#license)
 
-**Weekly schedule → Google Calendar** shows the connected email. Use **Change
-Google account** to choose another account, then **Sync Google Calendar**. The
-saved OAuth account determines the destination even if another Google account is
-open in the browser. See the [calendar setup and verification guide](docs/requirement-116.md).
+## Motivation
 
-## Extra-hours settlement (requirements 90–94)
+Advising students need to coordinate course choices, schedule groups, approvals and academic records with several university roles. This project brings those workflows into one application, helps prevent schedule and resource conflicts, and gives each role access to the tasks and records it is responsible for. It was developed as the University Schedule Management System project for CSEN 704 / DMET 706.
 
-Advising students open an approved request under **Advising requests → Payment and
-settlement** to pay from a sufficient wallet balance, use Stripe test Checkout,
-or confirm next-installment deferral. Successful settlement activates approved
-eligibility and provides a downloadable receipt or outstanding-charge confirmation.
-See the [requirements 90–94 setup and testing guide](docs/requirements-90-94.md)
-for Stripe credentials/webhooks, existing student data and the manual test sequence.
+## Build status
 
-## Extra-hours review (requirements 84–88)
+The repository contains a React client and an Express/MongoDB server. The project team has reported the following issues; their status against the current submission build has not been verified:
 
-Under **Advising requests → Extra hours**, Coordinators search by student ID,
-combine Advisor/decision/settlement filters, inspect costs and eligibility, and
-approve or reject with a note. Students view their own approved requests.
-Approval does not activate hours or courses before settlement. See the
-[requirements 84–88 walkthrough](docs/requirements-84-88.md) for existing accounts
-and the complete manual test sequence.
+- **Large CSV imports:** importing CSV files with many records has not been reliable.
+- **Notifications:** some expected notifications may not be delivered.
+- **Server stability:** the backend has crashed frequently during use.
 
-## Extra-hours requests (requirement 83)
+Known setup constraints verified from the repository:
 
-Advisors use **Advising students → Edit draft schedule → Request academic approval
-→ Request extra hours** to specify per-course hours and review itemized pricing
-before submission. The server enforces probation, cumulative increases, graduation
-plan dates and the 34-hour maximum. See the [requirement 83 walkthrough](docs/requirement-83.md)
-for dependency notes, UI behavior, test accounts and verification commands.
+- Workflows that use MongoDB transactions require a replica set or sharded MongoDB deployment.
+- Google Calendar and Stripe features need their corresponding environment credentials and external service configuration.
+- The client and server run as separate development processes. The client origin must match `CLIENT_ORIGIN` for write requests.
 
-## Advising slot assignments (requirements 75–78)
+Verification status for this README update: the documented commands, routes, test files and screenshots were checked against the repository. Application tests and production builds were not run as part of this documentation change. Re-test the reported issues and update this list before evaluation.
 
-Advisors and Coordinators open an advising student's **Edit draft schedule** page
-to view lecture, tutorial and lab groups with calculated remaining seats, meeting
-times and rooms. Full or overlapping groups cannot be newly selected; the student's
-own saved group remains selectable when full. **Remove lecture/tutorial/lab
-assignment** clears just that component and keeps the course in the draft.
-Use **Save draft changes** to apply assignments, changes or removals together.
-**Refresh seat availability** preserves unsaved choices, and **Cancel changes**
-restores the loaded draft. Incomplete drafts remain supported.
+## Code style
 
-Seat changes use MongoDB transactions and the shared term lock. Offering views
-are read-only and cannot overwrite assignment counters. See the
-[requirements 75–78 walkthrough](docs/requirements-75-78.md) for the requirement
-notes, dependency handling and verification, including an opt-in real concurrency
-test in a uniquely named temporary database.
+- Server: CommonJS JavaScript, with `camelCase` for variables and functions, `PascalCase` for model constructors, and `UPPER_SNAKE_CASE` for environment variables.
+- Client: ES modules and React components; component files use `PascalCase`, while helpers and hooks use `camelCase` (hooks start with `use`).
+- Routes handle HTTP input and responses; reusable business rules and workflows are kept in `server/services/` and client helpers in `client/src/`.
+- Follow the surrounding file's formatting and naming when adding code. The client ESLint configuration is in `client/eslint.config.js`.
 
-## Local development ports
+## Screenshots
 
-Run `npm.cmd run dev` from `server` and from `client` in separate terminals, then
-open **http://localhost:5173**. The frontend uses port 5173 with `strictPort` so it
-cannot silently move to another port when an existing frontend occupies 5173.
-Stop the previous frontend process before restarting it if the port is busy.
+The screenshots below show the sign-in page and representative student and staff workspaces.
 
-Restart the backend manually after changing server files. To restart the backend
-automatically on file changes, run `npm.cmd run dev:watch` from `server`. API
-requests can fail briefly while the watched backend restarts.
+### Sign in
 
-The backend's default `CLIENT_ORIGIN` is `http://localhost:5173`. A frontend on
-another port can load read-only pages, but form submissions will fail with
-**Request origin could not be verified** unless `CLIENT_ORIGIN` is explicitly
-configured to match. After changing that environment variable, restart the backend.
+![University Schedule sign-in page](docs/screenshots/sign-in.png)
 
-If a form shows an empty-response error, check that the backend has finished
-starting and that `http://localhost:5173/api/message` returns JSON. The frontend
-reports empty, interrupted and invalid server responses with readable messages.
-Run its API-response regression tests from `client` with `npm.cmd test`.
+### Student home and weekly schedule
 
-## Course offering creation (Sprint 1 requirement 22)
+![Student home workspace and weekly schedule](docs/screenshots/student-home.png)
 
-Administrators can open **Course Catalogue → Create course offering** to choose an existing course
-and term, assign instructors and eligible major/semester groups, and create
-lecture, tutorial and lab groups with one or more weekly meetings. Offerings are
-saved as unpublished drafts; counts start at zero and remaining seats are computed.
+### Standard schedule management
 
-See [the requirement 22 walkthrough](docs/requirement-22.md) for the code explanation,
-curriculum example and verification steps.
+![Coordinator standard schedule management](docs/screenshots/standard-schedules.png)
 
-## Course offering browsing (Sprint 1 requirement 23)
+### Academic term administration
 
-Administrators can open **Course Catalogue → View course offerings**, select an
-academic term and inspect any of its published offerings or unpublished drafts.
-The details page shows instructors, eligible major/semester groups, publication
-status and every lecture, tutorial and lab group's meetings and capacities.
-Returning to the term list preserves the term selection.
+![Administrator academic terms page](docs/screenshots/academic-terms.png)
 
-See [the requirement 23 walkthrough](docs/requirement-23.md) for the code explanation
-and ordered testing steps. Run both isolated HTTP suites from `server`:
+### Student directory
 
-```sh
-node --test tests/course-offering-create.test.js tests/course-offering-view.test.js
+![Administrator student directory](docs/screenshots/student-directory.png)
+
+## Technology stack
+
+| Area | Technologies |
+| --- | --- |
+| Client | React 19, Vite 8, JavaScript, CSS |
+| Server | Node.js, Express 5 |
+| Database | MongoDB with Mongoose |
+| Integrations | Google Calendar API and OAuth, Stripe Checkout, Nodemailer, PDFKit |
+| Testing and quality | Node.js built-in test runner, ESLint, browser-based client test scripts |
+
+The project uses the required MERN stack: MongoDB, Express, React and Node.js.
+
+## Features
+
+Features are shown according to application role and account type.
+
+- **Accounts and permissions:** Sign in and out, password reset, session handling, role-based access for Students, Advisors, Coordinators and Administrators, and staff account status management.
+- **Student and advisor administration:** Student directory with search, filters, pagination, workflow status, advisor assignment and advisor management.
+- **Course catalogue and academic terms:** Manage course records and terms; create, browse, duplicate, update, publish and delete course offerings and their lecture, tutorial and lab groups.
+- **Advising schedules:** Build and validate draft schedules, assign groups and meeting times, check seats and timetable conflicts, submit schedules for review, process or reopen schedules, and view schedule activity.
+- **Student schedules:** View weekly and registered courses, manage scheduling preferences, make whole-schedule swaps and slot-change requests, review request history and receive notifications.
+- **Advising workflows:** Review mandatory course removals, extra-hour requests and slot changes; view advising student lists, student details, workflow dashboards and assigned work.
+- **Extra hours and finance:** Calculate request costs and eligibility, review and decide requests, pay from a wallet or Stripe test Checkout, defer eligible charges to a later installment, and view receipts and financial records.
+- **Academic records and progression:** View academic history and transcripts, download transcript PDFs, create and review graduation plans and drafts, manage exit-exam requests, and view academic standing and eligibility.
+- **Calendar and reminders:** Connect and sync schedules with Google Calendar; receive in-app notifications including reminders for open advising work approaching its deadline.
+- **Administrative tools:** Manage standard schedule templates, student records, course offerings, academic terms, advisors, and notification or request workflows.
+
+## Code examples
+
+The following short examples are taken from the implementation. See the linked source files for full validation and error handling.
+
+### Check whether an advising schedule can be processed
+
+From [`server/services/advisingDraftSchedule.js`](server/services/advisingDraftSchedule.js):
+
+```js
+function canProcessSchedule(schedule) {
+  return schedule?.scheduleType === 'Advising' && !requiresReviewAfterReopen(schedule) &&
+    (editableStatuses.has(schedule.status) || reviewStatuses.has(schedule.status));
+}
 ```
 
-## Course offering duplication (requirement 24)
+### Check meeting time overlap
 
-Administrators open **Course Catalogue → View course offerings → Duplicate course
-offerings**, choose an existing target term and a previous source academic year
-and Winter, Spring or Summer season, then preview the batch. The preview shows
-copies, existing courses that will be skipped, and room/instructor conflicts.
-Copies preserve teaching structures but start unpublished with zero assignments
-and newly calculated remaining seats. Review and publish them through the existing
-offering details screen. Source/target changes require a fresh preview.
+From [`server/models/shared/meetings.js`](server/models/shared/meetings.js):
 
-See [the requirement 24 walkthrough](docs/requirement-24.md) for coverage of the
-requirement's notes, UI behavior and verification commands.
-
-## Course offering updates (Sprint 1 requirement 25)
-
-Under **Course Catalogue → View course offerings → View details**, Administrators
-can choose **Edit offering** or **Edit slot**. Updates preserve assigned counts and
-slot IDs, reject capacity reductions below assigned counts, prevent room,
-instructor and affected student/template timetable clashes, and reject stale edits.
-Creation, offering edits and seat allocation use a shared term lock in MongoDB
-transactions, requiring a replica set or sharded deployment.
-
-See [the requirement 25 walkthrough](docs/requirement-25.md) for the code explanation
-and ordered tests. Run all offering suites from `server`:
-
-```sh
-node --test tests/course-offering-create.test.js tests/course-offering-view.test.js tests/course-offering-update.test.js
+```js
+function overlaps(a, b) {
+  return a.day === b.day && a.startTime < b.endTime && b.startTime < a.endTime;
+}
 ```
 
-## Course offering deletion (Sprint 1 requirement 26)
+### Convert a term's graduation plan assignments
 
-Administrators can use **Delete offering** or **Delete slot** on the offering
-details page. Deletion requires confirmation and blocks assigned students,
-schedule/template references and stale versions. Group deletion preserves all
-other groups; offering deletion preserves the catalogue course. Transactions
-use the shared academic-term lock with seat allocation.
+From [`client/src/graduationPlanForm.js`](client/src/graduationPlanForm.js):
 
-See [the requirement 26 walkthrough](docs/requirement-26.md) for the implementation
-and manual verification steps. Run its isolated HTTP tests from `server`:
-
-```sh
-node --test tests/course-offering-delete.test.js
+```js
+export function planTerms(terms, assignments) {
+  return terms.map(term => ({ term: term.id, courses: Object.entries(assignments)
+    .filter(([, value]) => value.split(':')[0] === term.id)
+    .map(([course, value]) => ({ course, isExitExam: value.endsWith(':exit') })) }));
+}
 ```
 
-## Advisor assignment (Sprint 1 requirements 14 and 15)
+### Validate a Stripe Checkout return URL
 
-Coordinators can open **Students → View**, select an active advisor and save the
-assignment. Only advising students are eligible. Reassignment retains schedules,
-requests and graduation plans, closes the prior advisor history entry and records
-the new advisor, time and coordinator. Legacy assignments without history are
-retained with an unknown original start date.
+From [`client/src/paymentSettlement.js`](client/src/paymentSettlement.js):
 
-Advising students see their assigned advisor's name and GUC email under
-**My profile**, or **Not assigned** when no advisor has been assigned.
-
-Assignment and history writes use MongoDB transactions, requiring a replica set
-(including a single-node replica set) or sharded deployment.
-
-Run the isolated HTTP regression tests from `server`:
-
-```sh
-node --test tests/advisor-assignment.test.js
+```js
+export function checkoutAddress(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && url.hostname === 'checkout.stripe.com' &&
+      !url.username && !url.password ? url.href : null;
+  } catch {
+    return null;
+  }
+}
 ```
 
-These tests use model doubles; they do not replace integration testing against
-a MongoDB replica set.
+### Read a validated payment request ID after Checkout
 
-## Student list and workflow status (Sprint 1 requirement 6)
+From [`client/src/paymentSettlement.js`](client/src/paymentSettlement.js):
 
-Coordinators and Administrators open **Students** to see every Normal and Advising student
-with full name, GUC email, student ID, student type, major, current semester, assigned Advisor
-(advising students only), workflow status, blocking step and last update time, 20 per page.
-The workflow status is calculated for the current term by `GET /api/students`
-(`server/services/studentDirectory.js`), not read from a stored profile field:
+```js
+export function paymentReturnRequest(search = window.location.search) {
+  const id = new URLSearchParams(search).get('payment_request');
+  return /^[a-f\d]{24}$/i.test(id || '') ? id : '';
+}
+```
 
-- No current-term schedule: **Not Started**.
-- Advising students: their schedule's status (Draft, Ready for Student Review, … Processed, Reopened).
-- Normal students: **Schedule Assigned** once a schedule is assigned (REQ 30), then the latest
-  current-term whole-schedule swap request: Pending → **Swap Request Open**, Approved/Completed →
-  **Swap Completed**, Withdrawn → **Swap Withdrawn**, Expired → **Swap Expired**.
+## Installation and configuration
 
-The last update is the latest change to the profile, current-term schedule or swap request.
-Tests: `node --test tests/student-directory-list.test.js` from `server`.
+### Prerequisites
 
-## Advising student list (Sprint 1 requirement 50)
+- Node.js `^20.19.0` or `>=22.12.0` (the installed Vite version requires this range).
+- npm, included with Node.js.
+- A MongoDB deployment. Use a replica set or sharded deployment for workflows that use MongoDB transactions.
+- Git to clone the repository.
+- Optional external services: Google OAuth and Calendar API for calendar sync; Stripe test-mode credentials for Checkout; SMTP settings if enabling email workflows.
 
-Advisors can open **Advising students** to see every advising student, including
-students assigned to other advisors. Each row shows the student ID, full name,
-GUC email, assigned advisor (marked "(you)" for the logged-in advisor), workflow
-status, blocking step and last update time. The workflow status is calculated
-from the student's current-term schedule (`Not Started` when none exists) rather
-than edited manually. The list is served by `GET /api/advising-students`
-(Advisor only), 25 students per page ordered by student ID.
+### Set up the project
 
-Run `node scripts/add-req50-advising-students.js` from `server` to add two sample
-advising students without reseeding, then run its isolated HTTP tests:
+1. Clone the repository and open a terminal in its root directory.
+
+   ```sh
+   git clone <repository-url>
+   cd <repository-directory>
+   ```
+
+2. Install server dependencies:
+
+   ```sh
+   cd server
+   npm install
+   ```
+
+3. Create the server environment file from the example. On Windows PowerShell:
+
+   ```powershell
+   Copy-Item .env.example .env
+   ```
+
+   Set `MONGO_URI` and `AUTH_SECRET` in `server/.env`. `CLIENT_ORIGIN` defaults to `http://localhost:5173`. Keep real credentials private and do not commit `.env`.
+
+4. Install client dependencies in another terminal:
+
+   ```sh
+   cd client
+   npm install
+   ```
+
+5. Start the server and client in separate terminals:
+
+   ```sh
+   # Terminal 1
+   cd server
+   npm run dev
+   ```
+
+   ```sh
+   # Terminal 2
+   cd client
+   npm run dev
+   ```
+
+6. Open [http://localhost:5173](http://localhost:5173). The API server uses port `5000` by default. Check that [http://localhost:5000/api/message](http://localhost:5000/api/message) returns JSON if the client cannot reach the server.
+
+For automatic server restarts during development, run `npm run dev:watch` from `server`. The frontend is configured to use port 5173; stop an existing process on that port before starting another client. Configure test accounts and data using your development database and the team's approved seed/setup scripts. Do not use production credentials for local testing.
+
+### Optional integrations
+
+- **Google Calendar:** Configure `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, `GOOGLE_TOKEN_ENCRYPTION_KEY` and, if needed, `GOOGLE_TIME_ZONE` in `server/.env`. Use the setup instructions in [`docs/requirement-116.md`](docs/requirement-116.md).
+- **Stripe Checkout:** Set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` using Stripe **test-mode** credentials. See [`docs/requirements-90-94.md`](docs/requirements-90-94.md).
+- **Email:** Configure the mail settings expected by the server's email services when using email features.
+
+## How to use
+
+1. Start MongoDB, then start the server and client as described above.
+2. Sign in with an account configured for the relevant role. Available pages and actions depend on role and student type.
+3. Students can review their schedule and available academic workflows. Advising students can also manage their advising-related requests, history, plans and finances.
+4. Advisors can find advising students, edit and review draft schedules, and handle assigned requests.
+5. Coordinators can review work queues, manage schedule templates and make decisions for workflows assigned to the Coordinator role.
+6. Administrators can manage academic terms, catalogue courses and course offerings, along with administrative records.
+7. Sign out when finished. Integrations such as Google Calendar and Stripe Checkout require their optional configuration first.
+
+## API reference
+
+The API is served from `http://localhost:5000/api`. Most routes require an authenticated session, and access is restricted by role. These examples are representative; see `server/app.js` and `server/routes/` for request fields, response shapes, query parameters and the complete route list.
+
+| Method | Route | Purpose |
+| --- | --- | --- |
+| `POST` | `/api/auth/login` | Authenticate a user session. |
+| `GET` | `/api/advising-students` | List advising students for an Advisor; supports search and filters. |
+| `GET` | `/api/academic-history/me` | Get the signed-in advising student's academic history. |
+| `GET` | `/api/academic-history/students/:id/transcripts/:year` | Get an advising student's transcript for an attended year (Advisor or Coordinator). |
+| `GET` | `/api/schedules/me` | Get the signed-in student's schedule. |
+| `PUT` | `/api/schedules/students/:id/draft` | Save an advising student's draft schedule (authorized staff). |
+| `GET` | `/api/course-offerings` | List course offerings (Administrator). |
+| `POST` | `/api/schedules/extra-hours-requests/:id/settlement` | Settle an approved extra-hours request (Student). |
+
+Successful responses are JSON except document downloads such as transcript PDFs. The server returns JSON error messages for failed API requests. Check the route middleware before calling a route because authorization rules vary by role.
+
+## Tests
+
+The server suites use Node.js's built-in test runner. Client unit tests use the same runner; separate `.cjs` files exercise selected browser workflows.
+
+```sh
+# Server tests: run from server
+node --test tests/*.test.js
+
+# Client tests: run from client
+npm test
+
+# Production client build: run from client
+npm run build
+
+# Client lint: run from client
+npm run lint
+```
+
+Examples of focused suites (run from `server`):
 
 ```sh
 node --test tests/advising-students-list.test.js
+node --test tests/course-offering-create.test.js tests/course-offering-view.test.js
+node --test tests/academic-history.test.js tests/academic-transcript.test.js
+node --test tests/extra-hour-settlement.test.js
 ```
 
-### REQ 51: Search advising students
+Some integration tests need a configured MongoDB database; check each test or its linked guide before running it. Browser test scripts may require the app and test data to be running. Tests that make real changes to configured databases or send real messages/payments should only use isolated development/test services and credentials.
 
-On **Advising students**, an Advisor can search all advising students (including
-those assigned to other advisors) by student ID, full name or GUC email. The
-search is case-insensitive, matches part of any of those fields, ignores
-surrounding spaces and treats special characters literally; an empty search shows
-the full list again. It uses the same endpoint with `?search=` (at most 100
-characters) and keeps the student-ID pagination. The tests live in the same file
-as REQ 50: `node --test tests/advising-students-list.test.js`.
+## Contributing
 
-### REQ 52: Filter advising students
+Contributions are welcome from project teammates and reviewers. The system has a broad set of role-specific and database-backed workflows, so a change should include a focused explanation and a regression test where practical.
 
-Below the search, Advisors can filter advising students by Advisor, major,
-advising reason, schedule status and pending-request type. Filters combine with
-each other and with the search, and **Clear filters** removes them all (the search
-is kept). Choosing **My assigned students** in the Advisor filter shows only the
-logged-in Advisor's students; any other Advisor can still be chosen. Schedule
-status is the same current-term workflow status the list shows (`Not Started` when
-no schedule exists), and the pending-request filter matches current-term requests
-whose status is `Pending`. Options are served by `GET /api/advising-students/filters`
-from the models and existing advising-student data; the list accepts `advisor`,
-`major`, `advisingReason`, `scheduleStatus` and `pendingRequestType`.
+1. Open an issue or discuss the proposed change with the team.
+2. Create a feature branch from the current main branch.
+3. Make a focused change that follows the naming and formatting used in the affected area.
+4. Run the relevant client or server checks and describe any checks that could not be run.
+5. Open a pull request with the user-visible behavior, test evidence and any setup changes.
 
-Run `node scripts/add-req52-advising-filters.js` from `server` to add a DMET
-advising student with a pending extra-hour request and a pending mandatory-course
-removal for Karim Hassan. Tests: `node --test tests/advising-students-list.test.js`.
+Do not include `.env` files, OAuth secrets, payment keys, personal records or real student data in commits, screenshots or pull requests.
 
-### REQ 53: Open an advising student's details
+## Credits
 
-In the advising-student list (including search and filter results), selecting a
-student's name opens their advising details: student ID, GUC email, major, current
-semester, academic standing, advising reasons, assigned advisor, workflow status,
-blocking step, last update, current-term pending requests and a link to the weekly
-schedule (REQ 31). Any Advisor may open any advising student. **← Back to results**
-returns to the same search, filters and loaded rows. Served by
-`GET /api/advising-students/:id` (Advisor only; 404 for students that are not
-advising students). Tests: `node --test tests/advising-students-list.test.js`.
+- Project theme and functional requirements: CSEN 704 / DMET 706 course materials, German University in Cairo.
+- README structure guidance: [Great Learning - How to Write a README File](https://www.mygreatlearning.com/blog/readme-file/).
+- Core framework and integration documentation: [React](https://react.dev/), [Vite](https://vite.dev/), [Express](https://expressjs.com/), [MongoDB](https://www.mongodb.com/docs/), [Mongoose](https://mongoosejs.com/docs/), [Google Calendar API](https://developers.google.com/calendar/api), [Stripe](https://docs.stripe.com/), and [PDFKit](https://pdfkit.org/).
+- Add any tutorials, videos, code examples or other online sources actually used by the team here, including contributor names where appropriate.
 
-### REQ 54: View a student's academic history
+## License
 
-Advising students open **My academic history**; Advisors open it from an advising student's
-details (**View academic history**), and Coordinators from **Students → View** for an advising
-student. The page shows the student's advisor, major, GPA, completed hours and current semester,
-then three sections:
-
-- **Completed courses**: passed `AcademicHistory` records with grade, credit hours and term (a
-  makeup pass replaces an earlier failed attempt). GPA and completed hours are the recorded totals.
-- **Current courses**: the courses of the student's *processed* current-term schedule (drafts are
-  not registrations, as in REQ 32), with their total credit hours.
-- **Remaining courses**: catalogue courses of the student's program (faculty-wide `MET` courses
-  plus the student's major) that are neither passed nor currently registered, with credit hours,
-  prerequisites, offering season and recommended semester. Failed and unattended courses remain.
-
-Served by `GET /api/academic-history/me` (advising students only) and
-`GET /api/academic-history/students/:id` (Advisors and Coordinators; 404 for students that are not
-advising students). Administrators and normal students are refused.
-
-Run `node scripts/add-req54-academic-history.js` from `server` to add a sample advising student
-with a processed current-term schedule and recorded GPA/hours. Tests:
-`node --test tests/academic-history.test.js`.
-
-### REQ 55: Select an attended academic year and view its transcript
-
-The **Transcript** section at the bottom of the academic history (REQ 54, for advising students,
-Advisors and Coordinators) offers an **Academic year** selector with only the years the student
-attended, newest first. An academic year is the `AcademicTerm` year (one Winter, Spring and Summer
-term each), and a year is attended when the student has a graded `AcademicHistory` record in it.
-The transcript lists each term of the year in teaching order, with its regular, first-makeup and
-second-makeup results where applicable (course code, name, credit hours, grade, result) and the
-credit hours earned in that term.
-
-Served by `GET /api/academic-history/me/transcripts[/:year]` (advising students, own only) and
-`GET /api/academic-history/students/:id/transcripts[/:year]` (Advisors and Coordinators). A
-malformed year is 400; a year the student did not attend is 404.
-
-Run `node scripts/add-req55-transcripts.js` from `server` (after the REQ 54 script) to add past
-academic years 2024 and 2025 with graded results for Hana Mostafa, and
-`node scripts/add-req55-transcripts.js --remove` to delete exactly that data. While these past
-terms exist, the latest of them (`S2025`) is resolved as the current term. Tests:
-`node --test tests/academic-transcript.test.js`.
-
-### REQ 56: Download the displayed transcript as a PDF
-
-Below the **Academic year** selector of the transcript (REQ 55), **Download <year> transcript (PDF)**
-downloads the transcript currently displayed: the same student, academic year, terms, sittings,
-grades, results and earned credit hours, as `transcript-<student ID>-<year>.pdf`. The PDF is
-generated on the server from the same transcript data the page shows, using
-[`pdfkit`](https://pdfkit.org/) (added to `server`; run `npm install` in `server` after pulling).
-
-Served by `GET /api/academic-history/me/transcripts/:year/pdf` (advising students, own transcript
-only) and `GET /api/academic-history/students/:id/transcripts/:year/pdf` (Advisors and
-Coordinators), with the same checks as the REQ 55 transcript: 400 for a malformed year, 404 for a
-year the student did not attend, and 500 with a readable message if the PDF cannot be generated.
-Use the REQ 55 sample data (`node scripts/add-req55-transcripts.js`). Tests:
-`node --test tests/academic-transcript-pdf.test.js` from `server`, and `npm.cmd test` from `client`.
+This application uses Stripe Checkout. The course README checklist calls for the Apache License 2.0 in this case. **The repository currently has no root `LICENSE` file**, so the team should confirm the intended project license and add the corresponding full license text before redistributing the project. Stripe's own service and SDK terms are separate from this application's license.
