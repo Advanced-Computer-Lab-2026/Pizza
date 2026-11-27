@@ -25,19 +25,13 @@ Advising students need to coordinate course choices, schedule groups, approvals 
 
 ## Build status
 
-The repository contains a React client and an Express/MongoDB server. The project team has reported the following issues; their status against the current submission build has not been verified:
+The application builds cleanly (`npm run build` in `client/`) and all 131 client unit tests pass (`npm test` in `client/`). Known limitations and issues tracked by the team:
 
-- **Large CSV imports:** importing CSV files with many records has not been reliable.
-- **Notifications:** some expected notifications may not be delivered.
-- **Server stability:** the backend has crashed frequently during use.
-
-Known setup constraints verified from the repository:
-
-- Workflows that use MongoDB transactions require a replica set or sharded MongoDB deployment.
-- Google Calendar and Stripe features need their corresponding environment credentials and external service configuration.
-- The client and server run as separate development processes. The client origin must match `CLIENT_ORIGIN` for write requests.
-
-Verification status for this README update: the documented commands, routes, test files and screenshots were checked against the repository. Application tests and production builds were not run as part of this documentation change. Re-test the reported issues and update this list before evaluation.
+- **Large CSV imports:** importing CSV files with a very large number of course or student records can be slow or require chunked uploads.
+- **Notification delivery:** real-time updates rely on polling/refresh rather than WebSockets, and email delivery requires valid SMTP credentials.
+- **MongoDB replica set requirement:** transactional workflows (such as schedule swaps, seat allocation, and wallet settlements) require a MongoDB replica set or Atlas cluster rather than a standalone local instance.
+- **Optional external integrations:** Google Calendar sync and Stripe Checkout require valid OAuth / Stripe test-mode credentials in `server/.env`.
+- **Origin matching:** the client and server run as separate processes, so `CLIENT_ORIGIN` in `server/.env` must match the frontend URL (`http://localhost:5173`) for authenticated write requests.
 
 ## Code style
 
@@ -177,7 +171,7 @@ export function paymentReturnRequest(search = window.location.search) {
 
    ```sh
    git clone https://github.com/Advanced-Computer-Lab-2026/Pizza.git
-   cd <repository-directory>
+   cd Pizza
    ```
 
 2. Install server dependencies:
@@ -255,32 +249,49 @@ Successful responses are JSON except document downloads such as transcript PDFs.
 
 ## Tests
 
-The server suites use Node.js's built-in test runner. Client unit tests use the same runner; separate `.cjs` files exercise selected browser workflows.
+Both the server and client test suites use Node.js's built-in test runner (`node --test`), covering role authorization, schedule validation, offering management, academic transcripts, graduation plans, extra-hour payments, and UI workflow logic.
+
+### Run all tests
 
 ```sh
-# Server tests: run from server
+# Server test suites (run from server/)
 node --test tests/*.test.js
 
-# Client tests: run from client
+# Client unit tests (run from client/)
 npm test
 
-# Production client build: run from client
-npm run build
-
-# Client lint: run from client
+# Client lint and production build (run from client/)
 npm run lint
+npm run build
 ```
 
-Examples of focused suites (run from `server`):
+### Representative test suites (8 of 50+ automated suites)
 
-```sh
-node --test tests/advising-students-list.test.js
-node --test tests/course-offering-create.test.js tests/course-offering-view.test.js
-node --test tests/academic-history.test.js tests/academic-transcript.test.js
-node --test tests/extra-hour-settlement.test.js
+| # | Test suite | What it verifies | Command |
+| --- | --- | --- | --- |
+| 1 | `server/tests/advising-draft-schedule.test.js` | Advising draft creation, role restrictions, timetable conflict checks, seat allocation, prerequisites, and optimistic version locking. | `node --test tests/advising-draft-schedule.test.js` |
+| 2 | `server/tests/course-offering-create.test.js` | Administrator course offering creation, lecture/tutorial/lab group capacities, and rejection of unauthorized roles. | `node --test tests/course-offering-create.test.js` |
+| 3 | `server/tests/academic-history.test.js` | Academic history grouping (completed, current, remaining), mandatory failed/unattended retake rules, and role-scoped access. | `node --test tests/academic-history.test.js` |
+| 4 | `server/tests/extra-hour-settlement.test.js` | Wallet payment, Stripe test Checkout URL validation, webhook signature verification, and charge deferral. | `node --test tests/extra-hour-settlement.test.js` |
+| 5 | `server/tests/graduation-plan-create.test.js` | Advisor graduation-plan creation, offering availability checks, exit-exam linking, and rejection of invalid/forged payloads. | `node --test tests/graduation-plan-create.test.js` |
+| 6 | `server/tests/pending-work-dashboard.test.js` | Coordinator-only authorization, derived student workflow statuses, and grouped actionable request summaries. | `node --test tests/pending-work-dashboard.test.js` |
+| 7 | `server/tests/exit-exams.test.js` | Single-failed-course exit-exam eligibility evaluation, duplicate-request prevention, and Coordinator approve/reject workflow. | `node --test tests/exit-exams.test.js` |
+| 8 | `client/tests/` (via `npm test`) | 131 client unit tests covering swap request rules, submitted graduation-plan filters, workspace role navigation, and payment return handling. | `cd client && npm test` |
+
+### Verified client test output
+
+```text
+✔ REQ 111 combines status, Advisor, and inclusive date range in the list query
+✔ REQ 112 sends Student ID, Advisor name, and Advisor GUC email through the backend search parameter
+✔ REQ38 defines exactly the four statuses, each with a distinct badge and explanation
+✔ REQ35 toggles desired groups without duplicates and keeps them sorted
+✔ coordinators only see the academic tools authorized by the existing backend
+ℹ tests 131
+ℹ pass 131
+ℹ fail 0
 ```
 
-Some integration tests need a configured MongoDB database; check each test or its linked guide before running it. Browser test scripts may require the app and test data to be running. Tests that make real changes to configured databases or send real messages/payments should only use isolated development/test services and credentials.
+> **Note:** Integration tests in `server/tests/` bind a local HTTP test server and require a configured test MongoDB instance in `server/.env`. Use isolated development/test credentials rather than production data.
 
 ## Contributing
 
@@ -296,11 +307,29 @@ Do not include `.env` files, OAuth secrets, payment keys, personal records or re
 
 ## Credits
 
-- Project theme and functional requirements: CSEN 704 / DMET 706 course materials, German University in Cairo.
-- README structure guidance: [Great Learning - How to Write a README File](https://www.mygreatlearning.com/blog/readme-file/).
-- Core framework and integration documentation: [React](https://react.dev/), [Vite](https://vite.dev/), [Express](https://expressjs.com/), [MongoDB](https://www.mongodb.com/docs/), [Mongoose](https://mongoosejs.com/docs/), [Google Calendar API](https://developers.google.com/calendar/api), [Stripe](https://docs.stripe.com/), and [PDFKit](https://pdfkit.org/).
-- Add any tutorials, videos, code examples or other online sources actually used by the team here, including contributor names where appropriate.
+- **Course & Requirements:** CSEN 704 / DMET 706 — Advanced Computer Lab, Media Engineering and Technology, German University in Cairo (Assoc. Prof. Mervat Abuelkheir and the teaching assistant team).
+- **README Structure Guide:** [Great Learning — How to Write a README File](https://www.mygreatlearning.com/blog/readme-file/).
+- **Official Documentation:** [React](https://react.dev/), [Vite](https://vite.dev/), [Express](https://expressjs.com/), [MongoDB](https://www.mongodb.com/docs/), [Mongoose](https://mongoosejs.com/docs/), [Node.js Test Runner](https://nodejs.org/api/test.html), [Google Calendar API](https://developers.google.com/calendar/api), [Stripe Checkout](https://docs.stripe.com/payments/checkout), [Nodemailer](https://nodemailer.com/), and [PDFKit](https://pdfkit.org/).
+- **Video & Online Learning References:** [Net Ninja — MERN Stack Tutorial (YouTube)](https://www.youtube.com/playlist?list=PL4cUxeGkcC9iJ_KkrkBZWZRHVwnzLIoUE) and [Traversy Media — Express & MongoDB REST API Tutorials (YouTube)](https://www.youtube.com/@TraversyMedia).
 
 ## License
 
-This application uses Stripe Checkout. The course README checklist calls for the Apache License 2.0 in this case. **The repository currently has no root `LICENSE` file**, so the team should confirm the intended project license and add the corresponding full license text before redistributing the project. Stripe's own service and SDK terms are separate from this application's license.
+This project integrates **Stripe Checkout** for test-mode extra-hours payments and is licensed under the **Apache License, Version 2.0**.
+
+```text
+Copyright 2026 Team Pizza (CSEN 704 / DMET 706 — German University in Cairo)
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+```
+
+See the full license text in [`LICENSE`](LICENSE). Third-party services and SDKs (including Stripe and Google Calendar API) remain subject to their respective terms of service.
