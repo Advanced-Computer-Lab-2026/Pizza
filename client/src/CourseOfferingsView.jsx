@@ -156,7 +156,6 @@ export default function CourseOfferingsView({ onError, draftOwner }) {
 
   if (offeringId) return <section className="off-page" aria-busy={Boolean(loadingDetails || deleting)}>
     <div className="off-detail-topbar">
-      <ActionButton type="button" className="secondary" disabled={deleting} onClick={() => { setOfferingId(''); setOffering(null); setDetailError(''); setDeleteError(''); }}>Back to term offerings</ActionButton>
       <ActionButton type="button" className="secondary" disabled={Boolean(loadingDetails || deleting)} onClick={() => { setOffering(null); setDetailError(''); setDeleteError(''); setDetailRefresh(value => value + 1); }}>Refresh details</ActionButton>
     </div>
     {loadingDetails && <LoadingIndicator label="Loading offering details" />}

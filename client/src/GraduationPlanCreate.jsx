@@ -3,11 +3,10 @@ import { useEffect, useState } from 'react';
 import { api } from './api';
 import ActionButton from './ui/ActionButton';
 import Icon from './ui/Icon';
-import { askToConfirm } from './ui/feedback';
 import { planTerms, creditTotals } from './graduationPlanForm';
 import './GraduationPlanCreate.css';
 
-export default function GraduationPlanCreate({ studentId, onBack, onError }) {
+export default function GraduationPlanCreate({ studentId, onError }) {
   const path = '/graduation-plans/students/' + encodeURIComponent(studentId);
   const [result, setResult] = useState(null);
   const [revision, setRevision] = useState(0);
@@ -16,7 +15,6 @@ export default function GraduationPlanCreate({ studentId, onBack, onError }) {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [created, setCreated] = useState(null);
-  const [dirty, setDirty] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -25,10 +23,6 @@ export default function GraduationPlanCreate({ studentId, onBack, onError }) {
     });
     return () => { active = false; };
   }, [path, revision, onError]);
-
-  async function leave() {
-    if (!dirty || await askToConfirm('Leave without creating this graduation plan?', { title: 'Unsaved graduation plan', confirmLabel: 'Discard changes', destructive: true })) onBack();
-  }
 
   const data = result?.data;
   const totals = data ? creditTotals(data, assignments) : [];
@@ -39,7 +33,7 @@ export default function GraduationPlanCreate({ studentId, onBack, onError }) {
     event.preventDefault(); setBusy(true); setErrors([]); setMessage('');
     try {
       const response = await api(path, { method: 'POST', body: { terms: planTerms(data.terms, assignments) } });
-      setCreated(response.plan); setMessage(response.message); setDirty(false);
+      setCreated(response.plan); setMessage(response.message);
     } catch (error) {
       setMessage(error.message); setErrors(error.errors || []);
       if (error.status === 401) onError(error);
@@ -60,9 +54,6 @@ export default function GraduationPlanCreate({ studentId, onBack, onError }) {
       </div>
 
       <div className="gpc-hero-actions">
-        <ActionButton type="button" className="secondary gpc-hero-btn" disabled={busy} onClick={leave}>
-          Back to profile
-        </ActionButton>
         {!created && <ActionButton type="button" className="secondary gpc-hero-btn" disabled={busy} onClick={() => {
           setResult(null); setRevision(n => n + 1); setErrors([]); setMessage('');
         }}>
@@ -164,7 +155,6 @@ export default function GraduationPlanCreate({ studentId, onBack, onError }) {
                         disabled={busy || Boolean(created)}
                         onChange={event => {
                           setAssignments(previous => ({ ...previous, [course.id]: event.target.value }));
-                          setDirty(true);
                         }}
                       >
                         <option value="">Select a term</option>

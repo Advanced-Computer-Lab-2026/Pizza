@@ -27,7 +27,7 @@ const statusNames = {
 };
 
 
-export default function WeeklySchedule({ role, studentId = '', onError, onBack }) {
+export default function WeeklySchedule({ role, studentId = '', onError }) {
   const advisor = role === 'Advisor';
   const date = useCampusDate(advisor);
   const [input, setInput] = useState(studentId);
@@ -43,7 +43,6 @@ export default function WeeklySchedule({ role, studentId = '', onError, onBack }
     required pattern="[0-9]{2}-[0-9]{5}" maxLength={8} value={input} onChange={event => setInput(event.target.value)} placeholder="64-12345" />;
 
   return <section className={advisor ? 'weekly-schedule advisor-weekly-schedule' : 'weekly-schedule'} aria-label="Weekly schedule">
-    {onBack && <ActionButton type="button" className="secondary back-action" onClick={onBack}>{advisor ? 'Back to student details' : 'Return to student list'}</ActionButton>}
     {role !== 'Student' && <form className={advisor ? 'student-search-panel advisor-schedule-search' : 'schedule-search'}
       role={advisor ? 'search' : undefined} onSubmit={event => {
       event.preventDefault(); setTarget(input.trim()); refresh();

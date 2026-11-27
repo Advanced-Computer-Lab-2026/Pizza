@@ -33,7 +33,7 @@ function dateLabel(value) {
 // REQ 53: the advising details of one student opened from the displayed results.
 function AdvisingStudentDetails({
   studentView, advisorId, academicStandingClass, scheduleStatusClass, headingRef,
-  onBack, onSelectSection, onViewSchedule, onViewDraft, onError
+  onSelectSection, onViewSchedule, onViewDraft, onError
 }) {
   const { student: selectedStudent, section } = studentView;
   const { id } = selectedStudent;
@@ -54,17 +54,14 @@ function AdvisingStudentDetails({
     if (student && !section) headingRef.current?.focus({ preventScroll: true });
   }, [student, section, headingRef]);
 
-  const backToProfile = () => onSelectSection('');
-  if (section === 'exitExam') return <ExitExamRequestCreate studentId={id} onError={onError} onBack={backToProfile} />;
-  if (section === 'graduationDrafts') return <GraduationPlanDrafts studentId={id} onError={onError} onBack={backToProfile} />;
-  if (section === 'graduationPlan') return <GraduationPlanCreate studentId={id} onError={onError} onBack={backToProfile} />;
+  if (section === 'exitExam') return <ExitExamRequestCreate studentId={id} onError={onError} />;
+  if (section === 'graduationDrafts') return <GraduationPlanDrafts studentId={id} onError={onError} />;
+  if (section === 'graduationPlan') return <GraduationPlanCreate studentId={id} onError={onError} />;
   if (section === 'history') return <div className="detail-view">
-    <ActionButton type="button" className="text-button" icon="arrow" onClick={backToProfile}>Back to advising details</ActionButton>
     <AcademicHistory path={'/academic-history/students/' + encodeURIComponent(id)} onError={onError} showMandatoryCandidates />
   </div>;
 
   return <div className="student-record-view">
-    <ActionButton type="button" className="secondary back-action" onClick={onBack}>Return to advising student list</ActionButton>
     {!result && <LoadingIndicator label="Loading advising details" />}
     {result?.error && <>
       <h1 ref={headingRef} tabIndex={-1}>{selectedStudent.fullName || 'Student profile'}</h1>

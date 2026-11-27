@@ -187,7 +187,6 @@ function preferenceText(preference) {
 export default function AdvisingDraftSchedule({
   studentId,
   onError,
-  onBack,
   draftOwner, role
 }) {
   const [rules, setRules] = useState(null);
@@ -411,11 +410,6 @@ export default function AdvisingDraftSchedule({
     }
   }
 
-  async function returnToList() {
-    if (hasUnsavedChanges && !await askToConfirm('Return to the student list and discard unsaved draft changes?', { title: 'Leave draft' })) return;
-    onBack?.();
-  }
-
   const selectedHours = entries.reduce((sum, entry) => sum + (offeringMap.get(entry.offering)?.course?.credits || 0), 0);
   const missingMandatory = rules?.mandatory.filter(id => !entries.some(e => e.course === id)) || [];
   const mandatoryBlockers = missingMandatory.map(id => {
@@ -439,16 +433,6 @@ export default function AdvisingDraftSchedule({
   if (loading) {
     return (
       <section aria-label="Advising draft schedule">
-        {onBack && (
-          <ActionButton
-            type="button"
-            className="secondary"
-            onClick={onBack}
-          >
-            ← Back
-          </ActionButton>
-        )}
-
         <LoadingIndicator label="Loading advising draft" />
       </section>
     );
@@ -457,16 +441,6 @@ export default function AdvisingDraftSchedule({
   if (!draft) {
     return (
       <section aria-label="Advising draft schedule">
-        {onBack && (
-          <ActionButton
-            type="button"
-            className="secondary"
-            onClick={onBack}
-          >
-            ← Back
-          </ActionButton>
-        )}
-
         {error && (
           <p className="alert error" role="alert">
             {error}
@@ -498,16 +472,6 @@ export default function AdvisingDraftSchedule({
         </div>
 
         <div className="ads-hero-actions">
-          {onBack && (
-            <ActionButton
-              type="button"
-              className="secondary ads-hero-btn"
-              onClick={returnToList}
-              disabled={saving}
-            >
-              Return to students
-            </ActionButton>
-          )}
           <ActionButton
             type="button"
             className="secondary ads-hero-btn"

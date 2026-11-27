@@ -7,7 +7,7 @@ import GraduationPlanDraftEditor from './GraduationPlanDraftEditor';
 import './GraduationPlanCreate.css';
 import './GraduationPlanDrafts.css';
 
-export default function GraduationPlanDrafts({ studentId, onBack, onError }) {
+export default function GraduationPlanDrafts({ studentId, onError }) {
   const path = '/graduation-plans/students/' + encodeURIComponent(studentId) + '/drafts';
   const [result, setResult] = useState(null);
   const [revision, setRevision] = useState(0);
@@ -54,9 +54,6 @@ export default function GraduationPlanDrafts({ studentId, onBack, onError }) {
       </div>
 
       <div className="gpc-hero-actions">
-        <ActionButton type="button" className="secondary gpc-hero-btn" disabled={busy} onClick={onBack}>
-          Back to profile
-        </ActionButton>
         <ActionButton type="button" className="secondary gpc-hero-btn" disabled={busy || loading} onClick={changed}>
           <Icon name="refresh" size={14} />Refresh
         </ActionButton>

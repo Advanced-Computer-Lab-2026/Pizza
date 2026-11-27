@@ -7,7 +7,7 @@ const seasons = ['Winter', 'Spring', 'Summer'];
 const label = term => `${term.year} ${term.season} (${term.termCode})`;
 const meetingsFor = slot => slot.meetings?.length ? slot.meetings : [slot];
 
-export default function CourseOfferingDuplicate({ terms, initialTarget = '', onBack, onReview, onError }) {
+export default function CourseOfferingDuplicate({ terms, initialTarget = '', onReview, onError }) {
   const [targetId, setTargetId] = useState(initialTarget);
   const [sourceYear, setSourceYear] = useState('');
   const [sourceSeason, setSourceSeason] = useState('');
@@ -53,7 +53,6 @@ export default function CourseOfferingDuplicate({ terms, initialTarget = '', onB
   }
 
   return <section className="offering-browser offering-duplicate" aria-busy={Boolean(busy)}>
-    <ActionButton type="button" className="secondary" disabled={Boolean(busy)} onClick={onBack}>Back to course offerings</ActionButton>
     <div className="duplication-heading"><span className="duplication-kicker">TERM PREPARATION</span><h2>Duplicate course offerings</h2></div>
     <ol className="duplication-steps" aria-label="Duplication progress">
       {['Choose terms', 'Review preview', 'Review drafts'].map((step, i) => <li key={step} aria-current={(result ? 2 : preview ? 1 : 0) === i ? 'step' : undefined}><span>{i + 1}</span>{step}</li>)}

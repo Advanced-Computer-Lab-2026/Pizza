@@ -153,6 +153,7 @@ function App() {
   const [csvImportOpen, setCsvImportOpen] = useState(false);
   const pageHeading = useRef(null);
   const [advisingDraftStudentId, setAdvisingDraftStudentId] = useState(initialLocation.page === 'advisingDraft' ? initialLocation.studentId : '');
+  const [offeringsResetKey, setOfferingsResetKey] = useState(0);
   const [notificationFeed, setNotificationFeed] = useState(emptyNotificationFeed);
   const { notifications, nextCursor, unread, loaded: notificationsLoaded } = notificationFeed;
   const [notificationLoadFailed, setNotificationLoadFailed] = useState(false);
@@ -1040,6 +1041,7 @@ function App() {
     if (page === 'weeklySchedule') setScheduleStudentId('');
     if (page === 'students') { setSelectedStudent(null); setStudentHistoryOpen(false); loadStudents(); loadStudentFilterOptions(); }
     if (page === 'advisingStudents') selectAdvisingStudent(null);
+    if (page === 'offerings') setOfferingsResetKey(n => n + 1);
     if (page === 'courses') loadCourses();
     if (page === 'academicTerms') loadAcademicTerms();
     if (page === 'advisors') loadAdvisors();
@@ -1163,7 +1165,7 @@ function App() {
                     /> : tab === 'advisingDraft' && ['Advisor', 'Coordinator'].includes(profile.role) ? (<AdvisingDraftSchedule role={profile.role} draftOwner={profile.id} key={`${profile.id}-${advisingDraftStudentId}`} studentId={advisingDraftStudentId} onError={handleError} onBack={() => { setTab(profile.role === 'Advisor' ? 'advisingStudents' : 'students'); setError(''); setNotice(''); }} />
                     ) : tab === 'scheduleActivity' && canAccessPage(profile, tab) ? <RecordsHub key={`${profile.id}-activity`} role={profile.role} initialSection="activity" onBack={() => setTab('home')} />
                       : tab === 'weeklySchedule' ? <WeeklySchedule key={`${profile.id}-${scheduleStudentId}`}
-                        role={profile.role} studentId={scheduleStudentId} onError={handleError} onBack={scheduleStudentId ? () => setTab(profile.role === 'Advisor' ? 'advisingStudents' : 'students') : undefined} /> : tab === 'createOffering' ? <CourseOfferingCreate draftOwner={profile.id} onError={handleError} onCancel={() => { setTab('courses'); loadCourses(); }} /> : tab === 'offerings' ? <CourseOfferingsView draftOwner={profile.id} onError={handleError} /> : tab === 'standardSchedules' ? <ScheduleTemplatesView draftOwner={profile.id} onError={handleError} /> : tab === 'home' ? <WorkspaceOverview
+                        role={profile.role} studentId={scheduleStudentId} onError={handleError} /> : tab === 'createOffering' ? <CourseOfferingCreate draftOwner={profile.id} onError={handleError} onCancel={() => { setTab('courses'); loadCourses(); }} /> : tab === 'offerings' ? <CourseOfferingsView key={offeringsResetKey} draftOwner={profile.id} onError={handleError} /> : tab === 'standardSchedules' ? <ScheduleTemplatesView draftOwner={profile.id} onError={handleError} /> : tab === 'home' ? <WorkspaceOverview
                           profile={profile} onNavigate={navigateWorkspace} unread={unread} scheduleStatus={displayStatus(profile.student?.scheduleStatus)}>
                           {profile.role === 'Coordinator' && <Suspense fallback={<LoadingIndicator label="Loading pending work" variant="page" />}>
                             <PendingWorkDashboard onNavigate={navigateWorkspace} />

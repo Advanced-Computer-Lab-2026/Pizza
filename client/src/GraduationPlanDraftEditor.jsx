@@ -9,7 +9,7 @@ import { draftAssignments, draftTerms, editorOptions } from './graduationDraftFo
 import './GraduationPlanCreate.css';
 import './GraduationPlanDrafts.css';
 
-export default function GraduationPlanDraftEditor({ studentId, planId, onBack, onDeleted, onChanged, onError }) {
+export default function GraduationPlanDraftEditor({ studentId, planId, onDeleted, onChanged, onError }) {
   const path = `/graduation-plans/students/${encodeURIComponent(studentId)}/plans/${encodeURIComponent(planId)}`;
   const [details, setDetails] = useState(null);
   const [assignments, setAssignments] = useState({});
@@ -67,9 +67,6 @@ export default function GraduationPlanDraftEditor({ studentId, planId, onBack, o
       </div>
 
       <div className="gpc-hero-actions">
-        <ActionButton type="button" className="secondary gpc-hero-btn" disabled={disabled} onClick={async () => { if (await discard()) onBack(); }}>
-          Back to drafts
-        </ActionButton>
         <ActionButton type="button" className="secondary gpc-hero-btn" disabled={disabled} onClick={async () => {
           if (!await discard()) return;
           setLoading(true); setRevision(n => n + 1);

@@ -3,13 +3,12 @@ import { useEffect, useState } from 'react';
 import { api } from './api';
 import ActionButton from './ui/ActionButton';
 import Icon from './ui/Icon';
-import { askToConfirm } from './ui/feedback';
 import { exitRequestBody } from './exitExamForm';
 import ExitExamRequests from './ExitExamRequests';
 import './ExitExams.css';
 import './ExitExamRequestCreate.css';
 
-export default function ExitExamRequestCreate({ studentId, onBack, onError }) {
+export default function ExitExamRequestCreate({ studentId, onError }) {
   const path = '/exit-exams/students/' + encodeURIComponent(studentId);
   const [planId, setPlanId] = useState('');
   const [revision, setRevision] = useState(0);
@@ -32,14 +31,6 @@ export default function ExitExamRequestCreate({ studentId, onBack, onError }) {
 
   const loading = result?.key !== key;
   const data = !loading ? result?.data : null;
-
-  async function handleBack() {
-    if (!reason.trim() || await askToConfirm('Discard the exit-exam explanation you have not submitted?', {
-      title: 'Unsubmitted exit-exam request',
-      destructive: true,
-      confirmLabel: 'Discard explanation'
-    })) onBack();
-  }
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -83,9 +74,6 @@ export default function ExitExamRequestCreate({ studentId, onBack, onError }) {
         </p>}
       </div>
       <div className="eec-hero-actions">
-        <ActionButton type="button" className="secondary eec-hero-btn" disabled={busy} onClick={handleBack}>
-          ← Back to advising details
-        </ActionButton>
         <ActionButton type="button" className="secondary eec-hero-btn" icon="refresh" disabled={loading || busy}
           onClick={() => { setRevision(n => n + 1); setError(''); }}>
           Refresh eligibility
