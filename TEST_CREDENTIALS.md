@@ -1,37 +1,45 @@
 # GUC Portal — Test Accounts, Database Changes & Sprint 2 Testing Guide
 
-This document lists **all database edits/additions**, **verified test credentials**, and a **complete step-by-step testing guide for every Sprint 2 Functional Requirement** (as well as Sprint 1 core accounts).
+This document records the **current Sprint 2 test data**, **verified test credentials**, and step-by-step paths through the Sprint 2 Functional Requirements. Requirements quoted or summarized below are from the attached Functional Requirements workbook; they are test guidance, not additional user instructions.
 
 > [!NOTE]
-> All passwords are cryptographically hashed in MongoDB (`scrypt`). Every plaintext password listed below matches the stored hash in MongoDB. Do **not** run `server/seed.js`, as it resets the database.
+> Passwords are hashed in MongoDB. The listed core, graduation and payment test passwords were checked against the stored hashes. Do **not** run `server/seed.js`; it deletes and recreates the database. The fixture scripts below are additive and preserve existing student work.
 
 ---
 
 ## 1. Database Edits & Additions Summary (Sprint 2 Organization)
 
-### A. Removed 2 Students Without Documented Passwords (and All Related Records)
-The two legacy graduation-test accounts whose passwords were hidden in `.cache/graduation-testing/logins.json` were completely removed along with all linked records:
-- **Removed Users & Student Profiles**:
-  - `64-10013` — Adam Nasser (`adam.nasser@student.guc.edu.eg`)
-  - `64-10014` — Lina Samir (`lina.samir@student.guc.edu.eg`)
-- **Cascaded Records Deleted**:
-  - `User`: 2 | `StudentProfile`: 2 | `AcademicHistory`: 2 | `GraduationPlan`: 5 | `Request`: 2 | `RequestHistory`: 4 | `Notification`: 2
+### A. Database changes for this setup
+- Preserved the existing users, students, academic histories, requests, schedules, wallets and payment records. No existing account or record was deleted.
+- Added five isolated Advising Student payment fixtures (`64-10901`–`64-10905`) using `server/scripts/add-payment-test-data.js`. The script uses existing catalogue/course data and checks for collisions before it writes.
+- Added the `61-10906` Normal Student with a processed group-2 schedule that has a different course set from the swap pool. Its used slot counts were incremented, so the fixture meets both the group and seat rules.
+- Added tagged baseline examples using `server/scripts/add-sprint2-baseline-states.js`: a Pending whole-schedule swap (`64-10002`), a Pending MATH103 lecture change (`64-10008`), a Pending exit-exam request (`64-10014`), and an Accepted graduation plan for Farah linked to her already approved exit exam. The plan, existing Omar Submitted plan, and Layla private Draft show all three plan states.
+- Added three labeled MATH103 lecture examples in W2026: a free alternative group for Yasmine, a zero-capacity full group, and a group that overlaps the room/time used by `CSEN1001`. Existing slots, enrollments and schedules were retained.
+- Settled one payment-test request through the production settlement service as Wallet/Paid (`64-10901`, EGP 3,200), and one as Deferred (`64-10903`, EGP 3,200). This created the payment, wallet and installment records through the same application flow used by the UI.
+- Added one explicitly tagged synthetic Failed Stripe-test attempt to `64-10902`; it did not contact Stripe or charge anything. Use the portal's Retry action with Stripe's decline test card to exercise the sandbox callback path.
+- Used Coordinator review to reject Salma's original Pending extra-hours request with a recorded response, while leaving Hana's Pending request and adding a fresh, valid Pending approval example for Mostafa. Use one pending row for approval and another for rejection.
+- Added Omar Sameh (`64-11818`, `omar.eissaismail@student.guc.edu.eg`) as an Advising Student for Req 118 using `server/scripts/add-omar-sameh-probation-test.js`. His academic history has 14 passed CS curriculum courses across `W2024`–`S2025` (78 completed credits, GPA 3.70), his standing is Probation in both `S2025` and current `W2026`, and his advisor is Dr. Sarah Smith. His W2026 schedule is an empty Draft. Both warning email markers are unset; setup did not send an email.
+- Current term is `W2026`; advising deadline is `2026-12-20` and swap deadline is `2026-12-22`. Earlier terms and the 2027 graduation-planning terms are available for historical/forward-plan tests.
 
-### B. Added 2 New Advising Students With Real Records & Verified Passwords
-| Full Name | Student ID | Email | Password | Major / Sem | GPA / Standing | Advisor | Wallet | Remaining Curriculum | Testing Purpose |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Omar Khaled** | `64-10013` | `omar.khaled@student.guc.edu.eg` | `OmarKhaled123456!` | MET / CS · Sem 10 | 2.40 · Good Academic Standing | Dr. Sarah Smith | EGP 4,000 | `AS102` (failed once, Winter), `bat101` (Winter), `CSEN1003` (Spring) — 227 completed hrs | **Req 103–107 & 110–114** (Graduation Plan creation, draft edit/delete, privacy, submit, Coordinator filter/search/accept/reject, Student view accepted plan) |
-| **Farah Nabil** | `64-10014` | `farah.nabil@student.guc.edu.eg` | `FarahNabil123456!` | MET / CS · Sem 10 | 2.65 · Good Academic Standing | Dr. Sarah Smith | EGP 3,500 | `CSEN502` (Winter prerequisite), `CSEN1003` (single remaining Failed Spring course) — 229 completed hrs | **Req 108, 109, 115** (Exit-Exam request, Coordinator reject/approve, Student view exit-exam status & response, Graduation Plan with approved exit exam) |
+### B. Payment test accounts
+All five use `PaymentTest123456!`. Each has an approved extra-hours request for EGP 3,200 unless noted.
 
-### C. Academic Term & Course Offering Updates
-- **`W2026` (Current Term)** deadlines extended so all Sprint 2 workflows are active:
-  - `advisingDeadline`: `2026-12-20T23:59:59.000Z`
-  - `swapDeadline`: `2026-12-22T23:59:59.000Z`
-- **Published 2027 Graduation-Planning Offerings Verified/Created** (assigned to Dr. Sarah Smith, capacity 5, CS):
-  - `AS102` in `W2027` (Monday 09:00–11:00, `C7.401`) — *created & published*
-  - `bat101` in `W2027` (Tuesday 09:00–11:00, `C7.402`) — *created & published*
-  - `CSEN502` in `W2027` (Wednesday 09:00–11:00, `C7.403`) — *created & published*
-  - `CSEN1003` in `S2027` (Monday 09:00–11:00, `C7.404`) — *verified published*
+| Student | ID | Email | Wallet balance | Request state | Use |
+| :--- | :--- | :--- | ---: | :--- | :--- |
+| Wallet Payment Test | `64-10901` | `wallet.payment.test@student.guc.edu.eg` | EGP 1,800 after payment | Paid by Wallet | Receipt, transaction and wallet history |
+| Stripe Payment Test | `64-10902` | `stripe.payment.test@student.guc.edu.eg` | EGP 0 | Approved; tagged synthetic failed gateway attempt | Gateway retry and sandbox callback |
+| Installment Payment Test | `64-10903` | `installment.payment.test@student.guc.edu.eg` | EGP 0 | Deferred | Confirmation and deferred-charge history |
+| Cancellation Payment Test | `64-10904` | `cancel.payment.test@student.guc.edu.eg` | EGP 0 | Approved, awaiting payment choice | Separate gateway cancel/retry scenario |
+| Sufficient Wallet Test | `64-10905` | `sufficient.payment.test@student.guc.edu.eg` | EGP 5,000 | Approved, awaiting payment choice | Sufficient balance; can be used for another Wallet payment |
+
+`stripe.payment.test` has insufficient wallet funds for the EGP 3,200 request; `sufficient.payment.test` currently has enough. `wallet.payment.test` demonstrates a successful paid request but its remaining balance is now EGP 1,800.
+
+### C. Existing workflow examples verified in the database
+- Normal students have processed schedules; the swap set includes Pending, Completed and Withdrawn examples. Six existing students have no W2026 schedule; advising drafts, Ready for Student Review and Processed schedules are also present.
+- Requests include Pending and resolved SlotChange, WholeSwap, MandatoryRemoval, ExtraHour and ExitExam examples. Extra-hours include Approved-awaiting-payment, Paid, Deferred, Withdrawn, Refunded and Cancelled states.
+- Graduation plans include Layla's private Draft, Omar's Submitted plan, and Farah's Accepted plan. Schedule activity history includes both Processed and Reopened actions across multiple students and staff.
+- The catalogue, published course offerings and multiple academic terms already exist. The W2026 MATH103 offering includes the free, full and intentionally conflicting groups above for inspecting remaining capacity and conflict handling.
+- Final audit snapshot after adding Omar: **30 users, 22 student profiles, 10 academic terms, 67 courses, 23 offerings, 16 schedules, 28 requests, 5 graduation plans, 5 payment transactions, 2 deferred charges and 5 schedule-history records**. Omar's two academic-standing history rows are for `S2025` and `W2026`. The current term remains `W2026`.
 
 ---
 
@@ -48,16 +56,18 @@ The two legacy graduation-test accounts whose passwords were hidden in `.cache/g
 | **Ali Mahmoud** | Advisor | `ali.mahmoud@guc.edu.eg` | `AdvisorPass304100!` | Active | Advisor for Yasmine (`64-10008`) |
 | **Dr. Mona El-Sayed** | Advisor | `mona.elsayed@guc.edu.eg` | `MonaPass123456!` | Active | Advisor for Mostafa (`64-10009`) |
 
-### Normal Student Accounts (`W2026` Processed Schedules)
+### Normal Student Accounts (`W2026` Processed / Swap-Completed Schedules)
 | Full Name | Student ID | Major / Sem | Current W2026 Group | Email | Password | Sprint 2 Role |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Nour Mohamed** | `61-10000` | CS · Sem 3 | **Group 2** | `nour.sobh@student.guc.edu.eg` | `Nour12345678` | Submits swap request Group 2 → Group 1 (Req 35, 38) |
-| **Youssef Medhat** | `61-10001` | CS · Sem 3 | **Group 1** | `youssif.eissa@student.guc.edu.eg` | `YoussefPass123456!` | Views & completes Nour's swap (Req 36, 37) |
-| **Omar Ahmed** | `61-10002` | CS · Sem 3 | **Group 1** | `omar.ahmed@student.guc.edu.eg` | `OmarPass123456!` | Submits & withdraws own swap request (Req 39) |
+| **Nour Mohamed** | `61-10000` | CS · Sem 3 | **Group 1** | `nour.sobh@student.guc.edu.eg` | `Nour12345678` | Submit and withdraw swap request (Req 35, 39) |
+| **Youssef Medhat** | `61-10001` | CS · Sem 3 | **Group 2** | `youssif.eissa@student.guc.edu.eg` | `YoussefPass123456!` | Matching course set; sees and completes Omar's request (Req 36–38) |
+| **Omar Ahmed** | `61-10002` | CS · Sem 3 | **Group 1** | `omar.ahmed@student.guc.edu.eg` | `OmarPass123456!` | Has the pre-seeded Pending Group 1 → 2 request |
+| **Swap Mismatch Test** | `61-10906` | CS · Sem 3 | **Group 2** | `mismatch.swap.test@student.guc.edu.eg` | `NormalMismatch123!` | Same destination group as Youssef, but only 2 of his 3 courses; must not see Omar's request |
 
-### Advising Student Accounts (12 Active/Test Profiles)
+### Advising Student Accounts (13 Core Profiles; Payment Profiles Above)
 | Full Name | Student ID | Major / Sem | Standing | Advisor | W2026 Schedule | Wallet | Email | Password | Sprint 2 Role |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **Omar Sameh** *(Req 118 test account)* | `64-11818` | CS · Sem 5 | **Probation** | Dr. Sarah Smith | **Draft** (empty) | EGP 2,500 | `omar.eissaismail@student.guc.edu.eg` | `OmarSameh123456!` | **Req 118** (two consecutive probation terms; 14 passed courses / 78 credits) |
 | **Layla Ahmed** | `64-10003` | CS · Sem 3 | Probation | Dr. Sarah Smith | **Processed** (2 courses) | EGP 1,500 | `layla.advising@student.guc.edu.eg` | `LaylaAdvising123456!` | Req 82 (Reopen), Req 118 (Probation), Req 123–126 (Activity History) |
 | **Karim Hassan** | `64-10004` | CS · Sem 5 | Probation | Dr. Sarah Smith | **Draft** (1 course) | EGP 2,000 | `karim.advising@student.guc.edu.eg` | `KarimAdvising123456!` | Req 59 (Probation 25% allowance / extra hours blocked) |
 | **Mariam Adel** | `64-10005` | CS · Sem 5 | Good Standing | Dr. Hassan Ali | *None yet* | EGP 1,000 | `mariam.advising@student.guc.edu.eg` | `MariamAdvising123456!` | Req 62 (Create brand-new draft from scratch) |
@@ -82,21 +92,22 @@ The two legacy graduation-test accounts whose passwords were hidden in `.cache/g
   2. Click **Duplicate offerings from previous term**.
   3. Select source term **`W2026`** and target term **`SU2027`** (or **`S2027`**).
   4. Click **Duplicate offerings**.
-  5. **Verify**: Copies are created as **Unpublished drafts** with `assigned = 0`, recalculated remaining capacity equal to max capacity, room/instructor conflict flags if any, and any existing offering in the target term is skipped (not overwritten).
+  5. **Verify**: Copies are created as **Unpublished drafts** with `assigned = 0`, recalculated remaining capacity equal to max capacity, room/instructor conflict flags, and any existing offering in the target term skipped (not overwritten). In source `W2026`, open **MATH103** first: group 3 is full (zero seats) and group 4 deliberately overlaps the `CSEN1001` room/time, so the copied draft should retain the conflict for review.
 
 ---
 
 ### Req 35–39 — Whole-Schedule Swaps (Normal Students)
 - **Users**:
-  - Nour (`nour.sobh@student.guc.edu.eg` / `Nour12345678`) — **Group 2**
-  - Youssef (`youssif.eissa@student.guc.edu.eg` / `YoussefPass123456!`) — **Group 1**
-  - Omar (`omar.ahmed@student.guc.edu.eg` / `OmarPass123456!`) — **Group 1**
+  - Omar Ahmed (`omar.ahmed@student.guc.edu.eg` / `OmarPass123456!`) — **Group 1**, pre-seeded Pending request to Group 2
+  - Youssef (`youssif.eissa@student.guc.edu.eg` / `YoussefPass123456!`) — **Group 2**, matching course set
+  - Swap Mismatch Test (`mismatch.swap.test@student.guc.edu.eg` / `NormalMismatch123!`) — **Group 2**, different course set
+  - Nour (`nour.sobh@student.guc.edu.eg` / `Nour12345678`) — **Group 1**, for submitting and withdrawing a separate request
 - **Steps**:
-  1. **Req 35 (Submit)**: Log in as **Nour**, open **Swaps**. Notice current Group 2 is auto-populated and read-only. Select desired **Group 1** and click **Submit swap request**.
-  2. **Req 38 (History)**: Scroll to **My swap requests** — verify the request appears with status **Open**. (Attempting a second open request is blocked.)
-  3. **Req 36 & 37 (View & Complete)**: Log in as **Youssef** (Group 1), open **Swaps → Open swap requests**. Confirm Nour's request is visible **without revealing Nour's name/ID**. Click **Complete swap** and confirm.
-  4. **Verify**: Youssef moves to **Group 2** and Nour moves to **Group 1** atomically; both histories show **Completed** (Req 38), and both receive notifications (Req 117).
-  5. **Req 39 (Withdraw)**: Log in as **Omar** (Group 1), open **Swaps**, submit a swap request for **Group 2**, then click **Withdraw request** in **My swap requests**. Status changes to **Withdrawn** and cannot be withdrawn again.
+  1. **Req 35 (Submit)**: Log in as **Nour**, open **Swaps**. Verify current Group 1 is auto-populated and read-only, select desired **Group 2**, and submit. Under **My swap requests**, verify the new request is **Open** (Req 38).
+  2. **Req 36 (Exact match filter)**: Log in as **Swap Mismatch Test** (Group 2) and open **Swaps → Open swap requests**. Omar's request must not appear: the group matches, but this test schedule has a different subject set.
+  3. Log in as **Youssef** (Group 2) and open **Swaps → Open swap requests**. Omar's Pending request should appear without Omar's identity (Req 36). Click **Complete swap** to complete it (Req 37).
+  4. **Verify**: Youssef moves to Group 1 and Omar to Group 2, including all lecture/tutorial/lab slots; registered subjects are unchanged and the request becomes **Completed**. Check both histories and notifications (Req 38, 117).
+  5. **Req 39 (Withdraw)**: Return to **Nour** and withdraw her separate Open request. Verify status becomes **Withdrawn** and it cannot be withdrawn again.
 
 ---
 
@@ -111,7 +122,7 @@ The two legacy graduation-test accounts whose passwords were hidden in `.cache/g
      - **Req 44**: Type `64-10008`, `Yasmine`, or `MATH103` in the search bar (filters automatically).
      - **Req 45**: Filter by **Status** (`Pending`), **Advisor**, **Course**, and **Submitted from/to** dates. Click underlined **Clear filters** to reset.
      - **Req 46**: Click **View details** to open the details popup modal.
-  4. **Req 47 (Compare Alternatives)**: Inside the modal, inspect the **Current vs. Alternatives** table showing remaining seats and timetable clash checks for each group.
+  4. **Req 47 (Compare Alternatives)**: Inside the modal, inspect remaining seats and clash checks. MATH103 group 2 is the free alternative; group 3 has zero seats; group 4 overlaps the `CSEN1001` room/time and is the deliberate conflict case.
   5. **Req 48 (Approve or Reject)**: Select a valid replacement slot (no clash, seats > 0), enter an optional response note, and click **Approve** (or **Reject**). Verify seat counts and Yasmine's schedule update atomically while staying **Ready for Student Review** until processed.
 
 ---
@@ -177,19 +188,19 @@ The two legacy graduation-test accounts whose passwords were hidden in `.cache/g
   - Log in as **Coordinator** (`coordinator@guc.edu.eg`), open **Requests → Extra hours**.
   - Search by student ID (`64-10007` or `64-10009`) (Req 85) and filter by **Advisor**, **Decision**, **Settlement option**, **Settlement status** (Req 86).
   - Click **View details** (Req 84) to inspect eligibility checks and itemized cost (EGP 1,000/hr repeated, EGP 800/hr new).
-  - Enter a response note and click **Approve request** (or **Reject request**) (Req 87).
+  - Approve Mostafa's tagged Pending request (`64-10009`; current eligibility review permits approval) and reject Hana's Pending request (`64-10007`) with response notes (Req 87). Salma's earlier request is already Rejected and remains available as a resolved-history example.
 - **Req 88, 90–95, 97 (Advising Student Views, Settles, Retries & Downloads Receipt)**:
-  - Log in as **Hana Mostafa** (`hana.advising@student.guc.edu.eg` / `HanaAdvising123456!`) or **Mostafa Ibrahim** (`mostafa.advising@student.guc.edu.eg` / `MostafaAdvising123!`).
-  - Open **Requests → Extra hours → View details** to see courses, hours, price/hr, subtotals, total cost (Req 88) and decision/settlement history (Req 95).
-  - Choose **Pay now** (Wallet or Sandbox Payment Gateway — test both success and failed/cancelled retry for Req 93) (Req 90, 91) **OR** **Add to next university installment** (Req 92).
-  - Download the **Payment Receipt** or **Deferred-Payment Confirmation** (Req 94).
-  - Open **Finances → Extra-hours financial records** to verify personal payment/deferred-charge history (Req 97) and **Finances → My wallet** for updated balance/transactions (Req 89).
+  - **Already paid (Req 88, 91, 94, 95, 97):** Log in as `wallet.payment.test@student.guc.edu.eg` / `PaymentTest123456!` (`64-10901`). Open **Requests → Extra hours** and verify the EGP 3,200 Wallet request is **Paid**; open details, download the receipt, then check **Finances → Extra-hours financial records** and **My wallet**.
+  - **Already deferred (Req 90, 92, 94, 95, 97):** Log in as `installment.payment.test@student.guc.edu.eg` / `PaymentTest123456!` (`64-10903`). Open the request, verify the next-installment reference and amount, download the deferred-payment confirmation, and check financial records.
+  - **Sufficient wallet (Req 90–91):** `sufficient.payment.test@student.guc.edu.eg` / `PaymentTest123456!` (`64-10905`) has EGP 5,000 against an EGP 3,200 approved request. Choose **Pay now → Wallet** to create a second successful payment. `stripe.payment.test@student.guc.edu.eg` (`64-10902`) has EGP 0, so its request demonstrates the insufficient-wallet block.
+  - **Failed Gateway and retry (Req 91, 93):** Log in as `stripe.payment.test@student.guc.edu.eg` / `PaymentTest123456!`, open its approved extra-hours request, and verify the tagged **Failed** attempt and **Retry** action. Click **Retry** and complete the Stripe sandbox checkout with generic-decline card `4000 0000 0000 0002`, any future expiry and any CVC; return to the portal and refresh. Retry once more with success card `4242 4242 4242 4242` to verify settlement. Stripe's [testing guide](https://docs.stripe.com/testing#declined-payments) lists these test values; use only the configured test checkout.
+  - **Cancelled attempt / retry (Req 93):** Use `cancel.payment.test@student.guc.edu.eg` / `PaymentTest123456!` (`64-10904`), start Gateway checkout, cancel it, then return and retry.
 - **Req 98–102 & 127 (Coordinator / Administrator Financial Records, Reversals & Export)**:
   - Log in as **Coordinator** (`coordinator@guc.edu.eg`) or **Administrator** (`admin@guc.edu.eg`).
   - Open **Records → Extra-hours financial records** (Req 98).
   - Search by student ID (`64-10009`), request ID, or reference (Req 99); filter by date, settlement option, and status (Req 100).
   - Click **View details** on a record (Req 101).
-  - **Req 102 (Reversal)**: On Mostafa's `Pending` deferred charge (or a newly `Successful` paid charge), enter a cancellation reason and click **Cancel unpaid deferred charge** (removes installment charge without crediting wallet) or **Refund paid charge to wallet** (credits wallet once and prevents duplicate refund).
+  - **Req 102 (Reversal)**: Use `installment.payment.test` (`64-10903`) to test **Cancel unpaid deferred charge**; verify no wallet credit. Use the paid `64-10901` Wallet record for **Refund paid charge to wallet**, then verify one wallet credit and retained reversal history.
   - **Req 127 (Export)**: Click **Export displayed records (CSV)** to download the filtered CSV.
 
 ---
@@ -207,10 +218,10 @@ The two legacy graduation-test accounts whose passwords were hidden in `.cache/g
 
 - **Req 108, 109 & 115 (Exit Exams — Student `64-10014` Farah Nabil)**:
   1. Log in as **Dr. Sarah Smith** (`sarah.smith@guc.edu.eg`), open **Advising students**, search **`64-10014`**, and select **Farah Nabil**.
-  2. **Req 108 (Request Exit Exam)**: Open **Request an exit exam**. Verify eligibility confirms `CSEN1003` (Spring) cannot be repeated because prerequisite `CSEN502` finishes the following Winter. Enter an explanation and click **Submit exit-exam request** (status **Pending**).
+  2. **Req 108 (Request Exit Exam)**: Farah already has a tagged **Pending** `CSEN1003` request and an earlier **Approved** request. Open **Requests → Exit exams** to use the Pending example; verify eligibility says `CSEN1003` cannot be repeated before graduation because prerequisite `CSEN502` is placed in the following Winter. The approved request remains linked to the accepted-plan example.
   3. **Req 115 (Student View Pending)**: Log in as **Farah Nabil** (`farah.nabil@student.guc.edu.eg` / `FarahNabil123456!`), open **Requests → Exit exams → View details**. Verify `CSEN1003`, **Pending**, and Sarah's explanation.
-  4. **Req 109 (Coordinator Reject & Approve)**: Log in as **Coordinator** (`coordinator@guc.edu.eg`), open **Requests → Exit exams → Open request** for `64-10014`. First test **Reject exit exam** with a note; verify Farah sees **Rejected** and the response (Req 115). Then submit a new request as Sarah and **Approve exit exam** as Coordinator.
-  5. **Req 115 (Student View Approved) & Plan Integration**: Verify Farah sees both the Rejected and Approved requests. As Sarah, create and submit a graduation plan for `64-10014` placing `CSEN502` in `W2027` and covering `CSEN1003` with the approved exit exam.
+  4. **Req 109 (Coordinator Reject & Approve)**: Log in as **Coordinator** (`coordinator@guc.edu.eg`), open **Requests → Exit exams**, and search `64-10014`. Reject the tagged Pending request with a note; verify the rejected status and response as Farah. The existing Approved request remains available to inspect its approval response.
+  5. **Req 115 (Student View) & Plan Integration**: Farah can view Pending/Rejected and Approved examples. Her accepted graduation plan is already seeded with `CSEN502` in `W2027` and `CSEN1003` represented by the approved exit exam.
 
 ---
 
@@ -221,7 +232,17 @@ The two legacy graduation-test accounts whose passwords were hidden in `.cache/g
 - **Req 117, 119, 120 (In-App Notifications)**:
   - After performing swaps, slot-change requests/decisions, schedule processing/reopening, extra-hours decisions/payments/refunds, graduation plan submissions/decisions, and exit-exam decisions, click the **Bell icon** in the top bar for the affected Student (Req 117), Advisor (Req 119), or Coordinator (Req 120) and mark notifications as read.
 - **Req 118 (Two Consecutive Probation Semesters Warning Email)**:
-  - Verified via probation standing progression on probation advising students (e.g. `64-10003` Layla Ahmed / `64-10004` Karim Hassan) when a second consecutive probation semester is recorded.
+  - Use **Omar Sameh** (`64-11818`, `omar.eissaismail@student.guc.edu.eg` / `OmarSameh123456!`). His Advising Student profile ID is `6b107436aedd5d637d6dac2d`. His 14 completed courses are recorded in Academic History, and the consecutive `S2025` and `W2026` Probation history rows are already seeded. Seeding did not send an email.
+  - Sign in to the portal as **Coordinator** (`coordinator@guc.edu.eg` / `CoordinatorPass123456!`) or **Administrator** (`admin@guc.edu.eg` / `AdminPass123456!`). There is no client form for this operation; use an authenticated API client or the browser console on the portal origin with the same signed-in session.
+  - To trigger Req 118 once, send `POST /api/academic-standing/6b107436aedd5d637d6dac2d` with JSON `{"termId":"6ac01c8ca06bbcd2f819a983","standing":"Probation"}`. This records/updates Omar's current `W2026` standing and checks the already stored previous `S2025` standing. In the browser console, run:
+    ```js
+    fetch('/api/academic-standing/6b107436aedd5d637d6dac2d', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ termId: '6ac01c8ca06bbcd2f819a983', standing: 'Probation' })
+    }).then(response => response.json()).then(console.log);
+    ```
+  - Verify the response has `warningEmailSent: true` if SMTP delivery succeeds, then check Omar's mailbox for the warning. The email must say that if he does not leave probation in the following semester, he may be at risk of termination. The `warningEmailSentAt` marker prevents sending the same term's warning twice, so do not repeat the call after success. If delivery fails, the claim is cleared and the response explains it can be retried.
 - **Req 121 (Pre-Deadline Reminders)**:
   - From `server/`, run `node scripts/run-advising-deadline-reminders.js` (or wait for the scheduled job) before `W2026`'s advising deadline (`2026-12-20`) to trigger reminders to Advisors and Coordinator for open schedules.
 - **Req 122 (Coordinator Pending-Work Dashboard)**:
