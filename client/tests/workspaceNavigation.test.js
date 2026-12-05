@@ -19,7 +19,7 @@ test('administrator navigation omits coordinator-only templates and student-only
 
 test('student navigation respects normal versus advising access', () => {
   assert.deepEqual(tabs(profile('Student', 'Normal')), ['home', 'registeredCourses', 'swaps', 'notifications']);
-  assert.deepEqual(tabs(profile('Student', 'Advising')), ['home', 'weeklySchedule', 'registeredCourses', 'wallet', 'academicHistory', 'schedulingPreferences', 'myExitExams', 'myGraduationPlan', 'financialRecords', 'advisingRequests', 'notifications']);
+  assert.deepEqual(tabs(profile('Student', 'Advising')), ['home', 'weeklySchedule', 'registeredCourses', 'wallet', 'academicHistory', 'schedulingPreferences', 'appointmentBooking', 'myExitExams', 'myGraduationPlan', 'financialRecords', 'advisingRequests', 'notifications']);
   assert.equal(canAccessPage(profile('Student', 'Normal'), 'wallet'), false);
   assert.equal(canAccessPage(profile('Student', 'Advising'), 'myGraduationPlan'), true);
   assert.equal(canAccessPage(profile('Student', 'Normal'), 'myGraduationPlan'), false);

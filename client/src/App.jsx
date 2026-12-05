@@ -50,6 +50,7 @@ const AdvisorsView = lazy(() => import('./AdvisorsView'));
 const AdvisingDraftSchedule = lazy(() => import('./AdvisingDraftSchedule'));
 const AdvisorAvailability = lazy(() => import('./AdvisorAvailability'));
 const AppointmentPolicySettings = lazy(() => import('./AppointmentPolicySettings'));
+const AdvisorAppointmentBooking = lazy(() => import('./AdvisorAppointmentBooking'));
 
 const pageTitles = {
   myExitExams: 'My exit-exam requests',
@@ -65,7 +66,7 @@ const pageTitles = {
   notifications: 'Notifications', academicTerms: 'Academic terms', courses: 'Course catalogue',
   createOffering: 'Create course offering', offerings: 'Course offerings',
   standardSchedules: 'Standard schedules', advisors: 'Advisor management', students: 'Students',
-  advisorAvailability: 'My availability', appointmentPolicies: 'Appointment policies'
+  advisorAvailability: 'My availability', appointmentPolicies: 'Appointment policies', appointmentBooking: 'Advisor appointments'
 };
 
 const advisingStudentSectionTitles = {
@@ -1167,7 +1168,7 @@ function App() {
                       }}
                     /> : tab === 'advisingDraft' && ['Advisor', 'Coordinator'].includes(profile.role) ? (<AdvisingDraftSchedule role={profile.role} draftOwner={profile.id} key={`${profile.id}-${advisingDraftStudentId}`} studentId={advisingDraftStudentId} onError={handleError} onBack={() => { setTab(profile.role === 'Advisor' ? 'advisingStudents' : 'students'); setError(''); setNotice(''); }} />
                     ) : tab === 'scheduleActivity' && canAccessPage(profile, tab) ? <RecordsHub key={`${profile.id}-activity`} role={profile.role} initialSection="activity" onBack={() => setTab('home')} />
-                          : tab === 'advisorAvailability' && profile.role === 'Advisor' ? <AdvisorAvailability key={profile.id} /> : tab === 'appointmentPolicies' && ['Coordinator', 'Administrator'].includes(profile.role) ? <AppointmentPolicySettings key={profile.id} /> : tab === 'weeklySchedule' ? <WeeklySchedule key={`${profile.id}-${scheduleStudentId}`}
+                          : tab === 'advisorAvailability' && profile.role === 'Advisor' ? <AdvisorAvailability key={profile.id} /> : tab === 'appointmentPolicies' && ['Coordinator', 'Administrator'].includes(profile.role) ? <AppointmentPolicySettings key={profile.id} /> : tab === 'appointmentBooking' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <AdvisorAppointmentBooking key={profile.id} /> : tab === 'weeklySchedule' ? <WeeklySchedule key={`${profile.id}-${scheduleStudentId}`}
                         role={profile.role} studentId={scheduleStudentId} onError={handleError} /> : tab === 'createOffering' ? <CourseOfferingCreate draftOwner={profile.id} onError={handleError} onCancel={() => { setTab('courses'); loadCourses(); }} /> : tab === 'offerings' ? <CourseOfferingsView key={offeringsResetKey} draftOwner={profile.id} onError={handleError} /> : tab === 'standardSchedules' ? <ScheduleTemplatesView draftOwner={profile.id} onError={handleError} /> : tab === 'home' ? <WorkspaceOverview
                           profile={profile} onNavigate={navigateWorkspace} unread={unread} scheduleStatus={displayStatus(profile.student?.scheduleStatus)}>
                           {profile.role === 'Coordinator' && <Suspense fallback={<LoadingIndicator label="Loading pending work" variant="page" />}>

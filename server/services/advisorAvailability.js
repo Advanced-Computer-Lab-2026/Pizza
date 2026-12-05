@@ -1,5 +1,8 @@
 const mongoose = require('mongoose');
 const AdvisorAvailability = require('../models/AdvisorAvailability');
+const Appointment = require('../models/Appointment');
+const { BLOCKING_APPOINTMENT_STATUSES } = require('../models/appointmentContract');
+const transaction = require('./transactions');
 
 const isPlainObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const timePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
@@ -121,15 +124,28 @@ async function saveAvailability(advisorId, body) {
     }
   }
 
-  const updated = await AdvisorAvailability.findOneAndUpdate(
-    { advisor: advisorId, version: expectedVersion },
-    { $set: values, $inc: { version: 1 } },
-    { new: true, runValidators: true }
-  );
-  if (updated) return serialize(updated);
-  const exists = await AdvisorAvailability.exists({ advisor: advisorId });
-  if (!exists) throw Object.assign(new Error('Availability does not exist. Reload before saving.'), { status: 409 });
-  throw Object.assign(new Error('Availability changed in another session. Reload before saving.'), { status: 409 });
+  return transaction(async session => {
+    const updated = await AdvisorAvailability.findOneAndUpdate(
+      { advisor: advisorId, version: expectedVersion },
+      { $set: values, $inc: { version: 1, bookingRevision: 1 } },
+      { new: true, runValidators: true, session }
+    );
+    if (!updated) {
+      const exists = await AdvisorAvailability.exists({ advisor: advisorId }).session(session);
+      if (!exists) throw Object.assign(new Error('Availability does not exist. Reload before saving.'), { status: 409 });
+      throw Object.assign(new Error('Availability changed in another session. Reload before saving.'), { status: 409 });
+    }
+
+    if (blockedPeriods.length) {
+      const conflicts = await Appointment.exists({
+        advisor: advisorId,
+        status: { $in: BLOCKING_APPOINTMENT_STATUSES },
+        $or: blockedPeriods.map(period => ({ startAt: { $lt: new Date(period.endAt) }, endAt: { $gt: new Date(period.startAt) } }))
+      }).session(session);
+      if (conflicts) throw Object.assign(new Error('A blocked period overlaps a booked appointment. Existing appointments were preserved; adjust the blocked period and try again.'), { status: 409 });
+    }
+    return serialize(updated);
+  });
 }
 
 module.exports = { getAvailability, saveAvailability, validateAvailability, isValidTimeZone, isCanonicalUtcIso, serialize };

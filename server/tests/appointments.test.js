@@ -1,0 +1,244 @@
+const assert = require('node:assert/strict');
+const { once } = require('node:events');
+const { test } = require('node:test');
+const mongoose = require('mongoose');
+const { Temporal } = require('@js-temporal/polyfill');
+const AuthSession = require('../models/AuthSession');
+const User = require('../models/User');
+const StudentProfile = require('../models/StudentProfile');
+const AdvisorAvailability = require('../models/AdvisorAvailability');
+const AppointmentPolicy = require('../models/AppointmentPolicy');
+const Appointment = require('../models/Appointment');
+const createApp = require('../app');
+const service = require('../services/appointments');
+
+const studentUserId = '111111111111111111111111';
+const studentProfileId = '121212121212121212121212';
+const advisorId = '222222222222222222222222';
+const availability = {
+  _id: 'aaaaaaaaaaaaaaaaaaaaaaaa', advisor: advisorId, timeZone: 'Africa/Cairo', appointmentDurationMinutes: 30,
+  weeklyWindows: [{ weekday: 1, startTime: '09:00', endTime: '10:00' }], blockedPeriods: []
+};
+const policy = { scope: 'global', version: 1, bookingNotice: { minimumLeadTimeMinutes: 0 } };
+
+function makeAvailability({ date, timeZone, weekday, startTime, endTime, duration = 30, blockedPeriods = [] }) {
+  return { timeZone, appointmentDurationMinutes: duration, weeklyWindows: [{ weekday, startTime, endTime }], blockedPeriods };
+}
+
+function endpoint(t, { role = 'Student', loggedIn = true, studentType = 'Advising', profile = true, assigned = advisorId,
+  slotsAvailability = availability, currentPolicy = policy, bookings = [], accountAdvisor = null } = {}) {
+  let savedAppointment = null;
+  let availabilityFilter;
+  let bookingFilter;
+  const advisor = accountAdvisor || { _id: advisorId, fullName: 'Assigned Advisor', role: 'Advisor', accountStatus: 'Active', inAdvisingSystem: true };
+  const student = profile ? { _id: studentProfileId, user: studentUserId, studentType, assignedAdvisor: assigned } : null;
+
+  t.mock.method(AuthSession, 'findOne', async () => loggedIn ? ({ user: studentUserId, authVersion: 0 }) : null);
+  t.mock.method(User, 'findById', () => ({ select: async () => ({ _id: studentUserId, email: role === 'Student' ? 'student@student.guc.edu.eg' : 'coordinator@guc.edu.eg', role, accountStatus: 'Active', authVersion: 0 }) }));
+  t.mock.method(User, 'findOne', () => ({
+    select() { return this; }, session() { return this; }, async lean() { return advisor; }
+  }));
+  t.mock.method(StudentProfile, 'findOne', filter => {
+    assert.deepEqual(filter, { user: studentUserId, studentType: 'Advising' });
+    return { session() { return this; }, async lean() { return student?.studentType === 'Advising' ? student : null; } };
+  });
+  t.mock.method(StudentProfile, 'updateOne', async () => ({ matchedCount: 1 }));
+  t.mock.method(AdvisorAvailability, 'findOne', filter => {
+    availabilityFilter = filter;
+    return { session() { return this; }, async lean() { return slotsAvailability; } };
+  });
+  t.mock.method(AdvisorAvailability, 'updateOne', async () => ({ matchedCount: 1 }));
+  t.mock.method(AppointmentPolicy, 'findOne', () => ({ session() { return this; }, async lean() { return currentPolicy; } }));
+  t.mock.method(Appointment, 'find', filter => {
+    bookingFilter = filter;
+    return { select() { return this; }, async lean() { return bookings; } };
+  });
+  t.mock.method(Appointment, 'exists', filter => {
+    bookingFilter = filter;
+    return { async session() { return null; } };
+  });
+  t.mock.method(Appointment.prototype, 'save', async function() { savedAppointment = this; return this; });
+  t.mock.method(mongoose, 'startSession', async () => ({ withTransaction: work => work({}), endSession: async () => {} }));
+
+  const app = createApp({ secret: 'appointments-test-secret-at-least-32-characters', rateLimit: false });
+  const server = app.listen(0, '127.0.0.1');
+  return once(server, 'listening').then(() => {
+    t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
+    return {
+      get saved() { return savedAppointment; },
+      get availabilityFilter() { return availabilityFilter; },
+      get bookingFilter() { return bookingFilter; },
+      async request(path, { method = 'GET', body } = {}) {
+        const response = await fetch(`http://127.0.0.1:${server.address().port}${path}`, {
+          method, headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'GUC-Portal', Cookie: `guc_session=${'a'.repeat(64)}` },
+          ...(body === undefined ? {} : { body: JSON.stringify(body) })
+        });
+        const json = response.status === 204 ? null : await response.json();
+        return { status: response.status, body: json };
+      }
+    };
+  });
+}
+
+test('slot generation expands local recurring windows and removes blocked intervals', () => {
+  const windows = makeAvailability({ date: '2027-01-11', timeZone: 'Africa/Cairo', weekday: 1, startTime: '09:00', endTime: '10:30',
+    blockedPeriods: [{ startAt: new Date('2027-01-11T07:15:00.000Z'), endAt: new Date('2027-01-11T07:45:00.000Z') }] });
+  const candidates = service.generateCandidates({ availability: windows,
+    from: Temporal.Instant.from('2027-01-11T00:00:00.000Z'), to: Temporal.Instant.from('2027-01-12T00:00:00.000Z'),
+    now: Temporal.Instant.from('2027-01-10T00:00:00.000Z'), policy });
+  assert.deepEqual(candidates.map(slot => slot.startAt.toISOString()), ['2027-01-11T07:45:00.000Z', '2027-01-11T08:00:00.000Z']);
+  assert.equal(candidates[0].localStart, '2027-01-11T09:45');
+  assert.equal(candidates[0].localOffset, '+02:00');
+});
+
+test('empty availability returns immediately without expanding dates', () => {
+  assert.deepEqual(service.generateCandidates({
+    availability: { timeZone: 'not-a-timezone', weeklyWindows: [], blockedPeriods: [] },
+    from: Temporal.Instant.from('2027-01-01T00:00:00.000Z'),
+    to: Temporal.Instant.from('2027-01-31T00:00:00.000Z'),
+    now: Temporal.Instant.from('2026-12-01T00:00:00.000Z'),
+    policy
+  }), []);
+});
+
+test('empty weekly availability returns no slots without querying appointments', async t => {
+  const emptyAvailability = makeAvailability({ timeZone: 'Africa/Cairo', weekday: 1, startTime: '09:00', endTime: '10:00' });
+  emptyAvailability.weeklyWindows = [];
+  const api = await endpoint(t, { slotsAvailability: emptyAvailability });
+  const response = await api.request('/api/appointments/my-advisor/slots?fromAt=2027-01-01T00:00:00.000Z&toAt=2027-01-31T00:00:00.000Z');
+  assert.equal(response.status, 200);
+  assert.deepEqual(response.body.slots, []);
+  assert.equal(api.bookingFilter, undefined);
+});
+
+test('live slot results remove overlapping Booked appointments while allowing adjacent slots', async t => {
+  const api = await endpoint(t, { slotsAvailability: makeAvailability({ date: '2027-01-11', timeZone: 'Africa/Cairo', weekday: 1,
+    startTime: '09:00', endTime: '10:30' }), bookings: [{ startAt: new Date('2027-01-11T07:30:00.000Z'), endAt: new Date('2027-01-11T08:00:00.000Z') }] });
+  const response = await api.request('/api/appointments/my-advisor/slots?fromAt=2027-01-11T00:00:00.000Z&toAt=2027-01-12T00:00:00.000Z');
+  assert.deepEqual(response.body.slots.map(slot => slot.startAt), ['2027-01-11T07:00:00.000Z', '2027-01-11T08:00:00.000Z']);
+});
+
+test('DST gaps and folds skip that recurring window date instead of shifting local boundaries', () => {
+  const spring = service.generateCandidates({ availability: makeAvailability({ date: '2027-03-28', timeZone: 'Europe/Berlin', weekday: 7, startTime: '02:00', endTime: '04:00' }),
+    from: Temporal.Instant.from('2027-03-27T00:00:00.000Z'), to: Temporal.Instant.from('2027-03-29T00:00:00.000Z'),
+    now: Temporal.Instant.from('2027-03-01T00:00:00.000Z'), policy });
+  const fall = service.generateCandidates({ availability: makeAvailability({ date: '2026-10-25', timeZone: 'Europe/Berlin', weekday: 7, startTime: '02:00', endTime: '04:00' }),
+    from: Temporal.Instant.from('2026-10-24T00:00:00.000Z'), to: Temporal.Instant.from('2026-10-26T00:00:00.000Z'),
+    now: Temporal.Instant.from('2026-10-01T00:00:00.000Z'), policy });
+  assert.deepEqual(spring, []);
+  assert.deepEqual(fall, []);
+});
+
+test('a slot response disambiguates repeated local times inside a fall-back window', async t => {
+  const api = await endpoint(t, { slotsAvailability: makeAvailability({
+    date: '2027-10-31', timeZone: 'Europe/Berlin', weekday: 7, startTime: '01:00', endTime: '04:00', duration: 15
+  }) });
+  const response = await api.request('/api/appointments/my-advisor/slots?fromAt=2027-10-30T00:00:00.000Z&toAt=2027-11-02T00:00:00.000Z');
+  assert.equal(response.status, 200);
+  const repeated = response.body.slots.filter(slot => slot.localStart === '2027-10-31T02:00');
+  assert.deepEqual(repeated.map(slot => slot.localOffset), ['+02:00', '+01:00']);
+  assert.notEqual(repeated[0].startAt, repeated[1].startAt);
+});
+
+test('slot query rejects reversed, equal, and over-31-calendar-day ranges', () => {
+  assert.throws(() => service.validateSlotQuery('2027-01-02T00:00:00.000Z', '2027-01-01T00:00:00.000Z'), /later than fromAt/);
+  assert.throws(() => service.validateSlotQuery('2027-01-01T00:00:00.000Z', '2027-01-01T00:00:00.000Z'), /later than fromAt/);
+  assert.throws(() => service.validateSlotQuery('2027-01-01T00:00:00.000Z', '2027-02-01T00:00:00.001Z'), /31 UTC calendar days/);
+  assert.equal(service.validateSlotQuery('2027-01-01T00:00:00.000Z', '2027-02-01T00:00:00.000Z').to.toString(), '2027-02-01T00:00:00Z');
+});
+
+test('slot endpoint returns a clear 400 for a range exceeding 31 UTC calendar dates', async t => {
+  const api = await endpoint(t);
+  const response = await api.request('/api/appointments/my-advisor/slots?fromAt=2027-01-01T00:00:00.000Z&toAt=2027-02-01T00:00:00.001Z');
+  assert.equal(response.status, 400);
+  assert.match(response.body.message, /31 UTC calendar days/);
+});
+
+test('booking notice filters candidates and adjacent windows produce valid non-overlap boundaries', () => {
+  const candidates = service.generateCandidates({ availability: makeAvailability({ date: '2027-01-11', timeZone: 'Africa/Cairo', weekday: 1, startTime: '09:00', endTime: '10:00' }),
+    from: Temporal.Instant.from('2027-01-11T00:00:00.000Z'), to: Temporal.Instant.from('2027-01-12T00:00:00.000Z'),
+    now: Temporal.Instant.from('2027-01-11T07:10:00.000Z'), policy: { bookingNotice: { minimumLeadTimeMinutes: 20 } } });
+  assert.deepEqual(candidates.map(slot => slot.startAt.toISOString()), ['2027-01-11T07:30:00.000Z']);
+  assert.equal(service.generateCandidates({ availability: makeAvailability({ date: '2027-01-11', timeZone: 'Africa/Cairo', weekday: 1, startTime: '09:00', endTime: '09:30' }),
+    from: Temporal.Instant.from('2027-01-11T00:00:00.000Z'), to: Temporal.Instant.from('2027-01-12T00:00:00.000Z'),
+    now: Temporal.Instant.from('2027-01-10T00:00:00.000Z'), policy }).length, 1);
+});
+
+test('slot and booking payload validation reject malformed or untrusted values', () => {
+  assert.throws(() => service.validateSlotQuery('2027-01-11', '2027-01-12T00:00:00.000Z'), /canonical UTC/);
+  assert.throws(() => service.validateBookingBody({ startAt: '2027-01-11T07:00:00.000Z', purpose: 'Other', advisor: advisorId }), /unsupported fields/);
+  assert.throws(() => service.validateBookingBody({ startAt: '2027-01-11T07:00:00.000Z', purpose: 'Consultation' }), /purpose/);
+  assert.equal(service.validateBookingBody({ startAt: '2027-01-11T07:00:00.000Z', purpose: 'Graduation Plan' }), undefined);
+  assert.deepEqual(service.BLOCKING_STATUSES, ['Booked']);
+});
+
+test('Appointment schema enforces purpose, status, and matching UTC duration', async () => {
+  const doc = new Appointment({ student: studentProfileId, advisor: advisorId, startAt: '2027-01-11T07:00:00.000Z',
+    endAt: '2027-01-11T07:30:00.000Z', durationMinutes: 30, timeZoneAtBooking: 'Africa/Cairo', purpose: 'Other',
+    status: 'Booked', policySnapshot: { version: 1, minimumBookingNoticeMinutes: 0 } });
+  await doc.validate();
+  doc.purpose = 'Unrecognized';
+  await assert.rejects(doc.validate(), error => error.errors.purpose?.kind === 'enum');
+  doc.purpose = 'Other';
+  doc.status = 'Pending';
+  await assert.rejects(doc.validate(), error => error.errors.status?.kind === 'enum');
+});
+
+test('only an advising student with an assigned advisor can load their advisor slots', async t => {
+  const api = await endpoint(t);
+  const fromAt = '2027-01-11T00:00:00.000Z';
+  const toAt = '2027-01-12T00:00:00.000Z';
+  const response = await api.request(`/api/appointments/my-advisor/slots?fromAt=${fromAt}&toAt=${toAt}`);
+  assert.equal(response.status, 200);
+  assert.equal(response.body.advisor.id, advisorId);
+  assert.ok(response.body.slots.length > 0);
+  assert.equal(String(api.availabilityFilter.advisor), advisorId);
+  assert.equal(String(api.bookingFilter.advisor), advisorId);
+});
+
+test('normal students, missing profiles, and missing assignments cannot browse appointment slots', async t => {
+  for (const options of [{ studentType: 'Normal' }, { profile: false }, { assigned: null }]) {
+    const api = await endpoint(t, options);
+    const response = await api.request('/api/appointments/my-advisor/slots?fromAt=2027-01-11T00:00:00.000Z&toAt=2027-01-12T00:00:00.000Z');
+    assert.equal(response.status, options.profile === false || options.studentType === 'Normal' ? 403 : 409);
+  }
+});
+
+test('appointment routes require an authenticated Student role', async t => {
+  const coordinator = await endpoint(t, { role: 'Coordinator' });
+  assert.equal((await coordinator.request('/api/appointments/my-advisor/slots?fromAt=2027-01-11T00:00:00.000Z&toAt=2027-01-12T00:00:00.000Z')).status, 403);
+  const signedOut = await endpoint(t, { loggedIn: false });
+  assert.equal((await signedOut.request('/api/appointments/my-advisor/slots?fromAt=2027-01-11T00:00:00.000Z&toAt=2027-01-12T00:00:00.000Z')).status, 401);
+});
+
+test('booking payload cannot override server-derived fields', async t => {
+  const api = await endpoint(t);
+  const response = await api.request('/api/appointments', { method: 'POST', body: {
+    startAt: '2027-01-11T07:00:00.000Z', purpose: 'Schedule Review', advisor: '333333333333333333333333', durationMinutes: 999
+  } });
+  assert.equal(response.status, 400);
+  assert.match(response.body.message, /unsupported fields/);
+});
+
+test('booking derives student, advisor, duration, end, timezone, status, and policy snapshot on the server', async t => {
+  const api = await endpoint(t);
+  const response = await api.request('/api/appointments', { method: 'POST', body: { startAt: '2027-01-11T07:00:00.000Z', purpose: 'Schedule Review' } });
+  assert.equal(response.status, 201);
+  assert.equal(response.body.appointment.student, studentProfileId);
+  assert.equal(response.body.appointment.advisor, advisorId);
+  assert.equal(response.body.appointment.startAt, '2027-01-11T07:00:00.000Z');
+  assert.equal(response.body.appointment.endAt, '2027-01-11T07:30:00.000Z');
+  assert.equal(response.body.appointment.durationMinutes, 30);
+  assert.equal(response.body.appointment.timeZoneAtBooking, 'Africa/Cairo');
+  assert.equal(response.body.appointment.status, 'Booked');
+  assert.deepEqual(response.body.appointment.policySnapshot, { version: 1, minimumBookingNoticeMinutes: 0 });
+  assert.equal(api.saved.policySnapshot.version, policy.version);
+  assert.equal(api.saved.policySnapshot.minimumBookingNoticeMinutes, policy.bookingNotice.minimumLeadTimeMinutes);
+});
+
+test('missing policy is an explicit booking configuration conflict', async t => {
+  const api = await endpoint(t, { currentPolicy: null });
+  const response = await api.request('/api/appointments/my-advisor/slots?fromAt=2027-01-11T00:00:00.000Z&toAt=2027-01-12T00:00:00.000Z');
+  assert.equal(response.status, 409);
+  assert.match(response.body.message, /policy/);
+});

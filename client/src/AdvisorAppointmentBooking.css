@@ -1,0 +1,9 @@
+.advisor-appointment-booking { display: grid; gap: 16px; max-width: 900px; margin: 0 auto; }
+.advisor-appointment-booking h1 { margin: 0 0 6px; }
+.advisor-appointment-booking header > p:last-child { margin: 0; color: var(--muted, #68645d); }
+.advisor-appointment-booking .eyebrow { margin: 0 0 5px; color: var(--de-red-deep); font-size: 11px; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
+.appointment-search, .appointment-booking-form { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 13px; background: #fffefa; box-shadow: var(--shadow); }
+.appointment-search label, .appointment-booking-form label { display: grid; flex: 1; min-width: 220px; gap: 5px; color: var(--ink); font-size: 12px; font-weight: 700; }
+.appointment-search input, .appointment-booking-form select { width: 100%; min-height: 39px; padding: 7px 10px; border: 1px solid #d9cdb5; border-radius: 8px; background: #fffefa; color: var(--ink); font: inherit; font-weight: 450; }
+.appointment-advisor { margin: 0; }
+@media (max-width: 600px) { .appointment-search, .appointment-booking-form { display: grid; } }

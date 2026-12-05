@@ -7,6 +7,7 @@ const pages = [
   { tab: 'wallet', label: 'Finances', icon: 'wallet', advisingOnly: true },
   { tab: 'academicHistory', label: 'Academic History', icon: 'book', advisingOnly: true },
   { tab: 'schedulingPreferences', label: 'Scheduling preferences', icon: 'clock', advisingOnly: true },
+  { tab: 'appointmentBooking', label: 'Advisor appointments', icon: 'calendar', advisingOnly: true },
   { tab: 'myExitExams', label: 'My exit-exam requests', icon: 'book', advisingOnly: true },
   { tab: 'myGraduationPlan', label: 'My graduation plan', icon: 'book', advisingOnly: true },
   { tab: 'advisingStudents', label: 'Advising students', icon: 'people', roles: ['Advisor'] },
@@ -51,7 +52,7 @@ export function canAccessPage(profile, tab) {
 
 const navigationGroups = [
   ['Workspace', ['home']],
-  ['Scheduling', ['weeklySchedule', 'registeredCourses', 'swaps', 'schedulingPreferences', 'advisorAvailability', 'standardSchedules', 'scheduleActivity']],
+  ['Scheduling', ['weeklySchedule', 'registeredCourses', 'swaps', 'schedulingPreferences', 'appointmentBooking', 'advisorAvailability', 'standardSchedules', 'scheduleActivity']],
   ['Advising & records', ['students', 'advisingStudents', 'advisingRequests', 'myExitExams', 'myGraduationPlan', 'academicHistory', 'wallet', 'financialRecords']],
   ['Administration', ['academicTerms', 'courses', 'advisors', 'appointmentPolicies']]
 ];

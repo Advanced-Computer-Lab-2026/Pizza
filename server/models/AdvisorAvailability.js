@@ -26,7 +26,10 @@ const AdvisorAvailabilitySchema = new mongoose.Schema({
   appointmentDurationMinutes: { type: Number, required: true },
   weeklyWindows: { type: [WeeklyWindowSchema], default: [] },
   blockedPeriods: { type: [BlockedPeriodSchema], default: [] },
-  version: { type: Number, default: 1, min: 1 }
+  version: { type: Number, default: 1, min: 1 },
+  // Appointment booking and blocked-period edits increment this in a transaction
+  // to serialize schedule-changing writes without invalidating the editor version.
+  bookingRevision: { type: Number, default: 0, min: 0, select: false }
 }, { timestamps: true });
 
 AdvisorAvailabilitySchema.index({ advisor: 1 }, { unique: true });

@@ -1,10 +1,12 @@
 const assert = require('node:assert/strict');
 const { once } = require('node:events');
 const { test } = require('node:test');
+const mongoose = require('mongoose');
 
 const AuthSession = require('../models/AuthSession');
 const User = require('../models/User');
 const AdvisorAvailability = require('../models/AdvisorAvailability');
+const Appointment = require('../models/Appointment');
 const createApp = require('../app');
 
 const advisorId = '222222222222222222222222';
@@ -23,6 +25,7 @@ async function endpoint(t, { role = 'Advisor', loggedIn = true, record = null } 
   let current = record;
   let capturedFilter;
   let capturedUpdate;
+  t.mock.method(mongoose, 'startSession', async () => ({ withTransaction: work => work({}), endSession: async () => {} }));
   t.mock.method(AuthSession, 'findOne', async () => loggedIn ? { user: advisorId, authVersion: 0 } : null);
   t.mock.method(User, 'findById', () => ({ select: async () => ({
     _id: advisorId, email: role === 'Student' ? 'student@student.guc.edu.eg' : 'advisor@guc.edu.eg',
@@ -46,7 +49,8 @@ async function endpoint(t, { role = 'Advisor', loggedIn = true, record = null } 
       updatedAt: new Date('2026-12-05T12:00:00.000Z') };
     return current;
   });
-  t.mock.method(AdvisorAvailability, 'exists', async filter => current && String(current.advisor) === String(filter.advisor));
+  t.mock.method(AdvisorAvailability, 'exists', filter => ({ session: async () => current && String(current.advisor) === String(filter.advisor) }));
+  t.mock.method(Appointment, 'exists', () => ({ session: async () => null }));
 
   const app = createApp({ secret: 'advisor-availability-test-secret-at-least-32-characters', rateLimit: false });
   const server = app.listen(0, '127.0.0.1');
@@ -140,6 +144,7 @@ test('Advisor updates require matching version and keep times and block instants
   assert.equal(saved.status, 200);
   assert.deepEqual(api.capturedFilter, { advisor: advisorId, version: 2 });
   assert.equal(api.capturedUpdate.$set.timeZone, 'Europe/Berlin');
+  assert.equal(api.capturedUpdate.$inc.bookingRevision, 1);
   assert.equal(api.capturedUpdate.$set.blockedPeriods[0].startAt.toISOString(), '2027-01-11T08:00:00.000Z');
 });
 
