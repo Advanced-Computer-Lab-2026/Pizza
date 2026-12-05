@@ -1,0 +1,16 @@
+.appointment-policy { display: grid; gap: 16px; max-width: 900px; margin: 0 auto; }
+.appointment-policy h1 { margin: 0 0 6px; }
+.appointment-policy header > p:last-child { margin: 0; color: var(--muted, #68645d); }
+.appointment-policy .eyebrow { margin: 0 0 5px; color: var(--de-red-deep); font-size: 11px; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
+.appointment-policy-form { display: grid; gap: 14px; }
+.appointment-policy-card { display: grid; gap: 14px; min-width: 0; padding: 18px; border: 1px solid var(--line); border-radius: 13px; background: #fffefa; box-shadow: var(--shadow); }
+.appointment-policy-card h2 { margin: 0; font-size: 18px; }
+.appointment-policy-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.appointment-policy label { display: grid; gap: 5px; color: var(--ink); font-size: 12px; font-weight: 700; }
+.appointment-policy input { width: 100%; min-width: 0; min-height: 39px; padding: 7px 10px; border: 1px solid #d9cdb5; border-radius: 8px; background: #fffefa; color: var(--ink); font: inherit; font-weight: 450; }
+.appointment-policy-heading, .appointment-policy-reminder { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px; }
+.appointment-policy-reminder { padding: 12px; border: 1px solid #ece5d5; border-radius: 10px; background: #fcfaf4; }
+.appointment-policy-reminder label { flex: 1; min-width: 200px; }
+.appointment-policy .muted { margin: 0; }
+.appointment-policy-actions { display: flex; justify-content: flex-end; }
+@media (max-width: 600px) { .appointment-policy-fields { grid-template-columns: 1fr; } .appointment-policy-card { padding: 14px; } }
