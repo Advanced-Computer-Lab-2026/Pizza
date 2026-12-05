@@ -1,0 +1,75 @@
+.ai-draft-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  margin-block: 16px;
+  border: 1px solid #e4e0d8;
+  border-radius: 12px;
+}
+
+.ai-draft-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.ai-draft-table th,
+.ai-draft-table td {
+  padding: 10px 12px;
+  vertical-align: top;
+  border-bottom: 1px solid #e4e0d8;
+}
+
+.ai-draft-table th {
+  color: var(--de-black);
+  background: #f7f4ee;
+}
+
+.ai-draft .ai-draft-table thead th:not(:first-child) { min-width: 172px; }
+.ai-draft-table .is-selected { background: #fff8df; }
+.ai-draft-table tbody tr:last-child > * { border-bottom: 0; }
+
+.ai-draft-choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.ai-draft-choice input { accent-color: var(--de-red-deep); }
+.ai-draft-choice small, .ai-draft-day-off, .ai-draft-meetings small { color: #565149; }
+.ai-draft-choice small { margin-inline-start: auto; }
+
+.ai-draft-metrics { margin: 8px 0 0; font-size: .82rem; }
+.ai-draft-metrics div { display: flex; justify-content: space-between; gap: 12px; }
+.ai-draft-metrics dd { margin: 0; font-variant-numeric: tabular-nums; }
+
+.ai-draft-meetings {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.ai-draft-meetings li {
+  display: grid;
+  gap: 2px;
+  background: #f4f5f5;
+  border-inline-start: 3px solid #5b7482;
+  border-radius: 5px;
+  padding: 4px 7px;
+  font-size: .82rem;
+}
+
+.ai-draft-meetings li[data-type="Tutorial"] { border-color: #926428; }
+.ai-draft-meetings li[data-type="Lab"] { border-color: #34734f; }
+.ai-draft-rationale { margin: 0; }
+.ai-draft-tradeoffs { margin-top: 8px; }
+.ai-draft-tradeoffs ul { padding-inline-start: 1.2rem; margin: 3px 0 0; }
+.ai-draft-refine { display: grid; gap: 8px; }
+.ai-draft-refine label { font-weight: 650; }
+.ai-draft-refine textarea { width: 100%; resize: vertical; }
+.ai-draft-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.ai-draft-audit-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 10px; }
+.ai-draft-audit-metrics div { padding: 10px 12px; background: #f7f4ee; border-radius: 8px; }
+.ai-draft-audit-metrics dd { margin: 2px 0 0; font-size: 1.3rem; font-weight: 700; }

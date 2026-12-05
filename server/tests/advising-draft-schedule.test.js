@@ -12,8 +12,13 @@ const CourseOffering = require('../models/CourseOffering');
 const AcademicHistory = require('../models/AcademicHistory');
 const Schedule = require('../models/Schedule');
 const ScheduleActivity = require('../models/ScheduleActivity');
+const SchedulingPreference = require('../models/SchedulingPreference');
+const AiDraftRun = require('../models/AiDraftRun');
+const AiDraftAudit = require('../models/AiDraftAudit');
 const Notification = require('../models/Notification');
 const { Request } = require('../models/Request');
+const { calculate } = require('../services/advisingRules');
+const { findCandidates } = require('../services/aiDraftCandidates');
 
 const currentTerm = require('../utils/currentTerm');
 const createApp = require('../app');
@@ -41,6 +46,7 @@ const session = {
 function chain(value) {
   return {
     session() { return this; },
+    sort() { return this; },
     select() { return this; },
     populate() { return this; },
     lean: async () => value,
@@ -210,6 +216,7 @@ async function endpoint(t, {
             ? 'student@student.guc.edu.eg'
             : 'advisor@guc.edu.eg',
         role,
+        fullName: 'Advising Staff',
         accountStatus: 'Active',
         authVersion: 0,
         inAdvisingSystem: true
@@ -336,6 +343,12 @@ async function endpoint(t, {
   return {
     saved, seatSaves, notices,
 
+    async aiAudit() {
+      const response = await fetch(`http://127.0.0.1:${server.address().port}/api/schedules/ai-draft-audit`,
+        { headers: { Cookie: 'guc_session=' + 'a'.repeat(64) } });
+      return { status: response.status, body: await response.json() };
+    },
+
     async options() {
       const response = await fetch(`http://127.0.0.1:${server.address().port}/api/schedules/students/${ids.student}/draft-options`,
         { headers: { Cookie: 'guc_session=' + 'a'.repeat(64) } });
@@ -363,6 +376,162 @@ async function endpoint(t, {
     }
   };
 }
+
+function mockAiDrafts(t, { badRank = false } = {}) {
+  const runs = [];
+  const records = [];
+  t.mock.method(SchedulingPreference, 'findOne', () => chain({
+    preferences: [{ type: 'DesiredDayOff', day: 'Wednesday', priority: 1 }], note: 'Avoid long gaps'
+  }));
+  t.mock.method(AiDraftRun, 'create', async fields => {
+    const run = { ...fields, _id: new mongoose.Types.ObjectId() };
+    runs.push(run);
+    return run;
+  });
+  t.mock.method(AiDraftRun, 'findOne', filter => chain(runs.find(run => String(run._id) === filter._id &&
+    filter.actor === run.actor && filter.student === run.student && filter.expiresAt.$gt < run.expiresAt)));
+  t.mock.method(AiDraftAudit, 'create', async ([record], options) => {
+    assert.equal(options.session, session);
+    records.push(record);
+  });
+  t.mock.method(AiDraftAudit, 'updateMany', async (filter, update, options) => {
+    assert.equal(options.session, session);
+    records.filter(row => String(row.schedule) === String(filter.schedule) && !row.modifiedAt)
+      .forEach(row => { row.modifiedAt = update.$set.modifiedAt; });
+  });
+  t.mock.method(AiDraftAudit, 'aggregate', async () => [{ entries: records, metrics: [] }]);
+
+  const originalFetch = globalThis.fetch;
+  t.mock.method(globalThis, 'fetch', async (input, options) => {
+    if (new URL(input).pathname !== '/api/chat') return originalFetch(input, options);
+    const { messages, format } = JSON.parse(options.body);
+    const prompt = JSON.parse(messages[1].content);
+    let output;
+    if (prompt.instruction) {
+      output = {
+        lockedCourseIds: [ids.course1], keepSameCourses: true, unresolved: '', electiveSwap: null,
+        freeWindows: [{ day: 'Saturday', startTime: '12:00', endTime: '18:00' }]
+      };
+    } else {
+      assert.equal(prompt.note, 'Avoid long gaps');
+      assert.ok(prompt.preferences.length);
+      const candidates = prompt.candidates.slice(0, format.properties.choices.minItems);
+      const schemas = format.properties.choices.items.anyOf;
+      output = { choices: candidates.map((candidate, index) => {
+        const schema = schemas.find(item => item.properties.candidateId.const === candidate.id);
+        return { candidateId: candidate.id, addedSlotIds: badRank && index === 0 ? ['invented-slot'] : schema.properties.addedSlotIds.const,
+          rationale: 'Keeps Wednesday free.', tradeOffs: ['One morning class.'] };
+      }) };
+    }
+    return Response.json({ message: { content: JSON.stringify(output) } });
+  });
+  return { records };
+}
+
+test('AI preview, refinement and apply respect locks, net seats and later edits', async t => {
+  const { records } = mockAiDrafts(t);
+  const mandatory = offering({ id: ids.offering1, courseId: ids.course1 });
+  const elective = offering({ id: ids.offering2, courseId: ids.course2, start: 13 });
+  elective.slots.push(...['Monday', 'Tuesday'].map((day, index) => ({ ...elective.slots[0],
+    slotId: `ALT-${index}`, groupNumber: index + 2, meetings: [{ ...elective.slots[0].meetings[0], day }] })));
+  mandatory.slots[0].assignedCount = 1;
+  elective.slots[0].assignedCount = 1;
+  const existingSchedule = new Schedule({ _id: ids.schedule, student: ids.student, term: ids.term, scheduleType: 'Advising',
+    status: 'Draft', version: 1, courses: [
+      { ...payload().courses[0], category: 'Mandatory' },
+      { ...payload({ courseId: ids.course2, offeringId: ids.offering2 }).courses[0], category: 'Regular' }
+    ] });
+  const api = await endpoint(t, { role: 'Coordinator', existingSchedule, offerings: [mandatory, elective],
+    history: { records: [{ course: ids.course1, resultStatus: 'Failed' }] } });
+
+  const preview = await api.request({ termId: ids.term, expectedVersion: 1 }, 'ai/generate');
+  assert.equal(preview.status, 200, JSON.stringify(preview.body));
+  assert.equal(preview.body.options.length, 3);
+  assert.equal(api.saved.length, 0);
+  assert.equal(api.seatSaves.length, 0);
+
+  const refined = await api.request({ runId: preview.body.runId, rank: 1,
+    instruction: 'Keep the same courses, lock CS305, and free Saturday afternoon.' }, 'ai/refine');
+  assert.equal(refined.status, 200, JSON.stringify(refined.body));
+  assert.equal(refined.body.options.length, 2);
+  assert.ok(refined.body.options.every(option => option.courses.length === 2 && option.events.every(event =>
+    event.day !== 'Saturday' || event.endTime <= '12:00')));
+  assert.equal(api.saved.length, 0);
+
+  const selection = { runId: refined.body.runId, rank: 1 };
+  const applied = await api.request(selection, 'ai/apply');
+  assert.equal(applied.status, 200, JSON.stringify(applied.body));
+  assert.equal(applied.body.version, 2);
+  assert.deepEqual(api.seatSaves, [ids.offering2]);
+  assert.equal(elective.slots[0].assignedCount, 0);
+  const slotId = refined.body.options[0].courses.find(entry => entry.course === ids.course2).lectureSlotId;
+  assert.equal(elective.slots.find(slot => slot.slotId === slotId).assignedCount, 1);
+  assert.equal(records[0].actorRole, 'Coordinator');
+  assert.equal((await api.request(selection, 'ai/apply')).status, 409);
+  assert.equal(records.length, 1);
+
+  assert.equal((await api.request(payload({ expectedVersion: 2 }))).status, 200);
+  const audit = await api.aiAudit();
+  assert.equal(audit.status, 200);
+  assert.ok(audit.body.entries[0].modifiedAt);
+});
+
+test('AI preview rejects invented slots and audit access is coordinator-only', async t => {
+  mockAiDrafts(t, { badRank: true });
+  const api = await endpoint(t);
+  const preview = await api.request({ termId: ids.term, expectedVersion: null }, 'ai/generate');
+  assert.equal(preview.status, 502, JSON.stringify(preview.body));
+  assert.match(preview.body.message, /invalid schedule response/i);
+  assert.equal(api.saved.length, 0);
+  assert.equal((await api.aiAudit()).status, 403);
+});
+
+test('AI apply rejects a last seat taken after preview before writing seats or history', async t => {
+  const { records } = mockAiDrafts(t);
+  const scarce = offering({ id: ids.offering1, courseId: ids.course1 });
+  const api = await endpoint(t, { offerings: [scarce] });
+  const preview = await api.request({ termId: ids.term, expectedVersion: null }, 'ai/generate');
+  assert.equal(preview.status, 200, JSON.stringify(preview.body));
+  assert.equal(preview.body.options.length, 1);
+  assert.match(preview.body.notice, /only one/i);
+  const selection = { runId: preview.body.runId, rank: 1 };
+  const meeting = scarce.slots[0].meetings[0];
+  meeting.startTime = '09:00';
+  const changed = await api.request(selection, 'ai/apply');
+  assert.equal(changed.status, 409, JSON.stringify(changed.body));
+  assert.match(changed.body.message, /meeting group changed/i);
+  meeting.startTime = '08:00';
+  scarce.slots[0].assignedCount = scarce.slots[0].maxCapacity;
+  const result = await api.request(selection, 'ai/apply');
+  assert.equal(result.status, 409, JSON.stringify(result.body));
+  assert.equal(api.saved.length, 0);
+  assert.equal(api.seatSaves.length, 0);
+  assert.equal(records.length, 0);
+});
+
+test('AI elective substitution preserves a locked mandatory group and the probation credit cap', () => {
+  const catalogue = [course({ id: ids.course1, code: 'CS305' }), course({ id: ids.course2, code: 'CS306' }),
+    { ...course({ id: ids.prerequisite, code: 'CS407' }), courseType: 'Elective' }];
+  catalogue[0].credits = 19;
+  const profile = student();
+  const history = { cumulativeGPA: 3.7, records: [{ course: ids.course1, resultStatus: 'Failed' }] };
+  const rules = { ...calculate(profile, history, catalogue), catalogue, requests: [] };
+  const alternativeId = 'cccccccccccccccccccccccc';
+  const replacement = offering({ id: alternativeId, courseId: ids.prerequisite, start: 13 });
+  const context = { student: profile, term: term(), rules, offerings: [
+    offering({ id: ids.offering1, courseId: ids.course1 }),
+    offering({ id: ids.offering2, courseId: ids.course2, start: 11 }), replacement
+  ] };
+  const base = [...payload().courses, ...payload({ courseId: ids.course2, offeringId: ids.offering2 }).courses];
+  const constraints = { lockedCourseIds: [ids.course1], freeWindows: [], keepSameCourses: true,
+    electiveSwap: { removeCourseId: ids.course2, addCourseId: null } };
+  const { plans } = findCandidates(context, [], constraints, base);
+  assert.equal(plans.length, 1);
+  assert.deepEqual(plans[0].courses[0], base[0]);
+  assert.deepEqual(plans[0].courses[1], { course: ids.prerequisite, offering: alternativeId, lectureSlotId: replacement.slots[0].slotId });
+  catalogue[2].credits = 5;
+  assert.equal(findCandidates(context, [], constraints, base).plans.length, 0);
+});
 
 test('advisor can create an advising draft schedule', async t => {
   const api = await endpoint(t);

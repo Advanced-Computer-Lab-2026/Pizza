@@ -3,6 +3,7 @@ import './AdvisingDraftSchedule.css';
 import AdvisingApprovalForms from './AdvisingApprovalForms';
 import AdvisingSummary from './AdvisingSummary';
 import AdvisingSlotPicker from './AdvisingSlotPicker';
+import AiDraftOptimizer from './AiDraftOptimizer';
 import { slotFields, slotAvailability } from './slotAvailability';
 import ActionButton from './ui/ActionButton';
 import Icon from './ui/Icon';
@@ -394,6 +395,24 @@ export default function AdvisingDraftSchedule({
     setRevision(value => value + 1);
   }
 
+  async function applyAiOption(selection) {
+    if (hasUnsavedChanges && !await askToConfirm('Apply this AI option and replace your unsaved choices?', { title: 'Apply AI draft' })) return;
+    setSaving(true);
+    setError('');
+    setNotice('');
+    try {
+      const result = await api(`/schedules/students/${encodeURIComponent(studentId)}/draft/ai/apply`, {
+        method: 'POST', body: selection, notify: false
+      });
+      localDraft.clear();
+      setNotice(result.message);
+      setLoading(true);
+      setRevision(value => value + 1);
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function updateSavedSchedule(action, fields) {
     setSaving(true);
     setError('');
@@ -552,7 +571,7 @@ export default function AdvisingDraftSchedule({
           </div>
         </header>
 
-        {!sortedPreferences.length ? (
+        {!sortedPreferences.length && !draft.preferences?.note ? (
           <p className="empty">This student submitted no scheduling preferences. A schedule may still be created.</p>
         ) : (
           <div className="ads-pref-list">
@@ -564,7 +583,12 @@ export default function AdvisingDraftSchedule({
             ))}
           </div>
         )}
+        {draft.preferences?.note && <p className="ads-card-sub">{draft.preferences.note}</p>}
       </section>
+
+      {canEdit && <AiDraftOptimizer key={`${term?._id}:${draft.schedule?.version ?? 'new'}:${revision}`}
+        studentId={studentId} termId={term?._id} version={draft.schedule?.version} saving={saving}
+        onApply={applyAiOption} onError={onError} />}
 
       {rules && <section className="ads-card ads-card--rot">
         <header className="ads-card-head">
