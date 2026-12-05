@@ -53,10 +53,17 @@ test('profiles stay accessible outside the sidebar for every role', () => {
     assert.ok(navigationGroupsFor(account).every(group => group.pages.every(page => page.tab !== 'profile')));
     assert.equal(canAccessPage(account, 'profile'), true);
   }
-  assert.deepEqual(tabs(profile('Advisor')), ['home', 'weeklySchedule', 'advisingStudents', 'submittedGraduationPlans', 'advisingRequests', 'notifications']);
+  assert.deepEqual(tabs(profile('Advisor')), ['home', 'weeklySchedule', 'advisingStudents', 'advisorAvailability', 'submittedGraduationPlans', 'advisingRequests', 'notifications']);
   assert.equal(canAccessPage(profile('Advisor'), 'submittedGraduationPlans'), true);
   assert.equal(canAccessPage(profile('Coordinator'), 'submittedGraduationPlans'), true);
   assert.deepEqual(navigationFor(null), []);
+});
+
+test('Advisor availability is available only to Advisors', () => {
+  assert.equal(canAccessPage(profile('Advisor'), 'advisorAvailability'), true);
+  for (const account of [profile('Student', 'Normal'), profile('Student', 'Advising'), profile('Coordinator'), profile('Administrator')]) {
+    assert.equal(canAccessPage(account, 'advisorAvailability'), false);
+  }
 });
 
 test('notifications stay available to all accounts through the header without a sidebar entry', () => {

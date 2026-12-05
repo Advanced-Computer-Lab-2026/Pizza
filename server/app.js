@@ -1780,6 +1780,7 @@ app.post(
   );
   app.use('/api/schedule-templates', authenticated, authorize(['Coordinator']), scheduleTemplateRoutes);
   app.use('/api/scheduling-preferences', authenticated, authorize(['Student']), schedulingPreferenceRoutes);
+  app.use('/api/advisor-availability', authenticated, authorize(['Advisor']), require('./routes/advisorAvailability'));
   app.use('/api/graduation-plans', authenticated, authorize(['Advisor']), require('./routes/graduationPlans'));
   // Submitted-plan review is separate so Coordinator access cannot reach private-draft routes.
   app.use('/api/submitted-graduation-plans', authenticated, authorize(['Advisor', 'Coordinator']), require('./routes/submittedGraduationPlans'));
