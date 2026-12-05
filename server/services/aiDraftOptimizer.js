@@ -109,8 +109,14 @@ async function refineAiDraft(studentId, actor, body) {
 
 async function applyAiDraft(studentId, actor, body) {
   const { run, option } = await loadOption(studentId, actor, body);
+  const { edits } = body;
+  if (edits !== undefined && (!edits || typeof edits !== 'object' || Array.isArray(edits) ||
+    Object.keys(edits).some(field => !['courses', 'bachelorSeason'].includes(field)) || !Array.isArray(edits.courses))) {
+    throw new OfferingError('Enter valid draft edits before saving the AI option.', 400);
+  }
+  const proposed = edits ?? { courses: option.courses, bachelorSeason: run.bachelorSeason };
   return saveAdvisingDraft({ studentId, userId: actor._id,
-    body: { expectedVersion: run.version, courses: option.courses, bachelorSeason: run.bachelorSeason },
+    body: { ...proposed, expectedVersion: run.version },
     aiSelection: { run, option, actor } });
 }
 

@@ -20,7 +20,7 @@ async function markAiDraftModified(schedule, session) {
   schedule.aiDraftFingerprint = undefined;
 }
 
-async function recordAiDraftApplication({ schedule, student, aiSelection, session }) {
+async function recordAiDraftApplication({ schedule, student, aiSelection, edited, session }) {
   const { run, option, actor, termCode } = aiSelection;
   const appliedAt = new Date();
   const elapsedSeconds = Math.max(0, Math.round((appliedAt - run.startedAt) / 1000));
@@ -38,6 +38,7 @@ async function recordAiDraftApplication({ schedule, student, aiSelection, sessio
     model: option.model,
     rationale: option.rationale,
     appliedAt,
+    ...(edited && { modifiedOnApply: true, modifiedAt: appliedAt }),
     elapsedSeconds,
     baselineSeconds,
     estimatedSecondsSaved: Math.max(0, baselineSeconds - elapsedSeconds)
@@ -72,4 +73,4 @@ async function readAiDraftAudit(page, pageSize) {
   return { entries: result.entries, metrics, page, pageSize };
 }
 
-module.exports = { markAiDraftModified, recordAiDraftApplication, readAiDraftAudit };
+module.exports = { draftFingerprint, markAiDraftModified, recordAiDraftApplication, readAiDraftAudit };

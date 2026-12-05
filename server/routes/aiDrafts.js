@@ -22,9 +22,12 @@ function endpoint(roles, handler) {
 const staff = ['Advisor', 'Coordinator'];
 router.post('/students/:id/draft/ai/generate', endpoint(staff, req => generateAiDraft(req.params.id, req.user, req.body)));
 router.post('/students/:id/draft/ai/refine', endpoint(staff, req => refineAiDraft(req.params.id, req.user, req.body)));
-router.post('/students/:id/draft/ai/apply', endpoint(staff, async req => {
+router.post(['/students/:id/draft/ai/apply', '/students/:id/draft/ai/apply-edited'], endpoint(staff, async req => {
+  const edited = req.path.endsWith('/apply-edited');
+  if (edited && !req.body?.edits) throw new OfferingError('Enter the draft changes you want to save.', 400);
   const schedule = await applyAiDraft(req.params.id, req.user, req.body);
-  return { message: `AI option applied to draft version ${schedule.version}.`, version: schedule.version };
+  const message = edited ? `Edited AI draft saved as version ${schedule.version}.` : `AI option applied to draft version ${schedule.version}.`;
+  return { message, version: schedule.version };
 }));
 router.get('/ai-draft-audit', endpoint(['Coordinator'], req => {
   const page = Math.min(10_000, Math.max(1, Number.parseInt(req.query.page, 10) || 1));

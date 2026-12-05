@@ -34,7 +34,7 @@ export default function AiDraftAudit() {
   return <section className="ads-card" aria-labelledby="ai-draft-audit-title">
     <header className="ads-card-head">
       <div><h3 id="ai-draft-audit-title">AI draft audit trail</h3>
-        <p className="ads-card-sub">Staff-applied AI drafts and subsequent changes.</p></div>
+        <p className="ads-card-sub">AI drafts saved by staff and their edit history.</p></div>
       <ActionButton type="button" className="secondary" onClick={() => showPage(page)}>Refresh</ActionButton>
     </header>
     {error && <p className="alert error" role="alert">{error}</p>}
@@ -44,7 +44,7 @@ export default function AiDraftAudit() {
         <div><dt>AI-assisted drafts</dt><dd>{result.metrics.drafts}</dd></div>
         <div><dt>Applications</dt><dd>{result.metrics.applications}</dd></div>
         <div><dt>Unchanged</dt><dd>{result.metrics.applications - result.metrics.modified}</dd></div>
-        <div><dt>Modified later</dt><dd>{result.metrics.modified}</dd></div>
+        <div><dt>Modified</dt><dd>{result.metrics.modified}</dd></div>
         <div><dt>Estimated time saved</dt><dd>{formatTime(result.metrics.estimatedSecondsSaved)}</dd></div>
       </dl>
       <p className="ads-card-sub">The estimate compares elapsed time from generation to apply with the configured manual baseline for each application.</p>
@@ -56,7 +56,8 @@ export default function AiDraftAudit() {
             <th scope="row">{entry.studentId}</th>
             <td>{entry.termCode} · Version {entry.version}<br />Option {entry.optionRank} · {entry.model}</td>
             <td>{entry.actorName || entry.actorRole}<br />{date.format(new Date(entry.appliedAt))}</td>
-            <td>{entry.modifiedAt ? <>Modified later<br />{date.format(new Date(entry.modifiedAt))}</> : 'Applied unchanged'}</td>
+            <td>{entry.modifiedOnApply ? 'Edited before saving' : entry.modifiedAt
+              ? <>Modified later<br />{date.format(new Date(entry.modifiedAt))}</> : 'Applied unchanged'}</td>
             <td>{formatTime(entry.estimatedSecondsSaved)}<br /><small>{formatTime(entry.elapsedSeconds)} elapsed · {formatTime(entry.baselineSeconds)} baseline</small></td>
           </tr>)}</tbody>
         </table>

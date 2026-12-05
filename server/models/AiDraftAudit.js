@@ -12,6 +12,7 @@ const schema = new mongoose.Schema({
   model: String,
   rationale: String,
   appliedAt: { type: Date, required: true },
+  modifiedOnApply: Boolean,
   modifiedAt: Date,
   baselineSeconds: { type: Number, required: true },
   elapsedSeconds: { type: Number, required: true },

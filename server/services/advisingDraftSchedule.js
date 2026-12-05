@@ -4,7 +4,7 @@ const CourseOffering = require('../models/CourseOffering');
 const StudentProfile = require('../models/StudentProfile');
 const Schedule = require('../models/Schedule');
 const ScheduleActivity = require('../models/ScheduleActivity');
-const { recordAiDraftApplication, markAiDraftModified } = require('./aiDraftAudit');
+const { draftFingerprint, recordAiDraftApplication, markAiDraftModified } = require('./aiDraftAudit');
 const { timetableFingerprint } = require('./aiDraftCandidates');
 
 const { OfferingError } = require('./courseOfferings');
@@ -431,6 +431,14 @@ async function saveAdvisingDraft({
   }
 
   const input = validateBody(body);
+  let editedAiOption = false;
+  if (aiSelection) {
+    input.courses.forEach((entry, index) => validateCourseEntry(entry, index, false));
+    editedAiOption = draftFingerprint(input) !== draftFingerprint({
+      courses: aiSelection.option.courses, bachelorSeason: aiSelection.run.bachelorSeason
+    });
+  }
+  const applyingOriginal = Boolean(aiSelection && !editedAiOption);
 
   const result = await transaction(async session => {
     const student = await StudentProfile.findById(studentId)
@@ -502,14 +510,14 @@ async function saveAdvisingDraft({
     }
 
     const rules = await loadRules(student, term, schedule, session);
-    const availableOfferings = aiSelection ? await CourseOffering.find({
+    const availableOfferings = applyingOriginal ? await CourseOffering.find({
       _id: { $in: input.courses.map(entry => entry.offering) }
     }).session(session).lean() : undefined;
     let scheduleCourses = await inspectCourses({
       student, term, draftCourses: input.courses, rules, session, previous: schedule?.courses || [],
-      requireComplete: Boolean(aiSelection), availableOfferings
+      requireComplete: applyingOriginal, availableOfferings
     });
-    if (aiSelection) {
+    if (applyingOriginal) {
       if (!scheduleCourses.length && !input.bachelorSeason) rejectIssue('No courses have been selected.');
       if (timetableFingerprint(availableOfferings, input.courses) !== aiSelection.option.timetable) {
         rejectIssue('A meeting group changed after the preview. Generate new options before applying.');
@@ -517,7 +525,7 @@ async function saveAdvisingDraft({
     }
     scheduleCourses = applySelectionRules({
       rules, entries: scheduleCourses, previous: schedule?.courses || [], bachelorSeason: input.bachelorSeason,
-      requireComplete: Boolean(aiSelection)
+      requireComplete: applyingOriginal
     });
     await draftSeats(schedule?.courses || [], scheduleCourses, session);
 
@@ -550,7 +558,8 @@ async function saveAdvisingDraft({
     schedule.bachelorSeason = input.bachelorSeason || undefined;
     await markAiDraftModified(schedule, session);
     if (aiSelection) {
-      await recordAiDraftApplication({ schedule, student, aiSelection: { ...aiSelection, termCode: term.termCode }, session });
+      await recordAiDraftApplication({ schedule, student, aiSelection: { ...aiSelection, termCode: term.termCode },
+        edited: editedAiOption, session });
     }
     await schedule.save({ session });
 

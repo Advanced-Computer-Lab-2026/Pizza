@@ -486,6 +486,31 @@ test('AI preview rejects invented slots and audit access is coordinator-only', a
   assert.equal((await api.aiAudit()).status, 403);
 });
 
+test('staff can edit an AI option before saving it through the existing draft transaction', async t => {
+  const { records } = mockAiDrafts(t);
+  const published = offering({ id: ids.offering1, courseId: ids.course1 });
+  published.slots.push({ ...published.slots[0], slotId: 'ALT-L', groupNumber: 2,
+    meetings: [{ ...published.slots[0].meetings[0], day: 'Tuesday' }] });
+  const api = await endpoint(t, { offerings: [published] });
+  const generated = await api.request({ termId: ids.term, expectedVersion: null }, 'ai/generate');
+  assert.equal(generated.status, 200, JSON.stringify(generated.body));
+  const original = generated.body.options[0];
+  const choice = { runId: generated.body.runId, rank: original.rank };
+  const alternateSlot = published.slots.find(slot => slot.slotId !== original.courses[0].lectureSlotId);
+  const courses = [{ ...original.courses[0], lectureSlotId: alternateSlot.slotId }];
+  const badInput = await api.request({ ...choice, edits: { courses, expectedVersion: 99 } }, 'ai/apply-edited');
+  assert.equal(badInput.status, 400);
+  assert.equal(api.seatSaves.length, 0);
+
+  const applied = await api.request({ ...choice, edits: { courses, bachelorSeason: null } }, 'ai/apply-edited');
+  assert.equal(applied.status, 200, JSON.stringify(applied.body));
+  assert.equal(api.saved[0].courses[0].lectureSlotId, alternateSlot.slotId);
+  assert.equal(published.slots.find(slot => slot.slotId === alternateSlot.slotId).assignedCount, 1);
+  assert.equal(published.slots.find(slot => slot.slotId === original.courses[0].lectureSlotId).assignedCount, 0);
+  assert.equal(records[0].modifiedOnApply, true);
+  assert.equal(records[0].modifiedAt, records[0].appliedAt);
+});
+
 test('AI apply rejects a last seat taken after preview before writing seats or history', async t => {
   const { records } = mockAiDrafts(t);
   const scarce = offering({ id: ids.offering1, courseId: ids.course1 });
