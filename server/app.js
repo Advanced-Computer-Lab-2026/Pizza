@@ -1779,6 +1779,7 @@ app.post(
     academicStandingRoutes
   );
   app.use('/api/schedule-templates', authenticated, authorize(['Coordinator']), scheduleTemplateRoutes);
+  app.use('/api/quality-policies', authenticated, authorize(['Coordinator']), require('./routes/qualityPolicies'));
   app.use('/api/scheduling-preferences', authenticated, authorize(['Student']), schedulingPreferenceRoutes);
   app.use('/api/graduation-plans', authenticated, authorize(['Advisor']), require('./routes/graduationPlans'));
   // Submitted-plan review is separate so Coordinator access cannot reach private-draft routes.
