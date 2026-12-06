@@ -8,6 +8,11 @@ const User = require('../models/User');
 const { APPOINTMENT_STATUSES, APPOINTMENT_PURPOSES, BLOCKING_APPOINTMENT_STATUSES } = require('../models/appointmentContract');
 const transaction = require('./transactions');
 
+const AcademicHistory = require('../models/AcademicHistory');
+const Request = require('../models/Request');
+const { getCurrentTerm } = require('../utils/currentTerm');
+
+
 const PURPOSES = APPOINTMENT_PURPOSES;
 const BLOCKING_STATUSES = BLOCKING_APPOINTMENT_STATUSES;
 const SLOT_CADENCE_MINUTES = 15;
@@ -430,6 +435,273 @@ async function rescheduleAppointment(userId, appointmentId, body) {
   });
 }
 
+
+// REQ 147: Advisor can only see appointments assigned to their account.
+async function listAdvisorAppointments(advisorUserId, filter = 'all') {
+  if (!['all', 'upcoming', 'past'].includes(filter)) {
+    fail('Invalid appointment filter.', 400);
+  }
+
+  const now = new Date();
+  const query = { advisor: advisorUserId };
+
+  if (filter === 'upcoming') query.startAt = { $gte: now };
+  if (filter === 'past') query.startAt = { $lt: now };
+
+  const rows = await Appointment.find(query)
+    .populate({
+      path: 'student',
+      select: 'studentId user',
+      populate: {
+        path: 'user',
+        select: 'fullName email'
+      }
+    })
+    .sort({ startAt: filter === 'past' ? -1 : 1, _id: 1 })
+    .lean();
+
+  return rows.map(row => ({
+    id: idOf(row),
+    student: row.student ? {
+      id: idOf(row.student),
+      studentId: row.student.studentId,
+      name: row.student.user?.fullName || 'Student',
+      email: row.student.user?.email || ''
+    } : null,
+    startAt: new Date(row.startAt).toISOString(),
+    endAt: new Date(row.endAt).toISOString(),
+    durationMinutes: row.durationMinutes,
+    timeZoneAtBooking: row.timeZoneAtBooking,
+    purpose: row.purpose,
+    status: row.status,
+    bookedAt: row.bookedAt?.toISOString?.() || null,
+    outcomeRecordedAt: row.outcomeRecordedAt?.toISOString?.() || null,
+    hasPublishedSummary: Boolean(row.publishedSummary)
+  }));
+}
+
+// REQ 148: Build the preparation summary from current student data.
+
+async function getAdvisorPreparation(advisorUserId, appointmentId) {
+  validateAppointmentId(appointmentId);
+
+  const appointment = await Appointment.findOne({
+    _id: appointmentId,
+    advisor: advisorUserId
+  })
+    .populate({
+      path: 'student',
+      select: 'studentId user studentType workflowStatus blockingStep academicStanding major currentSemester',
+      populate: {
+        path: 'user',
+        select: 'fullName email'
+      }
+    })
+    .lean();
+
+  if (!appointment) fail('Appointment not found.', 404);
+
+  const student = appointment.student;
+
+  if (!student || student.studentType !== 'Advising') {
+    fail('The advising student profile could not be found.', 404);
+  }
+
+  const [history, term] = await Promise.all([
+    AcademicHistory.findOne({ student: student._id })
+      .select('cumulativeGPA totalHoursCompleted')
+      .lean(),
+    getCurrentTerm()
+  ]);
+
+  const requestQuery = {
+    student: student._id,
+    status: 'Pending'
+  };
+
+  if (term?._id) requestQuery.term = term._id;
+
+  const [pending, workflowRows] = await Promise.all([
+    Request.find(requestQuery)
+      .select('requestType submittedAt')
+      .sort({ submittedAt: 1 })
+      .lean(),
+
+    term?._id
+      ? StudentProfile.aggregate([
+          { $match: { _id: student._id } },
+          {
+            $lookup: {
+              from: 'schedules',
+              let: { student: '$_id' },
+              as: 'schedule',
+              pipeline: [
+                {
+                  $match: {
+                    $expr: {
+                      $and: [
+                        { $eq: ['$student', '$$student'] },
+                        { $eq: ['$term', term._id] }
+                      ]
+                    }
+                  }
+                },
+                { $project: { status: 1, updatedAt: 1 } }
+              ]
+            }
+          },
+          ...require('./advisingWorkflowStatus')(term._id, true),
+          { $project: { advisingWorkflowStatus: 1 } }
+        ])
+      : Promise.resolve([])
+  ]);
+
+  const liveAdvisingStatus =
+    workflowRows[0]?.advisingWorkflowStatus ||
+    (term?._id ? 'Not Started' : student.workflowStatus || 'Not Started');
+
+  return {
+    appointment: {
+      id: idOf(appointment),
+      startAt: appointment.startAt.toISOString(),
+      endAt: appointment.endAt.toISOString(),
+      purpose: appointment.purpose,
+      status: appointment.status
+    },
+
+    student: {
+      id: idOf(student),
+      studentId: student.studentId,
+      name: student.user?.fullName || 'Student',
+      email: student.user?.email || '',
+      major: student.major,
+      currentSemester: student.currentSemester,
+      academicStanding: student.academicStanding || null
+    },
+
+    preparation: {
+      advisingStatus: liveAdvisingStatus,
+      blockingStep: student.blockingStep || null,
+      gpa: history?.cumulativeGPA ?? null,
+      totalHoursCompleted: history?.totalHoursCompleted ?? null,
+
+      pendingRequests: pending.map(item => ({
+        type: item.requestType,
+        submittedAt: item.submittedAt?.toISOString?.() || null
+      })),
+
+      meetingPurpose: appointment.purpose
+    }
+  };
+}
+
+
+// REQ 151: Only the assigned Advisor can record an outcome.
+async function recordConsultationOutcome(
+  advisorUserId,
+  appointmentId,
+  body
+) {
+  validateAppointmentId(appointmentId);
+  validateTransitionBody(body, [
+    'outcome',
+    'privateNotes',
+    'publishedSummary'
+  ]);
+
+  if (!['Completed', 'NoShow'].includes(body.outcome)) {
+    fail('Outcome must be Completed or NoShow.', 400);
+  }
+
+  if (
+    body.privateNotes !== undefined &&
+    (typeof body.privateNotes !== 'string' ||
+      body.privateNotes.length > 10000)
+  ) {
+    fail('Private notes must be text of at most 10000 characters.', 400);
+  }
+
+  if (
+    body.publishedSummary !== undefined &&
+    (typeof body.publishedSummary !== 'string' ||
+      body.publishedSummary.length > 5000)
+  ) {
+    fail('Published summary must be text of at most 5000 characters.', 400);
+  }
+
+  const now = new Date();
+
+  const update = await Appointment.findOneAndUpdate(
+    {
+      _id: appointmentId,
+      advisor: advisorUserId,
+      status: APPOINTMENT_STATUSES.BOOKED
+    },
+    {
+      $set: {
+        status: body.outcome,
+        privateNotes: body.privateNotes || '',
+        publishedSummary: (body.publishedSummary || '').trim(),
+        outcomeRecordedAt: now,
+        outcomeRecordedBy: advisorUserId
+      }
+    },
+    {
+      new: true,
+      runValidators: true
+    }
+  ).select('+privateNotes').lean();
+
+  if (!update) {
+    const exists = await Appointment.exists({
+      _id: appointmentId,
+      advisor: advisorUserId
+    });
+
+    if (!exists) fail('Appointment not found.', 404);
+
+    fail(
+      'Only a booked appointment can be marked Completed or NoShow.',
+      409
+    );
+  }
+
+  return {
+    id: idOf(update),
+    status: update.status,
+    privateNotes: update.privateNotes,
+    publishedSummary: update.publishedSummary,
+    outcomeRecordedAt: update.outcomeRecordedAt.toISOString()
+  };
+}
+
+// REQ 152: Student identity comes from their authenticated account.
+// Private Advisor notes are never returned by this endpoint.
+async function listStudentConsultationHistory(userId) {
+  const student = await studentProfileForUser(userId);
+
+  const rows = await Appointment.find({
+    student: student._id
+  })
+    .populate('advisor', 'fullName')
+    .select('-privateNotes -outcomeRecordedBy')
+    .sort({ startAt: -1, _id: -1 })
+    .lean();
+
+  return rows.map(row => ({
+    id: idOf(row),
+    advisor: row.advisor ? row.advisor.fullName : 'Advisor',
+    startAt: row.startAt.toISOString(),
+    endAt: row.endAt.toISOString(),
+    durationMinutes: row.durationMinutes,
+    purpose: row.purpose,
+    status: row.status,
+    publishedSummary: row.publishedSummary || '',
+    outcomeRecordedAt: row.outcomeRecordedAt?.toISOString?.() || null
+  }));
+}
+
+
 module.exports = {
   PURPOSES,
   BLOCKING_STATUSES,
@@ -447,5 +719,10 @@ module.exports = {
   validateTransitionBody,
   validateRescheduleBody,
   validateRescheduleSlot,
-  enforceCancellationNotice
+  enforceCancellationNotice,
+  listAdvisorAppointments,
+  getAdvisorPreparation,
+  recordConsultationOutcome,
+  listStudentConsultationHistory,
+
 };
