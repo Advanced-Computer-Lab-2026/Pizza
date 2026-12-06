@@ -11,6 +11,10 @@ const PaymentTransaction = require('./models/PaymentTransaction');
 const DeferredCharge = require('./models/DeferredCharge');
 const WalletTransaction = require('./models/WalletTransaction');
 const Notification = require('./models/Notification');
+const AdvisingConversation = require('./models/AdvisingConversation');
+const AdvisingMessage = require('./models/AdvisingMessage');
+const http = require('node:http');
+const { attachAdvisingChat } = require('./services/advisingChatRealtime');
 async function start() {
     const app = createApp();
 
@@ -25,7 +29,10 @@ async function start() {
         PaymentTransaction.init(),
         DeferredCharge.init(),
         WalletTransaction.init(),
-        Notification.init()
+        Notification.init(),
+        // REQ 156: the unique pair and duplicate-message indexes must exist before chat traffic.
+        AdvisingConversation.init(),
+        AdvisingMessage.init()
     ]);
 
     let checkingAdvisingDeadlines = false;
@@ -47,7 +54,11 @@ async function start() {
 
     const port = Number(process.env.PORT || 5000);
 
-    app.listen(port, () => {
+    // REQ 156: Socket.IO (namespace /advising-chat) shares the HTTP server and port with the REST API.
+    const server = http.createServer(app);
+    attachAdvisingChat(server, { origin: process.env.CLIENT_ORIGIN || 'http://localhost:5173' });
+
+    server.listen(port, () => {
         console.log(`Server running on http://localhost:${port}`);
     });
 }

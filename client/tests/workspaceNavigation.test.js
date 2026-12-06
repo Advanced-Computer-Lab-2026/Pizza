@@ -19,7 +19,7 @@ test('administrator navigation omits coordinator-only templates and student-only
 
 test('student navigation respects normal versus advising access', () => {
   assert.deepEqual(tabs(profile('Student', 'Normal')), ['home', 'registeredCourses', 'swaps', 'notifications']);
-  assert.deepEqual(tabs(profile('Student', 'Advising')), ['home', 'weeklySchedule', 'registeredCourses', 'wallet', 'academicHistory', 'schedulingPreferences', 'myExitExams', 'myGraduationPlan', 'financialRecords', 'advisingRequests', 'notifications']);
+  assert.deepEqual(tabs(profile('Student', 'Advising')), ['home', 'weeklySchedule', 'registeredCourses', 'wallet', 'academicHistory', 'schedulingPreferences', 'myExitExams', 'myGraduationPlan', 'financialRecords', 'advisingRequests', 'messages', 'notifications']);
   assert.equal(canAccessPage(profile('Student', 'Normal'), 'wallet'), false);
   assert.equal(canAccessPage(profile('Student', 'Advising'), 'myGraduationPlan'), true);
   assert.equal(canAccessPage(profile('Student', 'Normal'), 'myGraduationPlan'), false);
@@ -53,7 +53,7 @@ test('profiles stay accessible outside the sidebar for every role', () => {
     assert.ok(navigationGroupsFor(account).every(group => group.pages.every(page => page.tab !== 'profile')));
     assert.equal(canAccessPage(account, 'profile'), true);
   }
-  assert.deepEqual(tabs(profile('Advisor')), ['home', 'weeklySchedule', 'advisingStudents', 'submittedGraduationPlans', 'advisingRequests', 'notifications']);
+  assert.deepEqual(tabs(profile('Advisor')), ['home', 'weeklySchedule', 'advisingStudents', 'submittedGraduationPlans', 'advisingRequests', 'messages', 'notifications']);
   assert.equal(canAccessPage(profile('Advisor'), 'submittedGraduationPlans'), true);
   assert.equal(canAccessPage(profile('Coordinator'), 'submittedGraduationPlans'), true);
   assert.deepEqual(navigationFor(null), []);
@@ -63,5 +63,16 @@ test('notifications stay available to all accounts through the header without a 
   for (const account of [profile('Administrator'), profile('Coordinator'), profile('Advisor'), profile('Student', 'Normal'), profile('Student', 'Advising')]) {
     assert.equal(canAccessPage(account, 'notifications'), true);
     assert.ok(navigationGroupsFor(account).every(group => group.pages.every(page => page.tab !== 'notifications')));
+  }
+});
+
+test('REQ156/162 Messages is available only to Advisors and advising students', () => {
+  for (const account of [profile('Advisor'), profile('Student', 'Advising')]) {
+    assert.equal(canAccessPage(account, 'messages'), true, account.role);
+    assert.deepEqual(navigationGroupsFor(account).find(group => group.label === 'Communication')?.pages.map(page => page.tab), ['messages']);
+  }
+  for (const account of [profile('Student', 'Normal'), profile('Coordinator'), profile('Administrator')]) {
+    assert.equal(canAccessPage(account, 'messages'), false, account.role + (account.student?.studentType || ''));
+    assert.equal(navigationGroupsFor(account).some(group => group.label === 'Communication'), false);
   }
 });

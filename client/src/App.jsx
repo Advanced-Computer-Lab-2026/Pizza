@@ -17,6 +17,7 @@ import { readWorkspaceLocation, workspaceUrl } from './workspaceLocation';
 import { askToConfirm, showToast } from './ui/feedback';
 import Icon from './ui/Icon';
 import { useLocalDraft } from './ui/useLocalDraft';
+import { useChatSocket, useChatUnread } from './chatSocket';
 import './App.css';
 import './design.css';
 import './workspace.css';
@@ -48,6 +49,7 @@ const AcademicTermsView = lazy(() => import('./AcademicTermsView'));
 const CourseCatalogueView = lazy(() => import('./CourseCatalogueView'));
 const AdvisorsView = lazy(() => import('./AdvisorsView'));
 const AdvisingDraftSchedule = lazy(() => import('./AdvisingDraftSchedule'));
+const AdvisingChat = lazy(() => import('./AdvisingChat'));
 
 const pageTitles = {
   myExitExams: 'My exit-exam requests',
@@ -62,7 +64,8 @@ const pageTitles = {
   advisingRequests: 'Requests', advisingStudents: 'Advising students', advisingDraft: 'Advising draft schedule',
   notifications: 'Notifications', academicTerms: 'Academic terms', courses: 'Course catalogue',
   createOffering: 'Create course offering', offerings: 'Course offerings',
-  standardSchedules: 'Standard schedules', advisors: 'Advisor management', students: 'Students'
+  standardSchedules: 'Standard schedules', advisors: 'Advisor management', students: 'Students',
+  messages: 'Messages'
 };
 
 const advisingStudentSectionTitles = {
@@ -340,6 +343,11 @@ function App() {
   }, [handleError]);
 
   const notificationAccountId = profile?.id || profile?._id;
+  // REQ 156/157: one shared private-chat connection for Advisors and advising students (closed on logout).
+  const chatOwner = profile && (profile.role === 'Advisor' || (profile.role === 'Student' && profile.student?.studentType === 'Advising'))
+    ? notificationAccountId : null;
+  const chatSocket = useChatSocket(chatOwner);
+  const chatUnread = useChatUnread(chatSocket, Boolean(chatOwner));
   useEffect(() => {
     if (!notificationAccountId) return;
     return startNotificationPolling({
@@ -1108,8 +1116,9 @@ function App() {
         <nav className="workspace-nav" aria-label="Workspace pages">
           {navigationGroupsFor(profile).map(group => <div className="workspace-nav-group" role="group" aria-label={group.label} key={group.label}><p>{group.label}</p>{group.pages.map(item => <ActionButton type="button" key={item.tab}
             className={(tab === item.tab || (item.tab === 'courses' && ['createOffering', 'offerings'].includes(tab))) ? 'nav active' : 'nav'}
-            aria-label={item.label} title={item.label} onClick={() => navigateWorkspace(item.tab)}>
+            aria-label={item.tab === 'messages' && chatUnread ? `${item.label}, ${chatUnread} unread` : item.label} title={item.label} onClick={() => navigateWorkspace(item.tab)}>
             <Icon name={item.icon} /><span className="nav-label">{item.label}</span>
+            {item.tab === 'messages' && chatUnread > 0 && <span className="nav-badge" aria-hidden="true">{chatUnread > 99 ? '99+' : chatUnread}</span>}
           </ActionButton>)}</div>)}
         </nav>
         <div className="sidebar-bottom"><span className="sidebar-tricolor" aria-hidden="true" /><span>German University in Cairo</span></div>
@@ -1135,6 +1144,7 @@ function App() {
         <Suspense fallback={<LoadingIndicator label="Loading this page" variant="page" />}>
           {(normalStudent && ['home', 'registeredCourses', 'swaps'].includes(tab)) || (profile.role === 'Student' && ['home', 'registeredCourses'].includes(tab)) ? <NormalStudentWorkspace key={profile.id} page={tab}
             profile={profile} onNavigate={navigateWorkspace} onError={handleError} formatScheduleStatus={displayStatus} /> :
+            tab === 'messages' && canAccessPage(profile, tab) ? <AdvisingChat key={profile.id} profile={profile} socket={chatSocket} /> :
             tab === 'myExitExams' && canAccessPage(profile, tab) ? <StudentExitExamRequests key={profile.id} onError={handleError} onBack={() => setTab('home')} /> :
               tab === 'myGraduationPlan' && canAccessPage(profile, tab) ? <MyGraduationPlan key={profile.id} onError={handleError} onBack={() => setTab('home')} /> :
                 tab === 'submittedGraduationPlans' && canAccessPage(profile, tab) ? <SubmittedGraduationPlans key={profile.id} role={profile.role} onError={handleError} /> :
