@@ -1,4 +1,3 @@
-
 const router = require('express').Router();
 
 const {
@@ -61,10 +60,10 @@ router.get('/:id/preparation', async (req, res) => {
 
     res.json(result);
   } catch (error) {
+    console.error('GET ADVISOR PREPARATION ERROR:', error);
+
     res.status(error.status || 500).json({
-      message: error.status
-        ? error.message
-        : 'Preparation summary could not be loaded.'
+      message: error.message || 'Preparation summary could not be loaded.'
     });
   }
 });

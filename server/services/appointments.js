@@ -9,7 +9,7 @@ const { APPOINTMENT_STATUSES, APPOINTMENT_PURPOSES, BLOCKING_APPOINTMENT_STATUSE
 const transaction = require('./transactions');
 
 const AcademicHistory = require('../models/AcademicHistory');
-const Request = require('../models/Request');
+const { Request } = require('../models/Request');
 const { getCurrentTerm } = require('../utils/currentTerm');
 
 
