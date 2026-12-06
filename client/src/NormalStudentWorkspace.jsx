@@ -11,10 +11,11 @@ import WeeklyCalendar from './WeeklyCalendar';
 import TodaySchedule, { ScheduleLoadStatus } from './TodaySchedule';
 import useCampusDate from './useCampusDate';
 import useSchedule from './useSchedule';
+import StudentScheduleQuality from './StudentScheduleQuality';
 import './WeeklySchedule.css';
 import './NormalStudentWorkspace.css';
 
-function NormalStudentHome({ profile, onNavigate, scheduleStatus, request }) {
+function NormalStudentHome({ profile, onNavigate, scheduleStatus, request, onError }) {
   const date = useCampusDate();
   const [weekOpen, setWeekOpen] = useState(true);
 
@@ -55,6 +56,7 @@ function NormalStudentHome({ profile, onNavigate, scheduleStatus, request }) {
         <ScheduleExportActions role={profile.role} data={data} />
       </div>}
     </details>}
+    {data?.schedule?.isFinal && <StudentScheduleQuality key={request.requestKey} schedule={data.schedule} onRefresh={request.refresh} onError={onError} />}
   </WorkspaceOverview>;
 }
 
@@ -83,5 +85,5 @@ export default function NormalStudentWorkspace({ page, profile, onNavigate, onEr
     : <RegisteredCourses standalone registration={request.data?.schedule?.registeredCourses} emptyMessage={request.data?.message} />;
 
   const scheduleStatus = formatScheduleStatus(request.data?.schedule?.status ?? profile.student?.scheduleStatus);
-  return <NormalStudentHome profile={profile} onNavigate={onNavigate} scheduleStatus={scheduleStatus} request={request} />;
+  return <NormalStudentHome profile={profile} onNavigate={onNavigate} scheduleStatus={scheduleStatus} request={request} onError={onError} />;
 }
