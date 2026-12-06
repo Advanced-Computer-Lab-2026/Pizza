@@ -52,7 +52,7 @@ function intersects(aStart, aEnd, bStart, bEnd) {
   return aStart < bEnd && bStart < aEnd;
 }
 
-function generateCandidates({ availability, from, to, now, policy }) {
+function generateCandidates({ availability, from, to, now, policy, durationMinutes = availability?.appointmentDurationMinutes }) {
   if (!availability?.weeklyWindows?.length) return [];
   const timeZone = availability.timeZone;
   const localFrom = from.toZonedDateTimeISO(timeZone).toPlainDate().subtract({ days: 1 });
@@ -73,8 +73,7 @@ function generateCandidates({ availability, from, to, now, policy }) {
         // A nonexistent or repeated local boundary produces no slots for that window/date.
         continue;
       }
-      const duration = availability.appointmentDurationMinutes;
-      const durationNs = BigInt(duration) * 60_000_000_000n;
+      const durationNs = BigInt(durationMinutes) * 60_000_000_000n;
       const cadenceNs = BigInt(SLOT_CADENCE_MINUTES) * 60_000_000_000n;
       // Starts use a 15-minute grid from the local window boundary; appointments
       // may overlap on this grid, so the transaction lock remains authoritative.
@@ -117,7 +116,7 @@ async function readPolicy(session = null) {
   const query = AppointmentPolicy.findOne({ scope: 'global' });
   if (session) query.session(session);
   const policy = await query.lean();
-  if (!policy) fail('Appointment booking is unavailable until an Administrator or Coordinator configures the appointment policy.', 409);
+  if (!policy) fail('Appointment actions are unavailable until an Administrator or Coordinator configures the appointment policy.', 409);
   return policy;
 }
 
@@ -153,6 +152,36 @@ async function listAvailableSlots(userId, query) {
     .filter(slot => !appointments.some(appointment => intersects(slot.startAt, slot.endAt, appointment.startAt, appointment.endAt)))
     .map(serializeSlot);
   return { advisor: { id: idOf(advisor), name: advisor.fullName, timeZone: availability.timeZone }, slots };
+}
+
+async function listRescheduleSlots(userId, appointmentId, query) {
+  validateAppointmentId(appointmentId);
+  if (!query || Object.keys(query).some(key => !['fromAt', 'toAt'].includes(key))) fail('Only fromAt and toAt are supported.', 400);
+  const { from, to } = validateSlotQuery(query.fromAt, query.toAt);
+  const student = await studentProfileForUser(userId);
+  const appointment = await Appointment.findOne({ _id: appointmentId, student: student._id }).lean();
+  if (!appointment) fail('Appointment not found.', 404);
+  if (appointment.status !== APPOINTMENT_STATUSES.BOOKED) fail('This appointment can no longer be rescheduled.', 409);
+
+  const [advisor, availability, policy] = await Promise.all([
+    User.findById(appointment.advisor).select('_id fullName').lean(),
+    AdvisorAvailability.findOne({ advisor: appointment.advisor }).lean(),
+    readPolicy()
+  ]);
+  const advisorSummary = { id: idOf(appointment.advisor), name: advisor?.fullName || 'Advisor unavailable', timeZone: availability?.timeZone || null };
+  if (!availability || !availability.weeklyWindows?.length) return { advisor: advisorSummary, durationMinutes: appointment.durationMinutes, slots: [] };
+  const appointments = await Appointment.find({
+    advisor: appointment.advisor,
+    status: { $in: BLOCKING_STATUSES },
+    _id: { $ne: appointment._id },
+    startAt: { $lt: new Date(Number(to.epochMilliseconds)) },
+    endAt: { $gt: new Date(Number(from.epochMilliseconds)) }
+  }).select('startAt endAt').lean();
+  const slots = generateCandidates({
+    availability, from, to, now: Temporal.Now.instant(), policy, durationMinutes: appointment.durationMinutes
+  }).filter(slot => !appointments.some(item => intersects(slot.startAt, slot.endAt, item.startAt, item.endAt)))
+    .map(serializeSlot);
+  return { advisor: advisorSummary, durationMinutes: appointment.durationMinutes, slots };
 }
 
 function validateBookingBody(body) {
@@ -223,6 +252,184 @@ async function bookAppointment(userId, body) {
   return bookingContext(userId, body.startAt, body.purpose);
 }
 
+async function studentProfileForUser(userId, session) {
+  const query = StudentProfile.findOne({ user: userId, studentType: 'Advising' });
+  if (session) query.session(session);
+  const student = await query.lean();
+  if (!student) fail('Only an advising student with a configured student profile may manage appointments.', 403);
+  return student;
+}
+
+async function listMyAppointments(userId) {
+  const student = await studentProfileForUser(userId);
+  const appointments = await Appointment.find({ student: student._id })
+    .populate('advisor', 'fullName')
+    .sort({ startAt: 1, _id: 1 })
+    .lean();
+  return appointments.map(appointment => ({
+    id: idOf(appointment),
+    advisor: appointment.advisor ? { id: idOf(appointment.advisor), name: appointment.advisor.fullName } : null,
+    startAt: new Date(appointment.startAt).toISOString(),
+    endAt: new Date(appointment.endAt).toISOString(),
+    durationMinutes: appointment.durationMinutes,
+    timeZoneAtBooking: appointment.timeZoneAtBooking,
+    purpose: appointment.purpose,
+    status: appointment.status,
+    bookedAt: appointment.bookedAt ? new Date(appointment.bookedAt).toISOString() : null,
+    cancelledAt: appointment.cancelledAt ? new Date(appointment.cancelledAt).toISOString() : null,
+    rescheduledAt: appointment.rescheduledAt ? new Date(appointment.rescheduledAt).toISOString() : null,
+    rescheduledTo: appointment.rescheduledTo ? idOf(appointment.rescheduledTo) : null,
+    rescheduledFrom: appointment.rescheduledFrom ? idOf(appointment.rescheduledFrom) : null
+  }));
+}
+
+function validateAppointmentId(id) {
+  if (!mongoose.isObjectIdOrHexString(id)) fail('Invalid appointment.', 400);
+}
+
+function validateTransitionBody(body, allowedFields = []) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) fail('Request body must be an object.', 400);
+  if (Object.keys(body).some(key => !allowedFields.includes(key))) fail('Request contains unsupported fields.', 400);
+}
+
+function enforceCancellationNotice(appointment, policy, now) {
+  const minimumMinutes = policy.cancellationNotice.minimumLeadTimeMinutes;
+  const remainingMilliseconds = appointment.startAt.getTime() - now.getTime();
+  // The exact notice boundary is allowed: cancellation is rejected only when
+  // less than the configured number of minutes remain.
+  if (remainingMilliseconds < minimumMinutes * 60_000) {
+    fail('This appointment is inside the configured minimum cancellation notice period.', 409);
+  }
+}
+
+async function lockStudentAndAdvisor(student, advisorId, session) {
+  const studentLock = await StudentProfile.updateOne(
+    { _id: student._id, studentType: 'Advising' },
+    { $inc: { appointmentBookingRevision: 1 } },
+    { session, timestamps: false }
+  );
+  if (!studentLock.matchedCount) fail('Your student profile changed. Reload and try again.', 409);
+  const advisorLock = await AdvisorAvailability.updateOne(
+    { advisor: advisorId }, { $inc: { bookingRevision: 1 } }, { session }
+  );
+  if (!advisorLock.matchedCount) fail('The Advisor availability is unavailable. Please contact your Advisor.', 409);
+}
+
+async function cancelAppointment(userId, appointmentId, body = {}) {
+  validateAppointmentId(appointmentId);
+  validateTransitionBody(body);
+  return transaction(async session => {
+    const student = await studentProfileForUser(userId, session);
+    const appointment = await Appointment.findOne({ _id: appointmentId, student: student._id }).session(session);
+    if (!appointment) fail('Appointment not found.', 404);
+    if (appointment.status !== APPOINTMENT_STATUSES.BOOKED) fail('This appointment is no longer cancellable.', 409);
+    await lockStudentAndAdvisor(student, appointment.advisor, session);
+    const policy = await readPolicy(session);
+    const now = new Date();
+    enforceCancellationNotice(appointment, policy, now);
+    const result = await Appointment.updateOne(
+      { _id: appointment._id, student: student._id, status: APPOINTMENT_STATUSES.BOOKED },
+      { $set: { status: APPOINTMENT_STATUSES.CANCELLED, cancelledAt: now, cancelledBy: userId }, $inc: { __v: 1 } },
+      { session }
+    );
+    if (!result.matchedCount) fail('This appointment is no longer cancellable.', 409);
+    appointment.status = APPOINTMENT_STATUSES.CANCELLED;
+    appointment.cancelledAt = now;
+    appointment.cancelledBy = userId;
+    return appointment;
+  });
+}
+
+function validateRescheduleBody(body) {
+  validateTransitionBody(body, ['startAt']);
+  parseInstant(body.startAt, 'startAt');
+}
+
+function validateRescheduleSlot({ startAt, durationMinutes, availability, policy, now }) {
+  const start = Temporal.Instant.from(startAt);
+  const end = start.add({ minutes: durationMinutes });
+  const startDate = new Date(Number(start.epochMilliseconds));
+  const endDate = new Date(Number(end.epochMilliseconds));
+  if (Temporal.Instant.compare(start, now.add({ minutes: policy.bookingNotice.minimumLeadTimeMinutes })) < 0) {
+    fail('The replacement slot is inside the configured minimum booking notice period.', 409);
+  }
+  const localDate = start.toZonedDateTimeISO(availability.timeZone).toPlainDate();
+  const cadenceNs = BigInt(SLOT_CADENCE_MINUTES) * 60_000_000_000n;
+  const windowFits = availability.weeklyWindows.some(window => {
+    if (window.weekday !== localDate.dayOfWeek) return false;
+    try {
+      const open = localBoundary(localDate, window.startTime, availability.timeZone);
+      const close = localBoundary(localDate, window.endTime, availability.timeZone);
+      const offset = start.epochNanoseconds - open.epochNanoseconds;
+      return offset >= 0n && offset % cadenceNs === 0n &&
+        Temporal.Instant.compare(start, open) >= 0 && Temporal.Instant.compare(end, close) <= 0;
+    } catch { return false; }
+  });
+  if (!windowFits) fail('The replacement slot is no longer within the Advisor’s availability.', 409);
+  if ((availability.blockedPeriods || []).some(period => intersects(startDate, endDate, period.startAt, period.endAt))) {
+    fail('The replacement slot is blocked by the Advisor.', 409);
+  }
+  return { startDate, endDate };
+}
+
+async function rescheduleAppointment(userId, appointmentId, body) {
+  validateAppointmentId(appointmentId);
+  validateRescheduleBody(body);
+  return transaction(async session => {
+    const student = await studentProfileForUser(userId, session);
+    const appointment = await Appointment.findOne({ _id: appointmentId, student: student._id }).session(session);
+    if (!appointment) fail('Appointment not found.', 404);
+    if (appointment.status !== APPOINTMENT_STATUSES.BOOKED) fail('This appointment can no longer be rescheduled.', 409);
+    await lockStudentAndAdvisor(student, appointment.advisor, session);
+
+    const availability = await AdvisorAvailability.findOne({ advisor: appointment.advisor }).session(session).lean();
+    if (!availability) fail('The Advisor availability is unavailable. Please contact your Advisor.', 409);
+    const policy = await readPolicy(session);
+    const now = new Date();
+    enforceCancellationNotice(appointment, policy, now);
+    const { startDate, endDate } = validateRescheduleSlot({
+      startAt: body.startAt, durationMinutes: appointment.durationMinutes,
+      availability, policy, now: Temporal.Instant.fromEpochMilliseconds(now.getTime())
+    });
+    if (appointment.startAt.getTime() === startDate.getTime()) fail('Choose a different time for rescheduling.', 400);
+
+    const overlap = await Appointment.exists({
+      advisor: appointment.advisor,
+      status: { $in: BLOCKING_STATUSES },
+      _id: { $ne: appointment._id },
+      startAt: { $lt: endDate }, endAt: { $gt: startDate }
+    }).session(session);
+    if (overlap) fail('The replacement slot is no longer available. Choose another slot.', 409);
+
+    const replacement = new Appointment({
+      student: student._id,
+      advisor: appointment.advisor,
+      startAt: startDate,
+      endAt: endDate,
+      durationMinutes: appointment.durationMinutes,
+      timeZoneAtBooking: availability.timeZone,
+      purpose: appointment.purpose,
+      status: APPOINTMENT_STATUSES.BOOKED,
+      bookedAt: now,
+      policySnapshot: { version: policy.version, minimumBookingNoticeMinutes: policy.bookingNotice.minimumLeadTimeMinutes },
+      rescheduledFrom: appointment._id
+    });
+    await replacement.save({ session });
+
+    const update = await Appointment.updateOne(
+      { _id: appointment._id, student: student._id, status: APPOINTMENT_STATUSES.BOOKED },
+      { $set: { status: APPOINTMENT_STATUSES.RESCHEDULED, rescheduledAt: now, rescheduledBy: userId, rescheduledTo: replacement._id }, $inc: { __v: 1 } },
+      { session }
+    );
+    if (!update.matchedCount) fail('This appointment was changed by another request. Reload and try again.', 409);
+    appointment.status = APPOINTMENT_STATUSES.RESCHEDULED;
+    appointment.rescheduledAt = now;
+    appointment.rescheduledBy = userId;
+    appointment.rescheduledTo = replacement._id;
+    return { appointment, replacement };
+  });
+}
+
 module.exports = {
   PURPOSES,
   BLOCKING_STATUSES,
@@ -231,6 +438,14 @@ module.exports = {
   validateSlotQuery,
   generateCandidates,
   listAvailableSlots,
+  listRescheduleSlots,
   validateBookingBody,
-  bookAppointment
+  bookAppointment,
+  listMyAppointments,
+  cancelAppointment,
+  rescheduleAppointment,
+  validateTransitionBody,
+  validateRescheduleBody,
+  validateRescheduleSlot,
+  enforceCancellationNotice
 };

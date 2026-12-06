@@ -6,9 +6,20 @@ const mongoose = require('mongoose');
 const Appointment = require('../models/Appointment');
 const AdvisorAvailability = require('../models/AdvisorAvailability');
 const AppointmentPolicy = require('../models/AppointmentPolicy');
+const StudentProfile = require('../models/StudentProfile');
 const { bookAppointment } = require('../services/appointments');
 const { saveAvailability } = require('../services/advisorAvailability');
 const transaction = require('../services/transactions');
+
+function withTimeout(promise, milliseconds, message) {
+  let timer;
+  return Promise.race([
+    Promise.resolve(promise),
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(message)), milliseconds);
+    })
+  ]).finally(() => clearTimeout(timer));
+}
 
 test('REQ 145 serializes same-slot, overlapping-slot, and booking-versus-block writes', {
   skip: process.env.RUN_ISOLATED_DB_TEST !== '1' || !process.env.MONGO_URI,
@@ -87,6 +98,7 @@ test('REQ 145 booking racing with advisor reassignment cannot commit against the
   let releaseAssignment;
   let commandListener;
   let reassignment;
+  let booking;
   try {
     await mongoose.connect(process.env.MONGO_URI, {
       dbName: databaseName, autoCreate: false, autoIndex: false,
@@ -134,7 +146,16 @@ test('REQ 145 booking racing with advisor reassignment cannot commit against the
       assignmentLockedResolve();
       await assignmentGate;
     });
-    await assignmentLocked;
+    await withTimeout(
+      Promise.race([
+        assignmentLocked,
+        reassignment.then(() => {
+          throw new Error('Advisor reassignment completed before acquiring its StudentProfile lock.');
+        })
+      ]),
+      10000,
+      'Timed out waiting for advisor reassignment to acquire its StudentProfile lock.'
+    );
 
     let bookingWriteStartedResolve;
     const bookingWriteStarted = new Promise(resolve => { bookingWriteStartedResolve = resolve; });
@@ -145,9 +166,12 @@ test('REQ 145 booking racing with advisor reassignment cannot commit against the
       if (bookingUpdate) bookingWriteStartedResolve();
     };
     mongoose.connection.getClient().on('commandStarted', commandListener);
-    const booking = bookAppointment(studentUserId, {
+    booking = bookAppointment(studentUserId, {
       startAt: '2030-01-07T07:00:00.000Z', purpose: 'Schedule Review'
     });
+    // Attach a rejection handler immediately. The original promise remains
+    // available to the normal assertions and to bounded cleanup below.
+    booking.catch(() => {});
     let timeout;
     try {
       await Promise.race([
@@ -166,6 +190,8 @@ test('REQ 145 booking racing with advisor reassignment cannot commit against the
       'booking must either retry against the new assignment or safely reject the stale attempt');
     assert.ok(appointments.length <= 1);
     if (appointments.length) {
+      assert.equal(bookingOutcome[0].status, 'fulfilled',
+        'a rejected booking must not have committed an appointment');
       assert.equal(String(appointments[0].advisor), String(newAdvisorId),
         'a committed booking must reference the Advisor assigned after the serialized reassignment');
     } else {
@@ -173,14 +199,43 @@ test('REQ 145 booking racing with advisor reassignment cannot commit against the
     }
   } finally {
     if (releaseAssignment) releaseAssignment();
-    if (reassignment) await reassignment.catch(() => {});
     if (commandListener && mongoose.connection.readyState) mongoose.connection.getClient().off('commandStarted', commandListener);
-    if (mongoose.connection.readyState) {
-      if (owned && mongoose.connection.name === databaseName) {
-        const marker = await mongoose.connection.db.collection('_test_owner').findOne({ token });
-        if (marker) await mongoose.connection.dropDatabase();
-      }
-      await mongoose.disconnect();
+    let cleanupError;
+    let operationsSettled = true;
+    const operations = [reassignment, booking].filter(Boolean);
+    try {
+      await withTimeout(Promise.allSettled(operations), 15000,
+        'Timed out waiting for booking and reassignment operations to settle; safe database cleanup was skipped.');
+    } catch (error) {
+      cleanupError = error;
+      operationsSettled = false;
     }
+    if (mongoose.connection.readyState) {
+      try {
+        if (operationsSettled && owned && mongoose.connection.name === databaseName) {
+          const marker = await withTimeout(
+            mongoose.connection.db.collection('_test_owner').findOne({ token }),
+            10000,
+            'Timed out verifying ownership of the isolated test database during cleanup.'
+          );
+          if (marker) {
+            await withTimeout(mongoose.connection.dropDatabase(), 10000,
+              'Timed out dropping the isolated advisor-reassignment test database.');
+          }
+        } else if (!operationsSettled) {
+          process.emitWarning('The isolated advisor-reassignment database was not dropped because an operation did not settle.');
+        }
+      } catch (error) {
+        cleanupError ||= error;
+      } finally {
+        try {
+          await withTimeout(mongoose.disconnect(), 10000,
+            'Timed out disconnecting from MongoDB during advisor-reassignment test cleanup.');
+        } catch (error) {
+          cleanupError ||= error;
+        }
+      }
+    }
+    if (cleanupError) throw cleanupError;
   }
 });

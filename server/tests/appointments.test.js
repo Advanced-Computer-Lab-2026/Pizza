@@ -26,10 +26,12 @@ function makeAvailability({ date, timeZone, weekday, startTime, endTime, duratio
 }
 
 function endpoint(t, { role = 'Student', loggedIn = true, studentType = 'Advising', profile = true, assigned = advisorId,
-  slotsAvailability = availability, currentPolicy = policy, bookings = [], accountAdvisor = null } = {}) {
+  slotsAvailability = availability, currentPolicy = policy, bookings = [], accountAdvisor = null, appointmentRecord = null } = {}) {
   let savedAppointment = null;
   let availabilityFilter;
   let bookingFilter;
+  let ownedAppointmentFilter;
+  const appointmentWrites = [];
   const advisor = accountAdvisor || { _id: advisorId, fullName: 'Assigned Advisor', role: 'Advisor', accountStatus: 'Active', inAdvisingSystem: true };
   const student = profile ? { _id: studentProfileId, user: studentUserId, studentType, assignedAdvisor: assigned } : null;
 
@@ -51,8 +53,13 @@ function endpoint(t, { role = 'Student', loggedIn = true, studentType = 'Advisin
   t.mock.method(AppointmentPolicy, 'findOne', () => ({ session() { return this; }, async lean() { return currentPolicy; } }));
   t.mock.method(Appointment, 'find', filter => {
     bookingFilter = filter;
-    return { select() { return this; }, async lean() { return bookings; } };
+    return { select() { return this; }, populate() { return this; }, sort() { return this; }, async lean() { return bookings; } };
   });
+  t.mock.method(Appointment, 'findOne', filter => {
+    ownedAppointmentFilter = filter;
+    return { session: async () => appointmentRecord };
+  });
+  t.mock.method(Appointment, 'updateOne', async (...args) => { appointmentWrites.push(args); return { matchedCount: 1 }; });
   t.mock.method(Appointment, 'exists', filter => {
     bookingFilter = filter;
     return { async session() { return null; } };
@@ -67,7 +74,9 @@ function endpoint(t, { role = 'Student', loggedIn = true, studentType = 'Advisin
     return {
       get saved() { return savedAppointment; },
       get availabilityFilter() { return availabilityFilter; },
-      get bookingFilter() { return bookingFilter; },
+    get bookingFilter() { return bookingFilter; },
+      get ownedAppointmentFilter() { return ownedAppointmentFilter; },
+      get appointmentWrites() { return appointmentWrites; },
       async request(path, { method = 'GET', body } = {}) {
         const response = await fetch(`http://127.0.0.1:${server.address().port}${path}`, {
           method, headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'GUC-Portal', Cookie: `guc_session=${'a'.repeat(64)}` },
@@ -241,4 +250,30 @@ test('missing policy is an explicit booking configuration conflict', async t => 
   const response = await api.request('/api/appointments/my-advisor/slots?fromAt=2027-01-11T00:00:00.000Z&toAt=2027-01-12T00:00:00.000Z');
   assert.equal(response.status, 409);
   assert.match(response.body.message, /policy/);
+});
+
+test('GET my appointments derives the profile from the authenticated user and scopes the query', async t => {
+  const record = {
+    _id: '333333333333333333333333', advisor: { _id: advisorId, fullName: 'Assigned Advisor' },
+    startAt: new Date('2027-01-11T07:00:00.000Z'), endAt: new Date('2027-01-11T07:30:00.000Z'),
+    durationMinutes: 30, timeZoneAtBooking: 'Africa/Cairo', purpose: 'Other', status: 'Booked'
+  };
+  const api = await endpoint(t, { bookings: [record] });
+  const response = await api.request('/api/appointments/mine');
+  assert.equal(response.status, 200);
+  assert.deepEqual(api.bookingFilter, { student: studentProfileId });
+  assert.equal(response.body.appointments[0].advisor.name, 'Assigned Advisor');
+  assert.equal(response.body.appointments[0].status, 'Booked');
+});
+
+test('cancellation returns not found for a non-owned appointment and cannot accept forged fields', async t => {
+  const api = await endpoint(t);
+  const missing = await api.request('/api/appointments/333333333333333333333333/cancel', { method: 'POST', body: {} });
+  assert.equal(missing.status, 404);
+  assert.deepEqual(api.ownedAppointmentFilter, { _id: '333333333333333333333333', student: studentProfileId });
+  const forged = await api.request('/api/appointments/333333333333333333333333/cancel', {
+    method: 'POST', body: { status: 'Cancelled', student: '444444444444444444444444' }
+  });
+  assert.equal(forged.status, 400);
+  assert.equal(api.appointmentWrites.length, 0);
 });

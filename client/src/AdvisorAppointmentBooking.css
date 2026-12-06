@@ -6,4 +6,18 @@
 .appointment-search label, .appointment-booking-form label { display: grid; flex: 1; min-width: 220px; gap: 5px; color: var(--ink); font-size: 12px; font-weight: 700; }
 .appointment-search input, .appointment-booking-form select { width: 100%; min-height: 39px; padding: 7px 10px; border: 1px solid #d9cdb5; border-radius: 8px; background: #fffefa; color: var(--ink); font: inherit; font-weight: 450; }
 .appointment-advisor { margin: 0; }
+.my-appointments { display: grid; gap: 10px; padding: 18px; border: 1px solid var(--line); border-radius: 13px; background: #fffefa; box-shadow: var(--shadow); }
+.appointment-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.appointment-section-heading h2, .my-appointments h3 { margin: 0; }
+.student-appointment-list { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; }
+.student-appointment-card { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 13px; border: 1px solid var(--line); border-radius: 10px; background: white; }
+.student-appointment-details, .student-appointment-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.student-appointment-details { color: var(--muted, #68645d); font-size: 13px; }
+.student-appointment-details strong { color: var(--ink); }
+.appointment-status { padding: 3px 8px; border-radius: 999px; background: #f1eadb; color: var(--ink); font-size: 11px; font-weight: 700; }
+.status-booked { background: #e7f3e9; color: #27643a; }
+.status-cancelled, .status-rescheduled { background: #f4e9e5; color: #8e3c30; }
+.appointment-empty { margin: 0; color: var(--muted, #68645d); }
+.student-appointment-actions .danger { color: #8e3027; }
 @media (max-width: 600px) { .appointment-search, .appointment-booking-form { display: grid; } }
+@media (max-width: 650px) { .student-appointment-card, .appointment-section-heading { align-items: stretch; flex-direction: column; } }

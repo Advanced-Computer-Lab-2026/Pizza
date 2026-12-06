@@ -32,6 +32,12 @@ const AppointmentSchema = new mongoose.Schema({
     default: APPOINTMENT_STATUSES.BOOKED
   },
   bookedAt: { type: Date, required: true, default: Date.now },
+  cancelledAt: { type: Date },
+  cancelledBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  rescheduledAt: { type: Date },
+  rescheduledBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  rescheduledTo: { type: mongoose.Schema.Types.ObjectId, ref: 'Appointment' },
+  rescheduledFrom: { type: mongoose.Schema.Types.ObjectId, ref: 'Appointment' },
   policySnapshot: {
     version: { type: Number, required: true, min: 1, validate: Number.isSafeInteger },
     minimumBookingNoticeMinutes: { type: Number, required: true, min: 0, validate: Number.isSafeInteger }
