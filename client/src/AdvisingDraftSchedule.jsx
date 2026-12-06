@@ -4,6 +4,7 @@ import AdvisingApprovalForms from './AdvisingApprovalForms';
 import AdvisingSummary from './AdvisingSummary';
 import AdvisingSlotPicker from './AdvisingSlotPicker';
 import AiDraftOptimizer from './AiDraftOptimizer';
+import ScheduleQualityAssessment from './ScheduleQualityAssessment';
 import { slotFields, slotAvailability } from './slotAvailability';
 import ActionButton from './ui/ActionButton';
 import Icon from './ui/Icon';
@@ -811,6 +812,13 @@ export default function AdvisingDraftSchedule({
           </p>
         )}
       </form>
+
+      {draft.schedule && draft.schedule.status !== 'Processed' && (role === 'Coordinator' ||
+        (role === 'Advisor' && idOf(student.assignedAdvisor) === String(draftOwner))) &&
+        <ScheduleQualityAssessment key={`quality-${draft.schedule._id}-${draft.schedule.version}`}
+          className="ads-card ads-card--emerald" path={`/quality-assessments/advising/${encodeURIComponent(draft.schedule._id)}`}
+          body={{ expectedVersion: draft.schedule.version }} onError={onError} disabled={saving || availabilityLoading}
+          blockedReason={hasUnsavedChanges || aiSelection ? 'Save your draft changes before generating an assessment.' : ''} />}
 
       {(canValidate || canProcess) && <DraftValidation key={JSON.stringify([revision, rulesRevision, availabilityLoading, draftBody])}
         studentId={studentId} body={draftBody} disabled={saving || availabilityLoading} onError={onError}

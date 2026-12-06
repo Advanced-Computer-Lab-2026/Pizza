@@ -8,6 +8,7 @@ import { scheduleConflicts } from './scheduleConflicts';
 import { askToConfirm, showToast } from './ui/feedback';
 import WeeklyCalendar from './WeeklyCalendar';
 import { schedulePreview } from './schedulePreview';
+import ScheduleQualityAssessment from './ScheduleQualityAssessment';
 
 const components = ['Lecture', 'Tutorial', 'Lab'];
 const templateSteps = ['Schedule details', 'Courses and slots', 'Review'];
@@ -280,6 +281,14 @@ export default function ScheduleTemplatesView({ onError }) {
   }
 
   const publishedTemplateCount = templates.filter(template => template.status === 'Published').length;
+  const savedTemplate = templates.find(template => template._id === selectedTemplate?._id);
+  const qualityCourses = entries => entries.map(entry => ({
+    course: entry.course?._id || entry.course, offering: entry.offering?._id || entry.offering,
+    lectureSlotId: entry.lectureSlotId || '', tutorialSlotId: entry.tutorialSlotId || '', labSlotId: entry.labSlotId || ''
+  }));
+  const qualityUnsaved = savedTemplate && (savedTemplate.major !== major || Number(savedTemplate.semester) !== Number(semester) ||
+    Number(savedTemplate.groupNumber) !== Number(groupNumber) || savedTemplate.status !== selectedTemplate.status ||
+    JSON.stringify(qualityCourses(savedTemplate.courses)) !== JSON.stringify(qualityCourses(courses)));
 
   return (
     <section className="std-schedules" aria-label="Standard schedules">
@@ -585,6 +594,10 @@ export default function ScheduleTemplatesView({ onError }) {
 
                 {step > 0 && courses.some(course => course.offering) && <details className="schedule-preview std-preview"><summary>Preview weekly timetable</summary><WeeklyCalendar schedule={schedulePreview(courses, offerings)} /></details>}
               </form>
+              {savedTemplate && <ScheduleQualityAssessment key={`quality-${savedTemplate._id}-${savedTemplate.updatedAt}`}
+                className="std-preview" path={`/quality-assessments/templates/${encodeURIComponent(savedTemplate._id)}`}
+                body={{ expectedUpdatedAt: savedTemplate.updatedAt }} disabled={busy || termLoading} onError={onError}
+                blockedReason={qualityUnsaved ? 'Save your template changes before generating an assessment.' : ''} />}
             </div>
           </div>
 
