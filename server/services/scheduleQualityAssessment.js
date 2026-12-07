@@ -40,7 +40,13 @@ async function generateAssessment(sourceType, sourceId, actor, body) {
   await ScheduleAssessment.init();
   // Snapshot reads bind all scores to the same saved schedule, policy and preferences.
   // Only the assessment is written: no term locks, seat reservations or assignments.
-  return transaction(async session => {
+  return transaction(session => generateAssessmentInSession(sourceType, sourceId, actor, body, session));
+}
+
+// Review reassessments share the caller's transaction so a failed review
+// transition rolls back the newly generated assessment as well.
+async function generateAssessmentInSession(sourceType, sourceId, actor, body, session, { allowProcessed = false } = {}) {
+    validateRequest(sourceType, sourceId, actor, body);
     const source = await (sourceType === 'AdvisingDraft' ? Schedule : ScheduleTemplate).findById(sourceId).session(session).lean();
     if (!source) fail('Saved schedule not found.', 404);
     let student;
@@ -48,7 +54,7 @@ async function generateAssessment(sourceType, sourceId, actor, body) {
       student = await StudentProfile.findById(source.student).session(session).lean();
       if (student?.studentType !== 'Advising' || source.scheduleType !== 'Advising') fail('Advising draft not found.', 404);
       if (actor.role === 'Advisor' && id(student.assignedAdvisor) !== id(actor)) fail('Only the assigned Advisor or a Coordinator may assess this advising draft.', 403);
-      if (!['Draft', 'Reopened', ...reviewStatuses].includes(source.status)) fail('Only completed advising drafts can be assessed.');
+      if (!['Draft', 'Reopened', ...reviewStatuses, ...(allowProcessed ? ['Processed'] : [])].includes(source.status)) fail('Only completed advising drafts can be assessed.');
       if (source.version !== body.expectedVersion) fail('The draft changed. Reload the saved draft before assessing it.');
     } else {
       if (!['Draft', 'Published'].includes(source.status)) fail('Only completed normal-student templates can be assessed.');
@@ -99,7 +105,6 @@ async function generateAssessment(sourceType, sourceId, actor, body) {
       inputSnapshot, ...result
     }], { session });
     return { assessment: assessment.toObject(), message: 'Schedule quality assessment generated and saved.' };
-  });
 }
 
-module.exports = { generateAssessment, scheduleRevisionFor };
+module.exports = { generateAssessment, generateAssessmentInSession, scheduleRevisionFor };

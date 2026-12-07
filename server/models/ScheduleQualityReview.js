@@ -8,7 +8,15 @@ const schema = new mongoose.Schema({
   reason: { type: String, trim: true, required: true, maxlength: 4000 },
   owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   openedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-  status: { type: String, enum: ['Review Open'], default: 'Review Open', required: true },
+  status: { type: String, enum: ['Review Open', 'Reassessment Submitted'], default: 'Review Open', required: true },
+  reassessments: { type: [{
+    assessment: { type: mongoose.Schema.Types.ObjectId, ref: 'ScheduleAssessment', required: true },
+    previousAssessment: { type: mongoose.Schema.Types.ObjectId, ref: 'ScheduleAssessment', required: true },
+    submittedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    submittedAt: { type: Date, required: true },
+    actionCount: { type: Number, min: 1, required: true },
+    improvement: { type: mongoose.Schema.Types.Mixed, required: true }
+  }], default: [] },
   actions: { type: [{
     kind: { type: String, enum: ['CorrectiveAction', 'UnavoidableConstraint'], required: true },
     note: { type: String, trim: true, required: true, maxlength: 4000 },
@@ -19,7 +27,8 @@ const schema = new mongoose.Schema({
     sourceUpdatedAt: Date
   }], default: [] },
   history: { type: [{
-    action: { type: String, enum: ['CorrectiveAction', 'UnavoidableConstraint'] },
+    action: { type: String, enum: ['CorrectiveAction', 'UnavoidableConstraint', 'ReassessmentSubmitted'] },
+    assessment: { type: mongoose.Schema.Types.ObjectId, ref: 'ScheduleAssessment' },
     fromStatus: { type: String, required: true },
     toStatus: { type: String, required: true },
     actor: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
@@ -31,5 +40,9 @@ const schema = new mongoose.Schema({
 
 // Prevent concurrent submissions from opening duplicate reviews for a schedule.
 schema.index({ sourceType: 1, sourceId: 1 }, { unique: true, partialFilterExpression: { status: 'Review Open' } });
+// Keep the existing index compatible with deployed databases and additionally
+// prevent a second active review while a reassessment awaits a decision.
+schema.index({ sourceType: 1, sourceId: 1, term: 1 }, { unique: true,
+  partialFilterExpression: { status: { $in: ['Review Open', 'Reassessment Submitted'] } } });
 schema.index({ owner: 1, createdAt: -1 });
 module.exports = mongoose.model('ScheduleQualityReview', schema);

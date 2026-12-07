@@ -11,6 +11,8 @@ const transaction = require('./transactions');
 const { OfferingError } = require('./courseOfferings');
 const { resolveCalendar, reviewStatuses } = require('./scheduleView');
 const { currentAssessmentMatches } = require('./aggregateScheduleQuality');
+const assessmentService = require('./scheduleQualityAssessment');
+const { comparisonOf } = require('./qualityAssessmentHistory');
 
 const id = value => String(value?._id || value || '');
 const validId = value => typeof value === 'string' && mongoose.isObjectIdOrHexString(value);
@@ -76,7 +78,7 @@ async function openReview(actor, body) {
       return { review: review.toObject(), message: 'Schedule quality review opened.' };
     });
   } catch (error) {
-    if (error.code === 11000) fail('This schedule already has an open quality review.', 409);
+    if (error.code === 11000) fail('This schedule already has an active quality review.', 409);
     throw error;
   }
 }
@@ -135,4 +137,56 @@ async function recordReviewAction(actor, reviewId, body) {
   });
 }
 
-module.exports = { openReview, getReview, recordReviewAction };
+async function submitReassessment(actor, reviewId, body) {
+  if (!['Advisor', 'Coordinator'].includes(actor.role)) fail('You cannot submit quality reassessments.', 403);
+  if (!validId(reviewId)) fail('Select a valid quality review.');
+  if (!body || typeof body !== 'object' || Array.isArray(body) ||
+      Object.keys(body).some(key => !['expectedVersion', 'expectedUpdatedAt'].includes(key))) {
+    fail('Send only the saved schedule revision.');
+  }
+  await Review.init();
+  await Assessment.init();
+  return transaction(async session => {
+    const review = await Review.findOne({ _id: reviewId, owner: actor._id }).session(session).lean();
+    if (!review) fail('Assigned quality review not found.', 404);
+    if (review.status !== 'Review Open') fail('Only open reviews can receive a reassessment.', 409);
+    if (!review.actions?.length) fail('Record a corrective action or unavoidable constraint before submitting a reassessment.', 409);
+    const advising = review.sourceType === 'AdvisingDraft';
+    if (!advising && review.sourceType !== 'NormalTemplate') fail('Unsupported review source.', 409);
+    const owner = await User.findById(actor._id).session(session).lean();
+    if (!owner || owner.accountStatus !== 'Active' || owner.role !== actor.role ||
+        (advising ? owner.role !== 'Advisor' || !owner.inAdvisingSystem : owner.role !== 'Coordinator')) {
+      fail('An active assigned owner with the appropriate role is required.', 403);
+    }
+    const previousId = review.reassessments?.at(-1)?.assessment || review.assessment;
+    const previous = await Assessment.findById(previousId).session(session).lean();
+    const sourceField = advising ? 'schedule' : 'template';
+    if (!previous || previous.sourceType !== review.sourceType || id(previous[sourceField]) !== id(review.sourceId) ||
+        id(previous.term) !== id(review.term)) fail('Previous review assessment not found for this schedule and term.', 409);
+    // Validation, current policy selection, deterministic scoring and persistence
+    // all run in this transaction. No client-provided score or assessment is used.
+    const { assessment } = await assessmentService.generateAssessmentInSession(
+      review.sourceType, id(review.sourceId), actor, body, session, { allowProcessed: true });
+    if (id(assessment.term) !== id(review.term) || (advising && id(assessment.student) !== id(previous.student))) {
+      fail('The reviewed schedule identity changed. Open a review for the current schedule.', 409);
+    }
+    const { before, after, ...improvement } = comparisonOf(previous, assessment);
+    const submittedAt = new Date();
+    const saved = await Review.findOneAndUpdate({ _id: review._id, owner: actor._id, status: 'Review Open',
+      __v: review.__v ?? 0 }, {
+      $set: { status: 'Reassessment Submitted' },
+      $push: {
+        reassessments: { assessment: assessment._id, previousAssessment: previous._id, submittedBy: actor._id,
+          submittedAt, actionCount: review.actions.length, improvement },
+        history: { action: 'ReassessmentSubmitted', assessment: assessment._id,
+          fromStatus: 'Review Open', toStatus: 'Reassessment Submitted', actor: actor._id, owner: actor._id,
+          reason: 'Submitted a new assessment after recorded corrective actions or constraints.', at: submittedAt }
+      },
+      $inc: { __v: 1 }
+    }, { new: true, runValidators: true, session }).lean();
+    if (!saved) fail('The review changed. Reload it before submitting a reassessment.', 409);
+    return { review: saved, assessment, message: 'Quality reassessment submitted.' };
+  });
+}
+
+module.exports = { openReview, getReview, recordReviewAction, submitReassessment };
