@@ -46,6 +46,7 @@ const AcademicHistory = lazy(() => import('./AcademicHistory'));
 const SchedulingPreferences = lazy(() => import('./SchedulingPreferences'));
 const AcademicTermsView = lazy(() => import('./AcademicTermsView'));
 const ExamPeriodsView = lazy(() => import('./ExamPeriodsView'));
+const ExamPreparation = lazy(() => import('./ExamPreparation'));
 const CourseCatalogueView = lazy(() => import('./CourseCatalogueView'));
 const AdvisorsView = lazy(() => import('./AdvisorsView'));
 const AdvisingDraftSchedule = lazy(() => import('./AdvisingDraftSchedule'));
@@ -61,7 +62,7 @@ const pageTitles = {
   registeredCourses: 'Registered courses', swaps: 'Swaps',
   academicHistory: 'Academic History', schedulingPreferences: 'Scheduling preferences',
   advisingRequests: 'Requests', advisingStudents: 'Advising students', advisingDraft: 'Advising draft schedule',
-  notifications: 'Notifications', academicTerms: 'Academic terms', examPeriods: 'Examination periods', courses: 'Course catalogue',
+  notifications: 'Notifications', academicTerms: 'Academic terms', examPeriods: 'Examination periods', examPreparation: 'Exam preparation', courses: 'Course catalogue',
   createOffering: 'Create course offering', offerings: 'Course offerings',
   standardSchedules: 'Standard schedules', advisors: 'Advisor management', students: 'Students'
 };
@@ -1198,7 +1199,7 @@ function App() {
                                 onRefresh={loadAdvisors}
                               />
                             ) :
-                              tab === 'examPeriods' ? <ExamPeriodsView onError={handleError} /> : tab === 'academicTerms' ? (
+                              tab === 'examPreparation' ? <ExamPreparation onError={handleError} /> : tab === 'examPeriods' ? <ExamPeriodsView onError={handleError} /> : tab === 'academicTerms' ? (
                                 <AcademicTermsView
                                   academicTerms={academicTerms}
                                   visibleAcademicTerms={visibleAcademicTerms}

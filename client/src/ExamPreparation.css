@@ -1,0 +1,22 @@
+.exam-preparation-page .exam-preparation-filters { justify-content: flex-start; gap: 14px; }
+.exam-preparation-page .exam-preparation-filters label { display: grid; gap: 4px; flex: 1 1 250px; min-width: 0; margin: 0; }
+.exam-preparation-page .exam-preparation-filters select { margin: 0; }
+.exam-preparation-page .exam-preparation-note { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.exam-preparation-page .exam-preparation-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+.exam-preparation-page .exam-preparation-tools > input { flex: 1 1 240px; min-width: 0; margin: 0; }
+.exam-preparation-page .terms-season-pill[aria-selected=true] { background: var(--de-black); color: #fff; border-color: var(--de-black); }
+.exam-preparation-page .exam-preparation-list { display: grid; gap: 8px; list-style: none; padding: 0; margin: 12px 0 0; }
+.exam-preparation-page .exam-preparation-list li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.exam-preparation-page .exam-preparation-course, .exam-preparation-page .exam-preparation-count { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.exam-preparation-page .exam-preparation-course strong { font-size: 14px; }
+.exam-preparation-page .exam-preparation-course > span, .exam-preparation-page .exam-preparation-count > span { font-size: 12px; color: var(--muted); }
+.exam-preparation-page .exam-preparation-count { text-align: right; }
+.exam-preparation-page .exam-preparation-count strong { font-size: 13px; }
+.exam-preparation-page .exam-shared-count { flex: none; border: 1px solid var(--gold); border-radius: 999px; padding: 5px 10px; background: var(--gold-soft); font-size: 12px; }
+.exam-preparation-page .exam-preparation-pagination { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 12px; font-size: 13px; }
+.exam-preparation-page .exam-preparation-updated { margin: 0; color: var(--muted); font-size: 12px; }
+@media (max-width: 560px) {
+  .exam-preparation-page .exam-preparation-list li { align-items: flex-start; flex-direction: column; gap: 8px; padding: 12px; }
+  .exam-preparation-page .exam-preparation-count { text-align: left; }
+  .exam-preparation-page .terms-season-pills { flex-wrap: wrap; }
+}

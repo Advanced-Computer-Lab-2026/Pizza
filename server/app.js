@@ -1790,6 +1790,7 @@ app.post(
   app.use('/api/my-exit-exams', authenticated, authorize(['Student']), require('./routes/studentExitExams'));
   // REQ 129: university examination configuration is Administrator-only.
   app.use('/api/exam-periods', authenticated, authorize(['Administrator']), require('./routes/examPeriods'));
+  app.use('/api/exam-preparation', authenticated, authorize(['Coordinator']), require('./routes/examPreparation'));
 
   app.use('/api', (req, res) => res.status(404).json({ message: 'Endpoint not found.' }));
   app.use((error, req, res, next) => {

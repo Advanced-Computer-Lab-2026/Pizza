@@ -27,7 +27,9 @@ async function publishedCourses(termId, session = null) {
       throw fail(409, 'A published offering has no valid course record. Correct the course offerings before managing examinations.');
     }
     const id = idOf(course);
-    unique.set(id, { id, courseCode: course.courseCode, title: course.title });
+    const entry = unique.get(id) || { id, courseCode: course.courseCode, title: course.title, offeringIds: [] };
+    if (validId(idOf(offering._id)) && !entry.offeringIds.includes(idOf(offering._id))) entry.offeringIds.push(idOf(offering._id));
+    unique.set(id, entry);
   }
   // Include courses with no registrations; eligibility comes from publication.
   return [...unique.values()].sort((a, b) => a.courseCode.localeCompare(b.courseCode) || a.id.localeCompare(b.id));
@@ -46,7 +48,7 @@ async function periodCourses(period, courses, session = null) {
   const requiredCourseIds = courses.filter(course => !excluded.has(course.id)).map(course => course.id);
   return {
     period: { ...period.toObject(), term },
-    courses: courses.map(course => ({ ...course, exempt: excluded.has(course.id) })),
+    courses: courses.map(course => ({ id: course.id, courseCode: course.courseCode, title: course.title, exempt: excluded.has(course.id) })),
     excludedCourseIds, requiredCourseIds,
     unavailableExclusions: unavailableIds.map(id => ({ id,
       courseCode: unavailableById.get(id)?.courseCode || id,
@@ -56,8 +58,15 @@ async function periodCourses(period, courses, session = null) {
 }
 
 async function getPeriodCourses(periodId) {
-  const period = await findPeriod(periodId);
-  return periodCourses(period, await publishedCourses(period.term));
+  return (await getPeriodCourseSources(periodId)).data;
+}
+
+// Shared internal source for exam preparation; offering IDs never depend on
+// student registrations, so a published course with no students remains eligible.
+async function getPeriodCourseSources(periodId, session = null) {
+  const period = await findPeriod(periodId, session);
+  const courses = await publishedCourses(period.term, session);
+  return { period, courses, data: await periodCourses(period, courses, session) };
 }
 
 function exclusionInput(body) {
@@ -119,4 +128,4 @@ async function checkPeriodCourseCoverage(periodId, body) {
   return validateCourseCoverage(await getPeriodCourses(periodId), body.courseIds);
 }
 
-module.exports = { getPeriodCourses, saveExclusions, checkPeriodCourseCoverage, validateCourseCoverage };
+module.exports = { getPeriodCourses, getPeriodCourseSources, saveExclusions, checkPeriodCourseCoverage, validateCourseCoverage };
