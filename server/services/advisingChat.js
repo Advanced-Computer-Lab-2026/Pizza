@@ -123,6 +123,7 @@ function messageView(message) {
     })),
     createdAt: message.createdAt,
     readAt: message.readAt || null,
+    automated: message.automated === true,
     // REQ 159-161: only the reference (type + ID) and thread ID; card details are resolved live per viewer.
     reference: message.reference?.entityType ? { entityType: message.reference.entityType, entityId: idOf(message.reference.entityId) } : null,
     thread: message.thread ? idOf(message.thread) : null

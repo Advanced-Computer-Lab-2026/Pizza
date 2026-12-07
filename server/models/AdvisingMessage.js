@@ -3,7 +3,7 @@ const mongoose = require('mongoose');
 // REQ 156-158: persisted private advising messages.
 // Feature 4 teammates extend `kind` (and add their own fields) instead of creating a second message store.
 // REQ 159/160 (Zeyad): RecordCard and ScheduleCard share a live academic record by reference.
-const MESSAGE_KINDS = ['Text', 'Attachment', 'RecordCard', 'ScheduleCard'];
+const MESSAGE_KINDS = ['Text', 'Attachment', 'RecordCard', 'ScheduleCard', 'AutoReply'];
 // REQ 159/160: the record types a card may point to. Only the type and ID are stored, never a copy.
 const REFERENCE_TYPES = ['ExtraHourRequest', 'SlotChangeRequest', 'MandatoryRemovalRequest', 'ExitExamRequest',
   'GraduationPlan', 'PaymentTransaction', 'DeferredCharge', 'Schedule'];
@@ -37,6 +37,8 @@ const AdvisingMessageSchema = new mongoose.Schema({
   attachments: { type: [AttachmentSchema], default: [] },
   // REQ 157: null until the other participant actually reads the message.
   readAt: { type: Date, default: null },
+  // REQ 166: automated messages are explicitly marked so listeners cannot create reply loops.
+  automated: { type: Boolean, default: false },
   // REQ 159/160: the shared record (RecordCard / ScheduleCard messages only).
   reference: { type: ReferenceSchema, default: undefined },
   // REQ 161: the discussion thread this message belongs to; null for the general advising chat.
@@ -45,6 +47,8 @@ const AdvisingMessageSchema = new mongoose.Schema({
 
 AdvisingMessageSchema.index({ conversation: 1, _id: -1 });
 AdvisingMessageSchema.index({ conversation: 1, sender: 1, readAt: 1 });
+// REQ 166 startup recovery finds the first student message for an active advisor period.
+AdvisingMessageSchema.index({ conversation: 1, senderRole: 1, createdAt: 1 });
 AdvisingMessageSchema.index({ conversation: 1, sender: 1, clientMessageId: 1 }, {
   unique: true,
   name: 'one_message_per_client_id',

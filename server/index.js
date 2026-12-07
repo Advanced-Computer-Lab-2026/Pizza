@@ -15,9 +15,12 @@ const AdvisingConversation = require('./models/AdvisingConversation');
 const AdvisingMessage = require('./models/AdvisingMessage');
 const Announcement = require('./models/Announcement');
 const AnnouncementReceipt = require('./models/AnnouncementReceipt');
+const AdvisorOutOfOffice = require('./models/AdvisorOutOfOffice');
+const AdvisorAutoReplyJob = require('./models/AdvisorAutoReplyJob');
 const http = require('node:http');
 const { attachAdvisingChat } = require('./services/advisingChatRealtime');
 const { runAnnouncementWorker } = require('./services/advisingAnnouncements');
+const { runOutOfOfficeWorker } = require('./services/advisorOutOfOffice');
 async function start() {
     const app = createApp();
 
@@ -37,7 +40,9 @@ async function start() {
         AdvisingConversation.init(),
         AdvisingMessage.init(),
         Announcement.init(),
-        AnnouncementReceipt.init()
+        AnnouncementReceipt.init(),
+        AdvisorOutOfOffice.init(),
+        AdvisorAutoReplyJob.init()
     ]);
 
     let checkingAdvisingDeadlines = false;
@@ -72,6 +77,22 @@ async function start() {
     // Announcement and per-recipient receipt state lives in MongoDB, so due work resumes after restarts.
     await checkAnnouncements();
     setInterval(checkAnnouncements, 5 * 1000);
+
+    let checkingOutOfOffice = false;
+    const checkOutOfOffice = async () => {
+        if (checkingOutOfOffice) return;
+        checkingOutOfOffice = true;
+        try {
+            await runOutOfOfficeWorker();
+        } catch (error) {
+            console.error('Out-of-office schedule check failed:', error.message);
+        } finally {
+            checkingOutOfOffice = false;
+        }
+    };
+    // The period and state are stored in MongoDB; startup and recurring checks recover missed transitions.
+    await checkOutOfOffice();
+    setInterval(checkOutOfOffice, 15 * 1000);
 
     const port = Number(process.env.PORT || 5000);
 

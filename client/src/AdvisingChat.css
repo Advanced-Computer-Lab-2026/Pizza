@@ -119,6 +119,7 @@
 .chat-body { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; }
 .chat-attachment + .chat-body { margin-top: 8px; }
 .chat-meta { display: flex; align-items: center; gap: 8px; margin-top: 3px; padding: 0 4px; color: var(--muted); font-size: .72rem; }
+.chat-automated-label { display: block; margin-bottom: 5px; color: currentColor; font-size: .69rem; font-weight: 700; opacity: .72; }
 .chat-status { display: inline-flex; align-items: center; gap: 4px; }
 .chat-status[data-status="read"] { color: var(--success); font-weight: 600; }
 .chat-status[data-status="failed"] { color: var(--danger); gap: 8px; }

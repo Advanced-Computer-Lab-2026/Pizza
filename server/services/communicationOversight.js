@@ -105,7 +105,9 @@ async function communicationMetrics({ range: rangeInput } = {}) {
 
   // Metadata-only projections (never body, attachments, title or reference).
   const [messageRows, threads, conversations] = await Promise.all([
-    AdvisingMessage.find(createdFilter).select('conversation senderRole createdAt -_id').sort({ conversation: 1, createdAt: 1, _id: 1 }).lean(),
+    // Missing `automated` values on older messages remain eligible; only explicit automatic replies are excluded.
+    AdvisingMessage.find({ ...createdFilter, automated: { $ne: true } })
+      .select('conversation senderRole createdAt -_id').sort({ conversation: 1, createdAt: 1, _id: 1 }).lean(),
     DiscussionThread.find(createdFilter).select('advisor category status createdAt firstResponseAt resolvedAt reopenCount lastMessageAt -_id').lean(),
     AdvisingConversation.find({}).select('advisor').lean()
   ]);

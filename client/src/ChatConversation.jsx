@@ -512,6 +512,7 @@ export default function ChatConversation({ conversation, viewer, socket, connect
               {message.id && message.id === firstUnreadId && <p className="chat-unread-divider"><span>New messages</span></p>}
               <article className="chat-message" data-own={own} data-state={message.id ? 'saved' : message.state}>
                 <div className="chat-bubble">
+                  {(message.automated || message.kind === 'AutoReply') && <span className="chat-automated-label">Automatic response</span>}
                   {message.thread && <button type="button" className="ctx-thread-chip" onClick={() => setPanel({ threadId: message.thread })}
                     title="Open this discussion"><Icon name="chat" size={12} />{threadTitles.get(message.thread) || 'Discussion'}</button>}
                   {isCardMessage(message) && <RecordCard card={cards[message.id]} onOpen={openRecord} onPreview={previewSchedule}

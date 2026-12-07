@@ -51,6 +51,7 @@ const AdvisorsView = lazy(() => import('./AdvisorsView'));
 const AdvisingDraftSchedule = lazy(() => import('./AdvisingDraftSchedule'));
 const AdvisingChat = lazy(() => import('./AdvisingChat'));
 const AdvisingAnnouncements = lazy(() => import('./AdvisingAnnouncements'));
+const AdvisorOutOfOffice = lazy(() => import('./AdvisorOutOfOffice'));
 const CommunicationOversight = lazy(() => import('./CommunicationOversight'));
 
 const pageTitles = {
@@ -67,7 +68,7 @@ const pageTitles = {
   notifications: 'Notifications', academicTerms: 'Academic terms', courses: 'Course catalogue',
   createOffering: 'Create course offering', offerings: 'Course offerings',
   standardSchedules: 'Standard schedules', advisors: 'Advisor management', students: 'Students',
-  messages: 'Messages', announcements: 'Targeted announcements', communicationOversight: 'Communication oversight'
+  messages: 'Messages', announcements: 'Targeted announcements', outOfOffice: 'Out of office', communicationOversight: 'Communication oversight'
 };
 
 const advisingStudentSectionTitles = {
@@ -1165,6 +1166,7 @@ function App() {
             profile={profile} onNavigate={navigateWorkspace} onError={handleError} formatScheduleStatus={displayStatus} /> :
             tab === 'messages' && canAccessPage(profile, tab) ? <AdvisingChat key={profile.id} profile={profile} socket={chatSocket} onOpenRecord={openChatRecord} /> :
             tab === 'announcements' && canAccessPage(profile, tab) ? <AdvisingAnnouncements key={profile.id} socket={chatSocket} /> :
+            tab === 'outOfOffice' && canAccessPage(profile, tab) ? <AdvisorOutOfOffice key={profile.id} /> :
             tab === 'communicationOversight' && canAccessPage(profile, tab) ? <CommunicationOversight key={profile.id} /> :
             tab === 'myExitExams' && canAccessPage(profile, tab) ? <StudentExitExamRequests key={profile.id} onError={handleError} onBack={() => setTab('home')} /> :
               tab === 'myGraduationPlan' && canAccessPage(profile, tab) ? <MyGraduationPlan key={profile.id} onError={handleError} onBack={() => setTab('home')} /> :

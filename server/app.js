@@ -1787,6 +1787,7 @@ app.post(
   app.use('/api/advising-chat', authenticated, authorize(['Student', 'Advisor']), require('./routes/advisingChat'));
   app.use('/api/advising-chat/templates', authenticated, require('./routes/responseTemplates'));
   app.use('/api/advising-announcements', authenticated, authorize(['Advisor']), require('./routes/advisingAnnouncements'));
+  app.use('/api/advisor-out-of-office', authenticated, authorize(['Advisor']), require('./routes/advisorOutOfOffice'));
   // REQ 159-161: record/schedule cards and discussion threads on top of the same conversations and checks.
   app.use('/api/advising-context', authenticated, authorize(['Student', 'Advisor']), require('./routes/advisingContext'));
   // REQ 167: aggregate, metadata-only communication oversight. Staff never reach message or attachment routes.

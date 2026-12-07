@@ -156,10 +156,17 @@ test('REQ167 only coordinators and administrators get metrics, built from metada
   await t.test('coordinator gets aggregates; message bodies are never selected', async t2 => {
     const selections = [];
     const chain = rows => ({ select(fields) { selections.push(fields); return this; }, sort() { return this; }, lean: async () => rows });
-    t2.mock.method(AdvisingMessage, 'find', () => chain([
-      { conversation: 'c1', senderRole: 'Student', createdAt: new Date(Date.now() - 3600000) },
-      { conversation: 'c1', senderRole: 'Advisor', createdAt: new Date(Date.now() - 1800000) }
-    ]));
+    let messageFilter;
+    t2.mock.method(AdvisingMessage, 'find', filter => {
+      messageFilter = filter;
+      const rows = [
+        { conversation: 'c1', senderRole: 'Student', createdAt: new Date(Date.now() - 3600000) },
+        { conversation: 'c1', senderRole: 'Advisor', automated: true, createdAt: new Date(Date.now() - 3540000) },
+        { conversation: 'c1', senderRole: 'Advisor', createdAt: new Date(Date.now() - 1800000) },
+        { conversation: 'c1', senderRole: 'Student', createdAt: new Date() }
+      ];
+      return chain(rows.filter(row => row.automated !== true));
+    });
     t2.mock.method(DiscussionThread, 'find', () => chain([
       { advisor: 'a1', category: 'ExtraHours', status: 'Resolved', createdAt: new Date(Date.now() - 7200000), resolvedAt: new Date(), reopenCount: 0 },
       { advisor: 'a1', category: 'SlotChange', status: 'AwaitingAdvisor', createdAt: new Date(), reopenCount: 1 }
@@ -171,6 +178,11 @@ test('REQ167 only coordinators and administrators get metrics, built from metada
     assert.equal(response.status, 200);
     const data = await response.json();
     assert.equal(data.responseTimes.advisor.medianMinutes, 30);
+    assert.equal(messageFilter.automated.$ne, true, 'explicitly excludes automatic messages while retaining legacy rows');
+    assert.equal(data.overview.messages, 3);
+    assert.equal(data.overview.advisorMessages, 1);
+    assert.equal(data.overview.studentMessages, 2);
+    assert.equal(data.trend.reduce((sum, bucket) => sum + bucket.messages, 0), 3);
     assert.equal(data.discussions.total, 2);
     assert.equal(data.discussions.resolutionRate, 50);
     assert.equal(data.discussions.awaitingAdvisor, 1);
