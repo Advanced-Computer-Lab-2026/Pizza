@@ -9,7 +9,17 @@ const schema = new mongoose.Schema({
   owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   openedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   status: { type: String, enum: ['Review Open'], default: 'Review Open', required: true },
+  actions: { type: [{
+    kind: { type: String, enum: ['CorrectiveAction', 'UnavoidableConstraint'], required: true },
+    note: { type: String, trim: true, required: true, maxlength: 4000 },
+    actor: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    at: { type: Date, required: true },
+    sourceStatus: { type: String, required: true },
+    sourceVersion: Number,
+    sourceUpdatedAt: Date
+  }], default: [] },
   history: { type: [{
+    action: { type: String, enum: ['CorrectiveAction', 'UnavoidableConstraint'] },
     fromStatus: { type: String, required: true },
     toStatus: { type: String, required: true },
     actor: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },

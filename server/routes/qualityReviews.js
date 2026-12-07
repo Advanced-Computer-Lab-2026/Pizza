@@ -1,5 +1,5 @@
 const router = require('express').Router();
-const { openReview, getReview } = require('../services/scheduleQualityReview');
+const { openReview, getReview, recordReviewAction } = require('../services/scheduleQualityReview');
 
 const handle = (work, status) => async (req, res, next) => {
   try { res.status(status).json(await work(req)); }
@@ -10,5 +10,6 @@ const handle = (work, status) => async (req, res, next) => {
   }
 };
 router.post('/', handle(req => openReview(req.user, req.body), 201));
+router.post('/:id/actions', handle(req => recordReviewAction(req.user, req.params.id, req.body), 201));
 router.get('/:id', handle(req => getReview(req.user, req.params.id), 200));
 module.exports = router;

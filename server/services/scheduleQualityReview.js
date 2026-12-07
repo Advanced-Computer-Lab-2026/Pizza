@@ -89,4 +89,50 @@ async function getReview(actor, reviewId) {
   return { review };
 }
 
-module.exports = { openReview, getReview };
+// Record work performed through the existing schedule-editing workflows. This
+// endpoint only appends evidence; it never edits, reopens or processes a schedule.
+async function recordReviewAction(actor, reviewId, body) {
+  if (!['Advisor', 'Coordinator'].includes(actor.role)) fail('You cannot address quality reviews.', 403);
+  if (!validId(reviewId)) fail('Select a valid quality review.');
+  if (!body || typeof body !== 'object' || Array.isArray(body) ||
+      Object.keys(body).some(key => !['kind', 'note'].includes(key)) ||
+      !['CorrectiveAction', 'UnavoidableConstraint'].includes(body.kind) ||
+      typeof body.note !== 'string' || !body.note.trim() || body.note.trim().length > 4000) {
+    fail('Provide a corrective action or unavoidable constraint and a note of 1 to 4000 characters.');
+  }
+  return transaction(async session => {
+    const review = await Review.findOne({ _id: reviewId, owner: actor._id }).session(session).lean();
+    if (!review) fail('Assigned quality review not found.', 404);
+    if (review.status !== 'Review Open') fail('Only open quality reviews can be addressed.', 409);
+    const advising = review.sourceType === 'AdvisingDraft';
+    if (!advising && review.sourceType !== 'NormalTemplate') fail('Unsupported review source.', 409);
+    const owner = await User.findById(actor._id).session(session).lean();
+    if (!owner || owner.accountStatus !== 'Active' || owner.role !== actor.role) fail('An active review owner is required.', 403);
+    if ((advising && (owner.role !== 'Advisor' || !owner.inAdvisingSystem)) ||
+        (!advising && owner.role !== 'Coordinator')) fail('Your role cannot address this review.', 403);
+    const source = await (advising ? Schedule : Template).findById(review.sourceId).session(session).lean();
+    if (!source || id(source.term) !== id(review.term)) fail('Reviewed schedule not found.', 404);
+    if (advising) {
+      const student = await Student.findById(source.student).session(session).lean();
+      if (source.scheduleType !== 'Advising' || student?.studentType !== 'Advising') fail('Reviewed advising schedule not found.', 404);
+      if (id(student.assignedAdvisor) !== id(actor)) fail('Only the student’s current assigned Advisor may address this review.', 403);
+    }
+    const at = new Date();
+    const note = body.note.trim();
+    // Atomic append preserves earlier entries and concurrent notes. Recheck owner
+    // and status in the write so reassignment/closure cannot authorize a stale write.
+    const saved = await Review.findOneAndUpdate({ _id: review._id, owner: actor._id, status: 'Review Open' }, {
+      $push: {
+        actions: { kind: body.kind, note, actor: actor._id, at, sourceStatus: source.status,
+          sourceVersion: source.version, sourceUpdatedAt: source.updatedAt },
+        history: { action: body.kind, fromStatus: 'Review Open', toStatus: 'Review Open',
+          actor: actor._id, owner: actor._id, reason: note, at }
+      },
+      $inc: { __v: 1 }
+    }, { new: true, runValidators: true, session }).lean();
+    if (!saved) fail('The review changed. Reload it before recording an action.', 409);
+    return { review: saved, message: 'Quality review action recorded.' };
+  });
+}
+
+module.exports = { openReview, getReview, recordReviewAction };
