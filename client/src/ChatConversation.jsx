@@ -82,6 +82,12 @@ export default function ChatConversation({ conversation, viewer, socket, connect
   const [draft, setDraft] = useState('');
   const [file, setFile] = useState(null);
   const [fileError, setFileError] = useState('');
+  const [templatesOpen, setTemplatesOpen] = useState(false);
+  const [templates, setTemplates] = useState([]);
+  const [templatesLoading, setTemplatesLoading] = useState(false);
+  const [templateForm, setTemplateForm] = useState(null);
+  const [templateError, setTemplateError] = useState('');
+  const [templateSaving, setTemplateSaving] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const listRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -416,6 +422,45 @@ export default function ChatConversation({ conversation, viewer, socket, connect
   const composerDisabled = ended || view.unavailable || view.loading;
   const remaining = MESSAGE_MAX_LENGTH - draft.length;
 
+  async function openTemplates() {
+    setTemplatesOpen(true);
+    setTemplateError('');
+    setTemplatesLoading(true);
+    try {
+      const data = await api('/advising-chat/templates', { notify: false, readOnly: true });
+      setTemplates(data.templates || []);
+    } catch (error) {
+      setTemplateError(error.message || 'Templates could not be loaded.');
+    } finally {
+      setTemplatesLoading(false);
+    }
+  }
+
+  function insertTemplate(template) {
+    setDraft(template.body);
+    setTemplatesOpen(false);
+    setTemplateForm(null);
+    requestAnimationFrame(() => composerRef.current?.focus());
+  }
+
+  async function saveTemplate() {
+    if (!templateForm?.title?.trim() || !templateForm?.body?.trim() || templateSaving) return;
+    const editing = templateForm?.id;
+    setTemplateSaving(true);
+    try {
+      const data = await api(editing ? `/advising-chat/templates/${editing}` : '/advising-chat/templates', {
+        method: editing ? 'PATCH' : 'POST', body: { title: templateForm.title, body: templateForm.body }, notify: false
+      });
+      setTemplates(current => editing ? current.map(item => item.id === editing ? data.template : item) : [data.template, ...current]);
+      setTemplateForm(null);
+      setTemplateError('');
+    } catch (error) {
+      setTemplateError(error.message || 'Template could not be saved.');
+    } finally {
+      setTemplateSaving(false);
+    }
+  }
+
   return <section className="chat-conversation" data-drawer={Boolean(panel)} aria-label={`Conversation with ${counterpart.fullName}`}>
     <header className="chat-conversation-header">
       {onBack && <ActionButton type="button" className="secondary chat-back" icon="arrow" aria-label="Back to inbox" title="Back to inbox" onClick={onBack}><span className="chat-back-label">Back to inbox</span></ActionButton>}
@@ -507,6 +552,8 @@ export default function ChatConversation({ conversation, viewer, socket, connect
           onClick={() => setPicker({ group: 'Schedule' })} aria-label="Share a draft schedule" title="Share a draft schedule card">
           <Icon name="calendar" size={19} />
         </button>
+        {viewer.role === 'Advisor' && <button type="button" className="chat-icon-button chat-template-button" disabled={composerDisabled}
+          onClick={openTemplates} aria-label="Use a saved response template" title="Use a saved response template">T</button>}
         <label className="chat-sr-only" htmlFor={`chat-input-${conversationId}`}>Message</label>
         <textarea id={`chat-input-${conversationId}`} ref={composerRef} value={draft} rows={1} disabled={composerDisabled}
           maxLength={file ? CAPTION_MAX : MESSAGE_MAX_LENGTH}
@@ -522,6 +569,24 @@ export default function ChatConversation({ conversation, viewer, socket, connect
         {!file && remaining < 500 && <span data-warning={remaining < 100}>{remaining} characters left</span>}
       </p>
     </form>
+
+    {templatesOpen && <div className="chat-template-panel" role="dialog" aria-label="Saved response templates" aria-busy={templatesLoading || templateSaving}>
+      <div className="chat-template-header"><strong>Saved responses</strong>
+        <button type="button" className="chat-link-button" disabled={templatesLoading || templateSaving} onClick={() => { setTemplateForm({ title: '', body: '' }); setTemplateError(''); }}>New template</button>
+        <button type="button" className="chat-icon-button" aria-label="Close templates" onClick={() => { setTemplatesOpen(false); setTemplateForm(null); }}>×</button>
+      </div>
+      {templateError && <p className="alert error" role="alert">{templateError}</p>}
+      {templateForm ? <div className="chat-template-form">
+        <label>Title<input required maxLength={80} disabled={templateSaving} value={templateForm.title} onChange={event => setTemplateForm(current => ({ ...current, title: event.target.value }))} /></label>
+        <label>Response<textarea required maxLength={MESSAGE_MAX_LENGTH} rows={5} disabled={templateSaving} value={templateForm.body} onChange={event => setTemplateForm(current => ({ ...current, body: event.target.value }))} /></label>
+        <div className="chat-template-actions"><button type="button" className="chat-link-button" disabled={templateSaving} onClick={() => setTemplateForm(null)}>Cancel</button><button type="button" className="chat-send" disabled={templateSaving || !templateForm.title.trim() || !templateForm.body.trim()} onClick={saveTemplate}>{templateSaving ? 'Saving…' : 'Save template'}</button></div>
+      </div> : templatesLoading ? <p className="chat-template-empty" role="status">Loading saved responses…</p>
+        : templates.length ? <ul className="chat-template-list">{templates.map(template => <li key={template.id}>
+          <div><strong>{template.title}</strong><p>{template.body}</p></div>
+          <button type="button" className="chat-link-button" disabled={templateSaving} onClick={() => insertTemplate(template)}>Insert</button>
+          <button type="button" className="chat-link-button" disabled={templateSaving} onClick={() => { setTemplateForm({ ...template }); setTemplateError(''); }}>Edit</button>
+        </li>)}</ul> : !templateError && <p className="chat-template-empty">No saved responses yet.</p>}
+    </div>}
 
     {panel && <ThreadsDrawer conversation={conversation} viewer={viewer} socket={socket} threadsState={threadsState} panel={panel}
       onPanel={setPanel} onClose={() => setPanel(null)} onOpenRecord={openRecord} onPreview={previewSchedule}
