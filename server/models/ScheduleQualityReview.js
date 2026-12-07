@@ -8,7 +8,20 @@ const schema = new mongoose.Schema({
   reason: { type: String, trim: true, required: true, maxlength: 4000 },
   owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   openedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-  status: { type: String, enum: ['Review Open', 'Reassessment Submitted'], default: 'Review Open', required: true },
+  status: { type: String, enum: ['Review Open', 'Reassessment Submitted', 'Certified'], default: 'Review Open', required: true },
+  decisions: { type: [{
+    outcome: { type: String, enum: ['Certified', 'Returned'], required: true },
+    assessment: { type: mongoose.Schema.Types.ObjectId, ref: 'ScheduleAssessment', required: true },
+    decidedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    decidedAt: { type: Date, required: true },
+    reason: { type: String, trim: true, required: true, maxlength: 4000 },
+    scheduleRevision: String,
+    policy: { type: mongoose.Schema.Types.ObjectId, ref: 'QualityCriteria' },
+    policyVersion: Number,
+    score: Number,
+    threshold: Number,
+    hardRulesValid: Boolean
+  }], default: [] },
   reassessments: { type: [{
     assessment: { type: mongoose.Schema.Types.ObjectId, ref: 'ScheduleAssessment', required: true },
     previousAssessment: { type: mongoose.Schema.Types.ObjectId, ref: 'ScheduleAssessment', required: true },
@@ -27,7 +40,7 @@ const schema = new mongoose.Schema({
     sourceUpdatedAt: Date
   }], default: [] },
   history: { type: [{
-    action: { type: String, enum: ['CorrectiveAction', 'UnavoidableConstraint', 'ReassessmentSubmitted'] },
+    action: { type: String, enum: ['CorrectiveAction', 'UnavoidableConstraint', 'ReassessmentSubmitted', 'Certified', 'Returned'] },
     assessment: { type: mongoose.Schema.Types.ObjectId, ref: 'ScheduleAssessment' },
     fromStatus: { type: String, required: true },
     toStatus: { type: String, required: true },

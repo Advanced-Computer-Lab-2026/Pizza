@@ -151,6 +151,10 @@ async function submitReassessment(actor, reviewId, body) {
     if (!review) fail('Assigned quality review not found.', 404);
     if (review.status !== 'Review Open') fail('Only open reviews can receive a reassessment.', 409);
     if (!review.actions?.length) fail('Record a corrective action or unavoidable constraint before submitting a reassessment.', 409);
+    if (review.decisions?.at(-1)?.outcome === 'Returned' &&
+        review.actions.length <= (review.reassessments?.at(-1)?.actionCount || 0)) {
+      fail('Record the further action or unavoidable constraint requested before resubmitting.', 409);
+    }
     const advising = review.sourceType === 'AdvisingDraft';
     if (!advising && review.sourceType !== 'NormalTemplate') fail('Unsupported review source.', 409);
     const owner = await User.findById(actor._id).session(session).lean();

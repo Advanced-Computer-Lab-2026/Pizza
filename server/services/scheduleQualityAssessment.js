@@ -45,7 +45,7 @@ async function generateAssessment(sourceType, sourceId, actor, body) {
 
 // Review reassessments share the caller's transaction so a failed review
 // transition rolls back the newly generated assessment as well.
-async function generateAssessmentInSession(sourceType, sourceId, actor, body, session, { allowProcessed = false } = {}) {
+async function generateAssessmentInSession(sourceType, sourceId, actor, body, session, { allowProcessed = false, persist = true } = {}) {
     validateRequest(sourceType, sourceId, actor, body);
     const source = await (sourceType === 'AdvisingDraft' ? Schedule : ScheduleTemplate).findById(sourceId).session(session).lean();
     if (!source) fail('Saved schedule not found.', 404);
@@ -98,12 +98,16 @@ async function generateAssessmentInSession(sourceType, sourceId, actor, body, se
         ...Object.fromEntries(fields.map(([field]) => [field, entry[field] || null])) })) };
     const scheduleRevision = scheduleRevisionFor(source, inputSnapshot);
     const result = scoreSchedule(calendar.events, preferences, policy);
-    const [assessment] = await ScheduleAssessment.create([{
+    const record = {
       sourceType, ...(student ? { schedule: source._id, student: student._id, scheduleVersion: source.version } : { template: source._id }),
       term: source.term, scheduleRevision, sourceUpdatedAt: source.updatedAt,
       policy: policyDocument._id, policyVersion: policy.version, generatedBy: actor._id,
       inputSnapshot, ...result
-    }], { session });
+    };
+    // Certification reuses all current hard-rule and scoring checks without
+    // creating another assessment or modifying the submitted evidence.
+    if (!persist) return { assessment: record, threshold: policy.threshold };
+    const [assessment] = await ScheduleAssessment.create([record], { session });
     return { assessment: assessment.toObject(), message: 'Schedule quality assessment generated and saved.' };
 }
 
