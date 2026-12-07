@@ -39,6 +39,7 @@ const CourseOfferingCreate = lazy(() => import('./CourseOfferingCreate'));
 const CourseOfferingsView = lazy(() => import('./CourseOfferingsView'));
 const ScheduleTemplatesView = lazy(() => import('./ScheduleTemplatesView'));
 const QualityPoliciesView = lazy(() => import('./QualityPoliciesView'));
+const AggregateScheduleQuality = lazy(() => import('./AggregateScheduleQuality'));
 const WeeklySchedule = lazy(() => import('./WeeklySchedule'));
 const NormalStudentWorkspace = lazy(() => import('./NormalStudentWorkspace'));
 const WalletView = lazy(() => import('./WalletView'));
@@ -1172,6 +1173,7 @@ function App() {
                           profile={profile} onNavigate={navigateWorkspace} unread={unread} scheduleStatus={displayStatus(profile.student?.scheduleStatus)}>
                           {profile.role === 'Coordinator' && <Suspense fallback={<LoadingIndicator label="Loading pending work" variant="page" />}>
                             <PendingWorkDashboard onNavigate={navigateWorkspace} />
+                            <AggregateScheduleQuality onError={handleError} />
                           </Suspense>}
                           {profile.role === 'Administrator' && <Suspense fallback={<LoadingIndicator label="Loading overview" variant="page" />}>
                             <AdminHomeDashboard onNavigate={navigateWorkspace} onError={handleError} />

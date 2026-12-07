@@ -19,6 +19,13 @@ const fields = [['lectureSlotId', 'Lecture', 'lectureHours'], ['tutorialSlotId',
 const fail = (message, status = 409) => { throw new OfferingError(message, status); };
 const major = value => ({ 'computer science': 'cs', csen: 'cs' }[String(value || '').trim().toLowerCase()] || String(value || '').trim().toLowerCase());
 
+function scheduleRevisionFor(source, inputSnapshot) {
+  return createHash('sha256').update(JSON.stringify({ source: id(source), version: source.version,
+    updatedAt: source.updatedAt, status: source.status, major: source.major, semester: source.semester,
+    groupNumber: source.groupNumber, events: inputSnapshot.events, courses: inputSnapshot.courses,
+    bachelorSeason: inputSnapshot.bachelorSeason })).digest('hex');
+}
+
 function validateRequest(sourceType, sourceId, actor, body) {
   if (!['Advisor', 'Coordinator'].includes(actor.role) || (sourceType === 'NormalTemplate' && actor.role !== 'Coordinator')) fail('You do not have permission to assess this schedule.', 403);
   if (typeof sourceId !== 'string' || !mongoose.isObjectIdOrHexString(sourceId)) fail('Select a valid saved schedule.', 400);
@@ -83,10 +90,7 @@ async function generateAssessment(sourceType, sourceId, actor, body) {
       bachelorSeason: source.bachelorSeason || null,
       courses: source.courses.map(entry => ({ course: id(entry.course), offering: id(entry.offering),
         ...Object.fromEntries(fields.map(([field]) => [field, entry[field] || null])) })) };
-    const scheduleRevision = createHash('sha256').update(JSON.stringify({ source: id(source), version: source.version,
-      updatedAt: source.updatedAt, status: source.status, major: source.major, semester: source.semester,
-      groupNumber: source.groupNumber, events: inputSnapshot.events, courses: inputSnapshot.courses,
-      bachelorSeason: inputSnapshot.bachelorSeason })).digest('hex');
+    const scheduleRevision = scheduleRevisionFor(source, inputSnapshot);
     const result = scoreSchedule(calendar.events, preferences, policy);
     const [assessment] = await ScheduleAssessment.create([{
       sourceType, ...(student ? { schedule: source._id, student: student._id, scheduleVersion: source.version } : { template: source._id }),
@@ -98,4 +102,4 @@ async function generateAssessment(sourceType, sourceId, actor, body) {
   });
 }
 
-module.exports = { generateAssessment };
+module.exports = { generateAssessment, scheduleRevisionFor };
