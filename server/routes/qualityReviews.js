@@ -1,0 +1,14 @@
+const router = require('express').Router();
+const { openReview, getReview } = require('../services/scheduleQualityReview');
+
+const handle = (work, status) => async (req, res, next) => {
+  try { res.status(status).json(await work(req)); }
+  catch (error) {
+    if (error.status) return res.status(error.status).json({ message: error.message });
+    if (error.code === 20) return res.status(503).json({ message: 'Quality reviews require a MongoDB replica set or Atlas.' });
+    next(error);
+  }
+};
+router.post('/', handle(req => openReview(req.user, req.body), 201));
+router.get('/:id', handle(req => getReview(req.user, req.params.id), 200));
+module.exports = router;
