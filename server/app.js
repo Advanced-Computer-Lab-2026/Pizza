@@ -1785,6 +1785,10 @@ app.post(
   // REQ 156-158, 162: private advising-student/advisor messaging. The service also requires an advising
   // student and the current advisor assignment for every conversation, message and attachment.
   app.use('/api/advising-chat', authenticated, authorize(['Student', 'Advisor']), require('./routes/advisingChat'));
+  // REQ 159-161: record/schedule cards and discussion threads on top of the same conversations and checks.
+  app.use('/api/advising-context', authenticated, authorize(['Student', 'Advisor']), require('./routes/advisingContext'));
+  // REQ 167: aggregate, metadata-only communication oversight. Staff never reach message or attachment routes.
+  app.use('/api/communication-oversight', authenticated, authorize(['Coordinator', 'Administrator']), require('./routes/communicationOversight'));
 
   app.use('/api', (req, res) => res.status(404).json({ message: 'Endpoint not found.' }));
   app.use((error, req, res, next) => {

@@ -122,7 +122,10 @@ function messageView(message) {
       id: idOf(file._id), name: file.originalName, mimeType: file.mimeType, size: file.size, extension: file.extension
     })),
     createdAt: message.createdAt,
-    readAt: message.readAt || null
+    readAt: message.readAt || null,
+    // REQ 159-161: only the reference (type + ID) and thread ID; card details are resolved live per viewer.
+    reference: message.reference?.entityType ? { entityType: message.reference.entityType, entityId: idOf(message.reference.entityId) } : null,
+    thread: message.thread ? idOf(message.thread) : null
   };
 }
 
@@ -258,7 +261,10 @@ async function listMessages(user, conversationId, { before, after, limit } = {})
 }
 
 // Inbox preview text; `attachmentNames` are display names.
+const CARD_SNIPPETS = { RecordCard: 'Shared an academic record', ScheduleCard: 'Shared a draft schedule' };
+
 function snippetFor(kind, body, attachmentNames = []) {
+  if (CARD_SNIPPETS[kind]) return (body ? `${CARD_SNIPPETS[kind]} — ${body.replace(/\s+/g, ' ')}` : CARD_SNIPPETS[kind]).slice(0, SNIPPET_LENGTH);
   if (kind === 'Attachment' && attachmentNames.length) {
     const label = `Attachment: ${attachmentNames[0]}`;
     return (body ? `${label} — ${body}` : label).slice(0, SNIPPET_LENGTH);

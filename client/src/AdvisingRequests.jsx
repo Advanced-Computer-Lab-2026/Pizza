@@ -219,9 +219,12 @@ function MandatoryRemovalRequests({ role, visible, onError }) {
   </div>;
 }
 
-export default function AdvisingRequests({ role, draftOwner, onError }) {
+export default function AdvisingRequests({ role, draftOwner, onError, initialRequestType }) {
   const isStudent = role === 'Student';
-  const initialType = isStudent && paymentReturnRequest() ? 'ExtraHour' : 'SlotChange';
+  // REQ 159: a chat record card can open this page on the matching request type.
+  const available = (isStudent ? studentRequestTypes : requestTypes).map(request => request.value);
+  const initialType = isStudent && paymentReturnRequest() ? 'ExtraHour'
+    : available.includes(initialRequestType) ? initialRequestType : 'SlotChange';
   const [type, setType] = useState(initialType);
   const [openedTypes, setOpenedTypes] = useState([initialType]);
 

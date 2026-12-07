@@ -11,7 +11,7 @@ test('coordinators only see the academic tools authorized by the existing backen
 });
 
 test('administrator navigation omits coordinator-only templates and student-only tools', () => {
-  assert.deepEqual(tabs(profile('Administrator')), ['home', 'weeklySchedule', 'students', 'financialRecords', 'scheduleActivity', 'courses', 'academicTerms', 'advisors', 'notifications']);
+  assert.deepEqual(tabs(profile('Administrator')), ['home', 'weeklySchedule', 'students', 'financialRecords', 'scheduleActivity', 'courses', 'academicTerms', 'advisors', 'communicationOversight', 'notifications']);
   assert.equal(canAccessPage(profile('Administrator'), 'standardSchedules'), false);
   assert.equal(canAccessPage(profile('Administrator'), 'submittedGraduationPlans'), false);
   assert.equal(canAccessPage(profile('Administrator'), 'advisingDraft'), false);
@@ -73,6 +73,17 @@ test('REQ156/162 Messages is available only to Advisors and advising students', 
   }
   for (const account of [profile('Student', 'Normal'), profile('Coordinator'), profile('Administrator')]) {
     assert.equal(canAccessPage(account, 'messages'), false, account.role + (account.student?.studentType || ''));
-    assert.equal(navigationGroupsFor(account).some(group => group.label === 'Communication'), false);
+    // Staff only get aggregate oversight (REQ 167) in the Communication group, never the Messages page.
+    assert.equal(navigationGroupsFor(account).some(group => group.pages.some(page => page.tab === 'messages')), false);
+  }
+});
+
+test('REQ 167: only coordinators and administrators get communication oversight, never private messages', () => {
+  for (const role of ['Coordinator', 'Administrator']) {
+    assert.equal(canAccessPage(profile(role), 'communicationOversight'), true);
+    assert.equal(canAccessPage(profile(role), 'messages'), false);
+  }
+  for (const account of [profile('Advisor'), profile('Student', 'Advising'), profile('Student', 'Normal')]) {
+    assert.equal(canAccessPage(account, 'communicationOversight'), false);
   }
 });

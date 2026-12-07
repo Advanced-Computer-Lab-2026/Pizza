@@ -10,6 +10,11 @@ import ActionButton from './ui/ActionButton';
 import Icon from './ui/Icon';
 import LoadingIndicator from './ui/LoadingIndicator';
 import { showToast } from './ui/feedback';
+// REQ 159-161 (Zeyad): live record/schedule cards and request-specific discussion threads.
+import { applyThreadRead, findOpenThread, isCardMessage } from './chatContext';
+import { RecordCard, SchedulePreviewDialog, SharePicker } from './ChatContextUI';
+import ThreadsDrawer from './ChatThreads';
+import { useResolvedCards, useThreads } from './chatContextHooks';
 
 // REQ 156-158: one private advising conversation (history, live messages, read receipts,
 // typing indicators and document attachments).
@@ -64,7 +69,7 @@ function AttachmentCard({ attachment, onOpen, onDownload }) {
   </div>;
 }
 
-export default function ChatConversation({ conversation, viewer, socket, connection, onUnavailable, onBack }) {
+export default function ChatConversation({ conversation, viewer, socket, connection, onUnavailable, onBack, onOpenRecord }) {
   const conversationId = conversation.id;
   const counterpart = conversation.counterpart;
   const basePath = `/advising-chat/conversations/${conversationId}`;
@@ -88,6 +93,13 @@ export default function ChatConversation({ conversation, viewer, socket, connect
   const latestMessages = useRef(messages);
   const live = connection === 'connected';
   const ended = connection === 'ended';
+  // REQ 159-161 context state.
+  const [picker, setPicker] = useState(null);
+  const [previewId, setPreviewId] = useState(null);
+  const [panel, setPanel] = useState(null);
+  const threadsState = useThreads(conversationId, socket);
+  const { cards } = useResolvedCards(conversationId, messages);
+  const threadTitles = new Map(threadsState.threads.map(thread => [thread.id, thread.title]));
 
   useEffect(() => { latestMessages.current = messages; }, [messages]);
 
@@ -160,6 +172,10 @@ export default function ChatConversation({ conversation, viewer, socket, connect
     const onRead = payload => {
       if (payload.conversationId === conversationId) setMessages(current => applyReadReceipt(current, payload));
     };
+    // REQ 161: a thread-only read receipt marks just those messages as read.
+    const onThreadRead = payload => {
+      if (payload.conversationId === conversationId) setMessages(current => applyThreadRead(current, payload));
+    };
     const onTyping = payload => {
       if (payload.conversationId !== conversationId || payload.userId !== counterpart.id) return;
       if (payload.isTyping && nearBottom()) scrollMode.current = 'bottom';
@@ -168,7 +184,9 @@ export default function ChatConversation({ conversation, viewer, socket, connect
     socket.on('message:new', onNew);
     socket.on('message:read', onRead);
     socket.on('typing', onTyping);
+    socket.on('thread:read', onThreadRead);
     return () => {
+      socket.off('thread:read', onThreadRead);
       socket.off('message:new', onNew);
       socket.off('message:read', onRead);
       socket.off('typing', onTyping);
@@ -363,6 +381,29 @@ export default function ChatConversation({ conversation, viewer, socket, connect
     }
   }
 
+  // REQ 159-161 actions.
+  function addSharedMessage(message) {
+    if (!message) return;
+    scrollMode.current = 'bottom';
+    setMessages(current => mergeMessages(current, [message]));
+  }
+
+  const openRecord = card => { if (card?.open) onOpenRecord?.(card.open); };
+  const previewSchedule = card => setPreviewId(card.entityId);
+
+  function discussRecord(card) {
+    const reference = { entityType: card.entityType, entityId: card.entityId };
+    const existing = findOpenThread(threadsState.threads, reference);
+    setPanel(existing ? { threadId: existing.id } : { view: 'new', reference });
+  }
+
+  function threadOpened(result) {
+    threadsState.reload();
+    if (typeof result === 'string') { setPanel({ threadId: result }); return; }
+    const existing = findOpenThread(threadsState.threads, result.reference);
+    setPanel(existing ? { threadId: existing.id } : { view: 'list' });
+  }
+
   function onComposerKeyDown(event) {
     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) submit(event);
   }
@@ -375,7 +416,7 @@ export default function ChatConversation({ conversation, viewer, socket, connect
   const composerDisabled = ended || view.unavailable || view.loading;
   const remaining = MESSAGE_MAX_LENGTH - draft.length;
 
-  return <section className="chat-conversation" aria-label={`Conversation with ${counterpart.fullName}`}>
+  return <section className="chat-conversation" data-drawer={Boolean(panel)} aria-label={`Conversation with ${counterpart.fullName}`}>
     <header className="chat-conversation-header">
       {onBack && <ActionButton type="button" className="secondary chat-back" icon="arrow" aria-label="Back to inbox" title="Back to inbox" onClick={onBack}><span className="chat-back-label">Back to inbox</span></ActionButton>}
       <span className="chat-avatar" aria-hidden="true">{initials(counterpart.fullName)}</span>
@@ -383,6 +424,16 @@ export default function ChatConversation({ conversation, viewer, socket, connect
         <h2>{counterpart.fullName}</h2>
         <p>{counterpartSubtitle} · <a href={`mailto:${counterpart.email}`}>{counterpart.email}</a></p>
       </div>
+      <button type="button" className="ctx-header-button" aria-pressed={Boolean(panel)} disabled={view.unavailable}
+        onClick={() => setPanel(current => current ? null : { view: 'list' })}
+        title={threadsState.counts.unread ? `${threadsState.counts.unread} unread discussion messages` : threadsState.counts.awaitingYou ? `${threadsState.counts.awaitingYou} discussions awaiting your reply` : 'Request-specific discussions'}
+        aria-label={`Discussions${threadsState.counts.unread ? `, ${threadsState.counts.unread} unread` : ''}${threadsState.counts.awaitingYou ? `, ${threadsState.counts.awaitingYou} awaiting your reply` : ''}`}>
+        <Icon name="chat" size={16} /><span>Discussions</span>
+        {/* Unread thread messages first; otherwise how many discussions wait for this user's reply. */}
+        {(threadsState.counts.unread || 0) > 0
+          ? <span className="ctx-badge" data-attention="true">{threadsState.counts.unread}</span>
+          : threadsState.counts.awaitingYou > 0 && <span className="ctx-badge" data-dot="true" aria-hidden="true" />}
+      </button>
       <span className="chat-connection" data-status={connection} role="status">{connectionLabels[connection] || connection}</span>
     </header>
 
@@ -416,6 +467,10 @@ export default function ChatConversation({ conversation, viewer, socket, connect
               {message.id && message.id === firstUnreadId && <p className="chat-unread-divider"><span>New messages</span></p>}
               <article className="chat-message" data-own={own} data-state={message.id ? 'saved' : message.state}>
                 <div className="chat-bubble">
+                  {message.thread && <button type="button" className="ctx-thread-chip" onClick={() => setPanel({ threadId: message.thread })}
+                    title="Open this discussion"><Icon name="chat" size={12} />{threadTitles.get(message.thread) || 'Discussion'}</button>}
+                  {isCardMessage(message) && <RecordCard card={cards[message.id]} onOpen={openRecord} onPreview={previewSchedule}
+                    onDiscuss={message.thread ? undefined : discussRecord} />}
                   {message.attachments.map(attachment => <AttachmentCard key={attachment.id || attachment.name} attachment={attachment}
                     onOpen={openAttachment} onDownload={downloadAttachment} />)}
                   {message.body && <p className="chat-body">{message.body}</p>}
@@ -444,6 +499,14 @@ export default function ChatConversation({ conversation, viewer, socket, connect
           onClick={() => fileInputRef.current?.click()} aria-label="Attach a document" title="Attach a PDF, Word, Excel, PowerPoint, text or image file (max 10 MB)">
           <Icon name="paperclip" size={19} />
         </button>
+        <button type="button" className="chat-icon-button" disabled={composerDisabled}
+          onClick={() => setPicker({ group: 'all' })} aria-label="Share an academic record" title="Share a request, payment or graduation-plan card">
+          <Icon name="inbox" size={19} />
+        </button>
+        <button type="button" className="chat-icon-button" disabled={composerDisabled}
+          onClick={() => setPicker({ group: 'Schedule' })} aria-label="Share a draft schedule" title="Share a draft schedule card">
+          <Icon name="calendar" size={19} />
+        </button>
         <label className="chat-sr-only" htmlFor={`chat-input-${conversationId}`}>Message</label>
         <textarea id={`chat-input-${conversationId}`} ref={composerRef} value={draft} rows={1} disabled={composerDisabled}
           maxLength={file ? CAPTION_MAX : MESSAGE_MAX_LENGTH}
@@ -459,5 +522,13 @@ export default function ChatConversation({ conversation, viewer, socket, connect
         {!file && remaining < 500 && <span data-warning={remaining < 100}>{remaining} characters left</span>}
       </p>
     </form>
+
+    {panel && <ThreadsDrawer conversation={conversation} viewer={viewer} socket={socket} threadsState={threadsState} panel={panel}
+      onPanel={setPanel} onClose={() => setPanel(null)} onOpenRecord={openRecord} onPreview={previewSchedule}
+      onShareInThread={threadId => setPicker({ group: 'all', threadId })} onMessage={addSharedMessage} />}
+    {picker && <SharePicker conversationId={conversationId} threadId={picker.threadId} initialGroup={picker.group} threads={threadsState.threads}
+      onClose={() => setPicker(null)} onShared={addSharedMessage} onThreadOpened={threadOpened} />}
+    {previewId && <SchedulePreviewDialog conversationId={conversationId} scheduleId={previewId} onClose={() => setPreviewId(null)}
+      onOpen={onOpenRecord ? () => { setPreviewId(null); onOpenRecord(viewer.role === 'Student' ? { page: 'weeklySchedule' } : { page: 'advisingDraft', student: conversation.student.profileId }); } : undefined} />}
   </section>;
 }

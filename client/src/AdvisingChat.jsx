@@ -11,15 +11,15 @@ import './AdvisingChat.css';
 
 // Messages page (REQ 156-158, 162). Advising students see their one private conversation with their
 // assigned advisor; advisors get a searchable inbox of their assigned students beside the conversation.
-export default function AdvisingChat({ profile, socket }) {
+export default function AdvisingChat({ profile, socket, onOpenRecord }) {
   const connection = useChatConnection(socket);
   const viewer = { id: profile.id, role: profile.role };
   return profile.role === 'Advisor'
-    ? <AdvisorMessages viewer={viewer} socket={socket} connection={connection} />
-    : <StudentMessages viewer={viewer} socket={socket} connection={connection} />;
+    ? <AdvisorMessages viewer={viewer} socket={socket} connection={connection} onOpenRecord={onOpenRecord} />
+    : <StudentMessages viewer={viewer} socket={socket} connection={connection} onOpenRecord={onOpenRecord} />;
 }
 
-function StudentMessages({ viewer, socket, connection }) {
+function StudentMessages({ viewer, socket, connection, onOpenRecord }) {
   const [state, setState] = useState({ loading: true, conversation: null, error: null });
   const [attempt, setAttempt] = useState(0);
 
@@ -49,11 +49,11 @@ function StudentMessages({ viewer, socket, connection }) {
   }
   return <div className="chat-shell chat-shell-single">
     <ChatConversation key={state.conversation.id} conversation={state.conversation} viewer={viewer} socket={socket}
-      connection={connection} onUnavailable={reopen} />
+      connection={connection} onUnavailable={reopen} onOpenRecord={onOpenRecord} />
   </div>;
 }
 
-function AdvisorMessages({ viewer, socket, connection }) {
+function AdvisorMessages({ viewer, socket, connection, onOpenRecord }) {
   const [inbox, setInbox] = useState({ items: [], totalAssigned: 0, loading: true, error: '' });
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
@@ -134,7 +134,7 @@ function AdvisorMessages({ viewer, socket, connection }) {
           <p className="alert error" role="alert">{selected.error}</p>
           <ActionButton type="button" className="secondary" icon="arrow" onClick={() => setSelected(null)}>Back to inbox</ActionButton>
         </div> : <ChatConversation key={selected.conversation.id} conversation={selected.conversation} viewer={viewer}
-          socket={socket} connection={connection} onUnavailable={reloadInbox} onBack={() => setSelected(null)} />}
+          socket={socket} connection={connection} onUnavailable={reloadInbox} onBack={() => setSelected(null)} onOpenRecord={onOpenRecord} />}
     </div>
   </div>;
 }

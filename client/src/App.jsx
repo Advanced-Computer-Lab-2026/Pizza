@@ -50,6 +50,7 @@ const CourseCatalogueView = lazy(() => import('./CourseCatalogueView'));
 const AdvisorsView = lazy(() => import('./AdvisorsView'));
 const AdvisingDraftSchedule = lazy(() => import('./AdvisingDraftSchedule'));
 const AdvisingChat = lazy(() => import('./AdvisingChat'));
+const CommunicationOversight = lazy(() => import('./CommunicationOversight'));
 
 const pageTitles = {
   myExitExams: 'My exit-exam requests',
@@ -65,7 +66,7 @@ const pageTitles = {
   notifications: 'Notifications', academicTerms: 'Academic terms', courses: 'Course catalogue',
   createOffering: 'Create course offering', offerings: 'Course offerings',
   standardSchedules: 'Standard schedules', advisors: 'Advisor management', students: 'Students',
-  messages: 'Messages'
+  messages: 'Messages', communicationOversight: 'Communication oversight'
 };
 
 const advisingStudentSectionTitles = {
@@ -155,6 +156,8 @@ function App() {
   const [termEditorOpen, setTermEditorOpen] = useState(false);
   const [csvImportOpen, setCsvImportOpen] = useState(false);
   const pageHeading = useRef(null);
+  // REQ 159: request type to show when a chat record card opens the Requests page.
+  const [requestFocus, setRequestFocus] = useState({ type: '', key: 0 });
   const [advisingDraftStudentId, setAdvisingDraftStudentId] = useState(initialLocation.page === 'advisingDraft' ? initialLocation.studentId : '');
   const [offeringsResetKey, setOfferingsResetKey] = useState(0);
   const [notificationFeed, setNotificationFeed] = useState(emptyNotificationFeed);
@@ -1043,10 +1046,25 @@ function App() {
     setAdvisingStudentView(current => current ? { ...current, section } : null);
   }
 
+  // REQ 159/160: "Open record" from a chat card. The destination page re-checks access itself.
+  function openChatRecord(target) {
+    if (!target?.page) return;
+    if (target.page === 'advisingDraft') {
+      if (!canAccessPage(profile, 'advisingDraft') || !target.student) return;
+      setAdvisingDraftStudentId(target.student);
+      setTab('advisingDraft'); setError(''); setNotice('');
+      return;
+    }
+    navigateWorkspace(target.page);
+    // Applied after navigateWorkspace's reset so the card's request type wins.
+    if (target.page === 'advisingRequests') setRequestFocus(current => ({ type: target.requestType || '', key: current.key + 1 }));
+  }
+
   function navigateWorkspace(page) {
     if (!canAccessPage(profile, page)) return;
     setTab(page); setError(''); setNotice('');
     if (page === 'weeklySchedule') setScheduleStudentId('');
+    if (page === 'advisingRequests') setRequestFocus(current => ({ type: '', key: current.key + 1 }));
     if (page === 'students') { setSelectedStudent(null); setStudentHistoryOpen(false); loadStudents(); loadStudentFilterOptions(); }
     if (page === 'advisingStudents') selectAdvisingStudent(null);
     if (page === 'offerings') setOfferingsResetKey(n => n + 1);
@@ -1144,13 +1162,14 @@ function App() {
         <Suspense fallback={<LoadingIndicator label="Loading this page" variant="page" />}>
           {(normalStudent && ['home', 'registeredCourses', 'swaps'].includes(tab)) || (profile.role === 'Student' && ['home', 'registeredCourses'].includes(tab)) ? <NormalStudentWorkspace key={profile.id} page={tab}
             profile={profile} onNavigate={navigateWorkspace} onError={handleError} formatScheduleStatus={displayStatus} /> :
-            tab === 'messages' && canAccessPage(profile, tab) ? <AdvisingChat key={profile.id} profile={profile} socket={chatSocket} /> :
+            tab === 'messages' && canAccessPage(profile, tab) ? <AdvisingChat key={profile.id} profile={profile} socket={chatSocket} onOpenRecord={openChatRecord} /> :
+            tab === 'communicationOversight' && canAccessPage(profile, tab) ? <CommunicationOversight key={profile.id} /> :
             tab === 'myExitExams' && canAccessPage(profile, tab) ? <StudentExitExamRequests key={profile.id} onError={handleError} onBack={() => setTab('home')} /> :
               tab === 'myGraduationPlan' && canAccessPage(profile, tab) ? <MyGraduationPlan key={profile.id} onError={handleError} onBack={() => setTab('home')} /> :
                 tab === 'submittedGraduationPlans' && canAccessPage(profile, tab) ? <SubmittedGraduationPlans key={profile.id} role={profile.role} onError={handleError} /> :
                   tab === 'financialRecords' && canAccessPage(profile, tab) ? (['Coordinator', 'Administrator'].includes(profile.role)
                     ? <RecordsHub key={`${profile.id}-records`} role={profile.role} initialSection="activity" onBack={() => setTab('home')} />
-                    : <FinancialRecords role={profile.role} onBack={() => setTab('home')} />) : tab === 'advisingRequests' ? <AdvisingRequests role={profile.role} draftOwner={profile.id} onError={handleError} onBack={() => setTab('home')} /> : tab === 'wallet' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <WalletView key={profile.id} onError={handleError} /> : tab === 'academicHistory' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <AcademicHistory key={profile.id} path="/academic-history/me" onError={handleError} /> : tab === 'schedulingPreferences' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <SchedulingPreferences draftOwner={profile.id} key={profile.id} onError={handleError} /> : tab === 'advisingStudents' && profile.role === 'Advisor' ? <AdvisingStudentsView
+                    : <FinancialRecords role={profile.role} onBack={() => setTab('home')} />) : tab === 'advisingRequests' ? <AdvisingRequests key={`requests-${requestFocus.key}`} initialRequestType={requestFocus.type} role={profile.role} draftOwner={profile.id} onError={handleError} onBack={() => setTab('home')} /> : tab === 'wallet' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <WalletView key={profile.id} onError={handleError} /> : tab === 'academicHistory' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <AcademicHistory key={profile.id} path="/academic-history/me" onError={handleError} /> : tab === 'schedulingPreferences' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <SchedulingPreferences draftOwner={profile.id} key={profile.id} onError={handleError} /> : tab === 'advisingStudents' && profile.role === 'Advisor' ? <AdvisingStudentsView
                       key={profile.id}
                       advisorId={profile.id}
                       studentView={activeAdvisingStudent}
