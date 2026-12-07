@@ -25,7 +25,7 @@ const activeConfig = (startAt = new Date(Date.now() - 60_000), endAt = new Date(
 });
 
 function mockReplyPipeline(t, config = activeConfig(), {
-  duplicate = false, advisorUser = advisor, configResponses = [config], initialJob = null, storedConfig = config
+  duplicate = false, advisorUser = advisor, configResponses = [config], initialJob = null, storedConfig = config, onPost
 } = {}) {
   const conversation = { _id: conversationId, studentUser: studentId, advisor: advisorId };
   const sourceMessage = { _id: messageId, conversation: conversationId, sender: studentId,
@@ -35,7 +35,12 @@ function mockReplyPipeline(t, config = activeConfig(), {
   const jobId = '999999999999999999999999';
   t.mock.method(AdvisingConversation, 'findById', () => ({ lean: async () => conversation }));
   t.mock.method(AdvisingMessage, 'findById', id => ({ select() { return this; }, lean: async () => ({ ...sourceMessage, _id: id }) }));
-  t.mock.method(AdvisorOutOfOffice, 'findOne', () => ({ lean: async () => {
+  t.mock.method(AdvisorOutOfOffice, 'findOne', filter => ({ lean: async () => {
+    if (filter._id) {
+      assert.equal(String(filter._id), String(config._id), 'a job lookup uses its referenced out-of-office config ID, not its own job ID');
+      assert.equal(String(filter.advisor), String(config.advisor));
+      assert.equal(new Date(filter.startAt.$eq).getTime(), new Date(config.startAt).getTime());
+    }
     const value = configResponses[Math.min(configRead, configResponses.length - 1)]; configRead++; return value;
   } }));
   t.mock.method(AdvisorOutOfOffice, 'findById', () => ({ select() { return this; }, lean: async () => storedConfig }));
@@ -43,9 +48,10 @@ function mockReplyPipeline(t, config = activeConfig(), {
   const authorize = t.mock.method(chat, 'authorizeConversation', async (user, id) => {
     assert.equal(user, advisorUser); assert.equal(id, conversationId); return { conversation };
   });
-  const post = t.mock.method(chat, 'postMessage', async options => ({
-    duplicate, message: { id: 'f'.repeat(24), kind: options.kind }
-  }));
+  const post = t.mock.method(chat, 'postMessage', async options => {
+    onPost?.(options);
+    return { duplicate, message: { id: 'f'.repeat(24), kind: options.kind } };
+  });
   const jobFindOneAndUpdate = t.mock.method(AdvisorAutoReplyJob, 'findOneAndUpdate', (filter, update) => {
     if (filter.status === 'Pending') {
       if (job?.status !== 'Pending') return { lean: async () => null };
@@ -167,7 +173,7 @@ test('REQ166 scheduler recovers scheduled, active and ended state from persisted
   t.mock.method(AdvisorAutoReplyJob, 'find', () => ({
     select() { return this; }, sort() { return this; }, limit() { return this; }, lean: async () => []
   }));
-  assert.deepEqual(await service.runOutOfOfficeWorker({ now }), { checked: 4, updated: 4, queued: 0, processed: 0 });
+  assert.deepEqual(await service.runOutOfOfficeWorker({ now }), { checked: 4, active: 1, updated: 4, due: 0, queued: 0, processed: 0 });
   assert.deepEqual(changes.map(([, status]) => status), ['Scheduled', 'Active', 'Ended', 'Disabled']);
 });
 
@@ -189,6 +195,46 @@ test('REQ166 replies to a student message through postMessage, preserving identi
   assert.equal(options.body, config.autoReply);
   assert.equal(options.extraFields.automated, true);
   assert.match(options.clientMessageId, /^ooo_[A-Za-z0-9_-]{40}$/);
+  assert.equal(pipeline.job.status, 'Completed');
+});
+
+test('REQ166 active Cairo-local period delivers from the persisted student message event', async t => {
+  const now = new Date();
+  const toCairoIso = date => {
+    const local = new Date(date.getTime() + 2 * 60 * 60 * 1000);
+    return `${local.toISOString().slice(0, 19)}+02:00`;
+  };
+  const config = activeConfig(
+    new Date(toCairoIso(new Date(now.getTime() - 60_000))),
+    new Date(toCairoIso(new Date(now.getTime() + 60_000)))
+  );
+  let resolvePost;
+  const replyObserved = new Promise(resolve => { resolvePost = resolve; });
+  const pipeline = mockReplyPipeline(t, config, { onPost: resolvePost });
+
+  chat.advisingChatEvents.emit('message:created', {
+    message: { id: messageId, sender: studentId, senderRole: 'Student', kind: 'Text', automated: false },
+    conversationId, senderId: studentId
+  });
+  const sentOptions = await replyObserved;
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(sentOptions.kind, 'AutoReply');
+  assert.equal(sentOptions.sender, advisor);
+  assert.equal(sentOptions.extraFields.automated, true);
+  assert.match(sentOptions.clientMessageId, /^ooo_[A-Za-z0-9_-]{40}$/);
+  assert.equal(pipeline.job.status, 'Completed');
+});
+
+test('REQ166 resolves a due job against its referenced OOO config rather than the job document ID', async t => {
+  const config = activeConfig();
+  const pendingJob = { _id: '999999999999999999999999', config: config._id, advisor: advisorId,
+    periodStartAt: config.startAt, conversation: conversationId, sourceMessage: messageId,
+    status: 'Pending', attempts: 0, nextAttemptAt: new Date() };
+  const pipeline = mockReplyPipeline(t, config, { initialJob: pendingJob });
+
+  const result = await service.processAutoReplyJob(pendingJob._id);
+  assert.equal(result.sent, true);
+  assert.equal(pipeline.post.mock.callCount(), 1);
   assert.equal(pipeline.job.status, 'Completed');
 });
 
@@ -282,7 +328,7 @@ test('REQ166 recovery queues a persisted student message missed before the in-me
   const post = t.mock.method(chat, 'postMessage', async options => ({ duplicate: false, message: { id: 'f'.repeat(24), kind: options.kind } }));
 
   const result = await service.runOutOfOfficeWorker({ now });
-  assert.deepEqual(result, { checked: 1, updated: 1, queued: 1, processed: 1 });
+  assert.deepEqual(result, { checked: 1, active: 1, updated: 1, due: 1, queued: 1, processed: 1 });
   assert.equal(queued.length, 1);
   assert.equal(storedJob.status, 'Completed');
   assert.equal(storedJob.sourceMessage, messageId);
@@ -309,7 +355,9 @@ test('REQ166 recovery retries an expired job lease with the same message ID and 
   t.mock.method(AdvisingMessage, 'findById', () => ({ select() { return this; }, lean: async () => sourceMessage }));
   t.mock.method(AdvisorAutoReplyJob, 'find', filter => ({
     select() { return this; }, sort() { return this; }, limit() { return this; },
-    lean: async () => filter.status === 'Pending' && storedJob.status === 'Pending' ? [{ _id: jobId }] : [{ conversation: conversationId }]
+    lean: async () => filter.nextAttemptAt
+      ? (storedJob.status === 'Pending' ? [{ _id: jobId }] : [])
+      : [{ conversation: conversationId }]
   }));
   t.mock.method(AdvisorAutoReplyJob, 'findOneAndUpdate', (filter, update) => {
     storedJob = { ...storedJob, ...update.$set, attempts: storedJob.attempts + 1 };
@@ -329,10 +377,41 @@ test('REQ166 recovery retries an expired job lease with the same message ID and 
   const post = t.mock.method(chat, 'postMessage', async options => ({ duplicate: true, message: { id: 'f'.repeat(24), kind: options.kind } }));
 
   const result = await service.runOutOfOfficeWorker({ now });
-  assert.deepEqual(result, { checked: 1, updated: 0, queued: 0, processed: 1 });
+  assert.deepEqual(result, { checked: 1, active: 1, updated: 0, due: 1, queued: 0, processed: 1 });
   assert.equal(post.mock.callCount(), 1);
   assert.equal(storedJob.status, 'Completed');
   assert.match(post.mock.calls[0].arguments[0].clientMessageId, /^ooo_[A-Za-z0-9_-]{40}$/);
+});
+
+test('REQ166 worker claims an existing due job before scanning for missing event jobs', async t => {
+  const now = new Date();
+  const config = activeConfig(new Date(now.getTime() - 60_000), new Date(now.getTime() + 3_600_000));
+  const jobId = '999999999999999999999999';
+  const pendingJob = { _id: jobId, config: config._id, advisor: advisorId, periodStartAt: config.startAt,
+    conversation: conversationId, sourceMessage: messageId, status: 'Pending', attempts: 0,
+    nextAttemptAt: new Date(now.getTime() - 1000) };
+  const pipeline = mockReplyPipeline(t, config, { initialJob: pendingJob });
+  t.mock.method(AdvisorOutOfOffice, 'find', () => ({ select() { return this; }, lean: async () => [config] }));
+  t.mock.method(AdvisorOutOfOffice, 'updateOne', async () => ({ modifiedCount: 0 }));
+  t.mock.method(AdvisorAutoReplyJob, 'updateMany', async () => ({ modifiedCount: 0 }));
+  t.mock.method(AdvisorAutoReplyJob, 'find', filter => ({
+    select() { return this; }, sort() { return this; }, limit() { return this; },
+    lean: async () => filter.status === 'Pending'
+      ? (pipeline.job.status === 'Pending' ? [{ _id: jobId }] : [])
+      : [{ conversation: conversationId }]
+  }));
+  t.mock.method(AdvisingConversation, 'find', () => ({
+    select() { return this; },
+    lean: async () => {
+      assert.equal(pipeline.job.status, 'Completed', 'due delivery finishes before the broad recovery scan');
+      return [{ _id: conversationId }];
+    }
+  }));
+  t.mock.method(AdvisingMessage, 'aggregate', async () => []);
+
+  const result = await service.runOutOfOfficeWorker({ now });
+  assert.deepEqual(result, { checked: 1, active: 1, updated: 0, due: 1, queued: 0, processed: 1 });
+  assert.equal(pipeline.post.mock.callCount(), 1);
 });
 
 test('REQ166 a disable racing with a pending delivery stops it at the final configuration check', async t => {

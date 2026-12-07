@@ -136,8 +136,10 @@ function autoReplyClientMessageId(config, conversationId) {
 }
 
 async function findActiveConfig(config, now) {
+  // Delivery passes an outbox job here. Its `_id` is the job ID; the OOO config ID is `config`.
+  const configId = config.config ?? config._id;
   return AdvisorOutOfOffice.findOne({
-    _id: config._id,
+    _id: configId,
     advisor: config.advisor,
     enabled: true,
     startAt: { $eq: config.periodStartAt ?? config.startAt, $lte: now },
@@ -302,11 +304,35 @@ async function handleIncomingMessage({ message, conversationId, senderId } = {})
   return processAutoReplyJob(job._id);
 }
 
+async function processDueAutoReplyJobs(configs, now) {
+  let due = 0;
+  let processed = 0;
+  for (const config of configs) {
+    const jobs = await AdvisorAutoReplyJob.find({
+      config: config._id, periodStartAt: config.startAt, status: 'Pending', nextAttemptAt: { $lte: now }
+    }).sort({ nextAttemptAt: 1, _id: 1 }).limit(JOB_BATCH_SIZE).select('_id').lean();
+    due += jobs.length;
+    for (const job of jobs) {
+      try {
+        const result = await processAutoReplyJob(job._id, { now });
+        if (result.sent || result.duplicate) processed++;
+        else {
+          console.info(`[REQ166] auto-reply job ${idOf(job._id)} skipped: ${result.reason}`);
+        }
+      } catch (error) {
+        console.error(`[REQ166] auto-reply job ${idOf(job._id)} failed:`, error.stack || error.message);
+      }
+    }
+  }
+  return { due, processed };
+}
+
 async function runOutOfOfficeWorker({ now = new Date() } = {}) {
   if (!(now instanceof Date) || Number.isNaN(now.getTime())) throw new Error('Invalid out-of-office worker time.');
   const configs = await AdvisorOutOfOffice.find({}).select('_id advisor enabled startAt endAt status').lean();
   let updated = 0;
   let queued = 0;
+  let due = 0;
   let processed = 0;
   for (const config of configs) {
     const status = stateFor(config, now);
@@ -329,21 +355,18 @@ async function runOutOfOfficeWorker({ now = new Date() } = {}) {
   });
 
   const activeConfigs = configs.filter(config => stateFor(config, now) === 'Active');
+  // Process already-durable work before the broader recovery scan. A large or slow
+  // conversation scan must not hold an existing due reply until after its period ends.
+  const firstPass = await processDueAutoReplyJobs(activeConfigs, now);
+  due += firstPass.due;
+  processed += firstPass.processed;
+  // Recovery only needs to enqueue messages whose in-memory event was missed. The
+  // second pass handles them now; live events still process immediately.
   for (const config of activeConfigs) queued += await recoverMissingAutoReplyJobs(config, now);
-  for (const config of activeConfigs) {
-    const jobs = await AdvisorAutoReplyJob.find({
-      config: config._id, periodStartAt: config.startAt, status: 'Pending', nextAttemptAt: { $lte: now }
-    }).sort({ nextAttemptAt: 1, _id: 1 }).limit(JOB_BATCH_SIZE).select('_id').lean();
-    for (const job of jobs) {
-      try {
-        const result = await processAutoReplyJob(job._id, { now });
-        if (result.sent || result.duplicate) processed++;
-      } catch (error) {
-        console.error('Advisor automatic response job failed:', error.message);
-      }
-    }
-  }
-  return { checked: configs.length, updated, queued, processed };
+  const recoveredPass = await processDueAutoReplyJobs(activeConfigs, now);
+  due += recoveredPass.due;
+  processed += recoveredPass.processed;
+  return { checked: configs.length, active: activeConfigs.length, updated, due, queued, processed };
 }
 
 function onMessageCreated(event) {

@@ -79,19 +79,26 @@ async function start() {
     setInterval(checkAnnouncements, 5 * 1000);
 
     let checkingOutOfOffice = false;
-    const checkOutOfOffice = async () => {
+    let lastOutOfOfficeLogAt = 0;
+    const checkOutOfOffice = async startup => {
         if (checkingOutOfOffice) return;
         checkingOutOfOffice = true;
         try {
-            await runOutOfOfficeWorker();
+        const result = await runOutOfOfficeWorker();
+        const now = Date.now();
+        if (startup || result.due || result.queued || result.processed || now - lastOutOfOfficeLogAt >= 60_000) {
+          console.info(`[REQ166] out-of-office worker ${startup ? 'startup' : 'recurring'} pass: ` +
+            `configs=${result.checked} active=${result.active} due=${result.due} recovered=${result.queued} delivered=${result.processed}`);
+          lastOutOfOfficeLogAt = now;
+        }
         } catch (error) {
-            console.error('Out-of-office schedule check failed:', error.message);
+        console.error('[REQ166] out-of-office worker pass failed:', error.stack || error.message);
         } finally {
             checkingOutOfOffice = false;
         }
     };
     // The period and state are stored in MongoDB; startup and recurring checks recover missed transitions.
-    await checkOutOfOffice();
+    await checkOutOfOffice(true);
     setInterval(checkOutOfOffice, 15 * 1000);
 
     const port = Number(process.env.PORT || 5000);

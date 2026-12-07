@@ -49,4 +49,11 @@ router.patch('/:id', async (req, res) => {
   res.json({ template: { id: String(template._id), title: template.title, body: template.body, createdAt: template.createdAt, updatedAt: template.updatedAt } });
 });
 
+router.delete('/:id', async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: 'Template not found.' });
+  const template = await ResponseTemplate.findOneAndDelete({ _id: req.params.id, advisor: req.user._id }).lean();
+  if (!template) return res.status(404).json({ message: 'Template not found.' });
+  res.set('Cache-Control', 'no-store').json({ message: 'Saved response template deleted.' });
+});
+
 module.exports = router;

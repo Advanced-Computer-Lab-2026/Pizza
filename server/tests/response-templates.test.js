@@ -107,6 +107,47 @@ test('REQ163 cannot read or edit another advisor’s template', async t => {
   assert.equal(findOneAndUpdate.mock.callCount(), 1);
 });
 
+test('REQ163 deletes only the selected template owned by the authenticated advisor', async t => {
+  const records = [record(templateId, advisorId), record(otherAdvisorId, otherAdvisorId, 'Other', 'Keep me')];
+  const remove = t.mock.method(ResponseTemplate, 'findOneAndDelete', filter => {
+    assert.deepEqual(filter, { _id: templateId, advisor: advisorId });
+    const index = records.findIndex(item => String(item._id) === filter._id && String(item.advisor) === filter.advisor);
+    const [deleted] = index < 0 ? [] : records.splice(index, 1);
+    return { lean: async () => deleted || null };
+  });
+  const { call } = await setup(t);
+  const response = await call(`/${templateId}`, { method: 'DELETE' });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { message: 'Saved response template deleted.' });
+  assert.equal(remove.mock.callCount(), 1);
+  assert.equal(records.length, 1);
+  assert.equal(records[0].title, 'Other');
+});
+
+test('REQ163 rejects invalid and foreign template delete IDs without deleting a record', async t => {
+  const remove = t.mock.method(ResponseTemplate, 'findOneAndDelete', filter => {
+    assert.deepEqual(filter, { _id: templateId, advisor: advisorId });
+    return { lean: async () => null };
+  });
+  const { call } = await setup(t);
+  const invalid = await call('/not-an-object-id', { method: 'DELETE' });
+  assert.equal(invalid.status, 404);
+  assert.deepEqual(await invalid.json(), { message: 'Template not found.' });
+  const foreign = await call(`/${templateId}`, { method: 'DELETE' });
+  assert.equal(foreign.status, 404);
+  assert.deepEqual(await foreign.json(), { message: 'Template not found.' });
+  assert.equal(remove.mock.callCount(), 1, 'only a valid, owner-scoped delete reaches the database');
+});
+
+test('REQ163 returns a safe server error when template deletion fails', async t => {
+  const remove = t.mock.method(ResponseTemplate, 'findOneAndDelete', () => { throw new Error('database details must not leak'); });
+  const { call } = await setup(t);
+  const response = await call(`/${templateId}`, { method: 'DELETE' });
+  assert.equal(response.status, 500);
+  assert.deepEqual(await response.json(), { message: 'Something went wrong. Please try again.' });
+  assert.equal(remove.mock.callCount(), 1);
+});
+
 test('REQ163 requires a signed-in active advisor currently in the advising system', async t => {
   for (const user of [
     userFor('Student'),
@@ -116,17 +157,23 @@ test('REQ163 requires a signed-in active advisor currently in the advising syste
   ]) {
     await t.test(`${user.role}/${user.accountStatus}/${user.inAdvisingSystem}`, async t2 => {
       const find = t2.mock.method(ResponseTemplate, 'find', () => { throw new Error('unauthorized read'); });
+      const remove = t2.mock.method(ResponseTemplate, 'findOneAndDelete', () => { throw new Error('unauthorized delete'); });
       const { call } = await setup(t2, user);
       const expectedStatus = user.role === 'Advisor' ? 401 : 403;
       assert.equal((await call('/')).status, expectedStatus);
       assert.equal((await call('/', { method: 'POST', body: { title: 'Title', body: 'Body' } })).status, expectedStatus);
+      assert.equal((await call(`/${templateId}`, { method: 'DELETE' })).status, expectedStatus);
       assert.equal(find.mock.callCount(), 0);
+      assert.equal(remove.mock.callCount(), 0);
     });
   }
   await t.test('anonymous users are rejected by authentication', async t2 => {
     const find = t2.mock.method(ResponseTemplate, 'find', () => { throw new Error('unauthenticated read'); });
+    const remove = t2.mock.method(ResponseTemplate, 'findOneAndDelete', () => { throw new Error('unauthenticated delete'); });
     const { call } = await setup(t2);
     assert.equal((await call('/', { loggedIn: false })).status, 401);
+    assert.equal((await call(`/${templateId}`, { method: 'DELETE', loggedIn: false })).status, 401);
     assert.equal(find.mock.callCount(), 0);
+    assert.equal(remove.mock.callCount(), 0);
   });
 });

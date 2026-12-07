@@ -9,7 +9,8 @@ import {
 import ActionButton from './ui/ActionButton';
 import Icon from './ui/Icon';
 import LoadingIndicator from './ui/LoadingIndicator';
-import { showToast } from './ui/feedback';
+import { askToConfirm, showToast } from './ui/feedback';
+import { deleteSavedResponseTemplate } from './responseTemplateActions';
 // REQ 159-161 (Zeyad): live record/schedule cards and request-specific discussion threads.
 import { applyThreadRead, findOpenThread, isCardMessage } from './chatContext';
 import { RecordCard, SchedulePreviewDialog, SharePicker } from './ChatContextUI';
@@ -88,6 +89,7 @@ export default function ChatConversation({ conversation, viewer, socket, connect
   const [templateForm, setTemplateForm] = useState(null);
   const [templateError, setTemplateError] = useState('');
   const [templateSaving, setTemplateSaving] = useState(false);
+  const [templateDeleting, setTemplateDeleting] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
   const listRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -461,6 +463,31 @@ export default function ChatConversation({ conversation, viewer, socket, connect
     }
   }
 
+  async function deleteTemplate(template) {
+    if (templateSaving || templateDeleting) return;
+    setTemplateDeleting(template.id);
+    setTemplateError('');
+    try {
+      await deleteSavedResponseTemplate(template, {
+        confirmDelete: item => askToConfirm(`Delete “${item.title}”? This cannot be undone.`, {
+          title: 'Delete saved response?', destructive: true, confirmLabel: 'Delete template'
+        }),
+        deleteRequest: id => api(`/advising-chat/templates/${id}`, { method: 'DELETE', notify: false }),
+        removeTemplate: id => {
+          setTemplates(current => current.filter(item => item.id !== id));
+          if (templateForm?.id === id) setTemplateForm(null);
+        },
+        onSuccess: () => showToast('Saved response template deleted.'),
+        onError: message => {
+          setTemplateError(message);
+          showToast(message, 'error');
+        }
+      });
+    } finally {
+      setTemplateDeleting(null);
+    }
+  }
+
   return <section className="chat-conversation" data-drawer={Boolean(panel)} aria-label={`Conversation with ${counterpart.fullName}`}>
     <header className="chat-conversation-header">
       {onBack && <ActionButton type="button" className="secondary chat-back" icon="arrow" aria-label="Back to inbox" title="Back to inbox" onClick={onBack}><span className="chat-back-label">Back to inbox</span></ActionButton>}
@@ -571,9 +598,9 @@ export default function ChatConversation({ conversation, viewer, socket, connect
       </p>
     </form>
 
-    {templatesOpen && <div className="chat-template-panel" role="dialog" aria-label="Saved response templates" aria-busy={templatesLoading || templateSaving}>
+    {templatesOpen && <div className="chat-template-panel" role="dialog" aria-label="Saved response templates" aria-busy={templatesLoading || templateSaving || Boolean(templateDeleting)}>
       <div className="chat-template-header"><strong>Saved responses</strong>
-        <button type="button" className="chat-link-button" disabled={templatesLoading || templateSaving} onClick={() => { setTemplateForm({ title: '', body: '' }); setTemplateError(''); }}>New template</button>
+        <button type="button" className="chat-link-button" disabled={templatesLoading || templateSaving || Boolean(templateDeleting)} onClick={() => { setTemplateForm({ title: '', body: '' }); setTemplateError(''); }}>New template</button>
         <button type="button" className="chat-icon-button" aria-label="Close templates" onClick={() => { setTemplatesOpen(false); setTemplateForm(null); }}>×</button>
       </div>
       {templateError && <p className="alert error" role="alert">{templateError}</p>}
@@ -584,8 +611,11 @@ export default function ChatConversation({ conversation, viewer, socket, connect
       </div> : templatesLoading ? <p className="chat-template-empty" role="status">Loading saved responses…</p>
         : templates.length ? <ul className="chat-template-list">{templates.map(template => <li key={template.id}>
           <div><strong>{template.title}</strong><p>{template.body}</p></div>
-          <button type="button" className="chat-link-button" disabled={templateSaving} onClick={() => insertTemplate(template)}>Insert</button>
-          <button type="button" className="chat-link-button" disabled={templateSaving} onClick={() => { setTemplateForm({ ...template }); setTemplateError(''); }}>Edit</button>
+          <button type="button" className="chat-link-button" disabled={templateSaving || Boolean(templateDeleting)} onClick={() => insertTemplate(template)}>Insert</button>
+          <button type="button" className="chat-link-button" disabled={templateSaving || Boolean(templateDeleting)} onClick={() => { setTemplateForm({ ...template }); setTemplateError(''); }}>Edit</button>
+          <button type="button" className="chat-link-button chat-template-delete" disabled={templateSaving || Boolean(templateDeleting)} onClick={() => deleteTemplate(template)}>
+            {templateDeleting === template.id ? 'Deleting…' : 'Delete'}
+          </button>
         </li>)}</ul> : !templateError && <p className="chat-template-empty">No saved responses yet.</p>}
     </div>}
 
