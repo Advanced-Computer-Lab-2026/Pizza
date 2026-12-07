@@ -13,8 +13,11 @@ const PaymentTransaction = require('../models/PaymentTransaction');
 const DeferredCharge = require('../models/DeferredCharge');
 const Announcement = require('../models/Announcement');
 const AnnouncementReceipt = require('../models/AnnouncementReceipt');
+const AdvisingMessage = require('../models/AdvisingMessage');
+const AdvisingConversation = require('../models/AdvisingConversation');
 const service = require('../services/advisingAnnouncements');
 const chat = require('../services/advisingChat');
+const chatRealtime = require('../services/advisingChatRealtime');
 const createApp = require('../app');
 
 const advisorId = 'aaaaaaaaaaaaaaaaaaaaaaaa';
@@ -140,6 +143,7 @@ test('REQ164 announcement lists are scoped to the advisor and never expose recip
       scheduledAt: new Date(), status: 'Completed'
     }] };
   });
+  t.mock.method(AnnouncementReceipt, 'find', () => ({ select() { return this; }, lean: async () => [] }));
   t.mock.method(AnnouncementReceipt, 'aggregate', async () => []);
   const { call } = await setup(t, secondAdvisor);
   const response = await call('/');
@@ -172,6 +176,141 @@ test('REQ164 inactive advisors cannot create, preview, list, or cancel announcem
     ['/audience-preview', {}], ['/', {}], ['/', { method: 'POST', body: { title: 'T', body: 'B' } }],
     [`/${announcementId}/cancel`, { method: 'POST' }]
   ]) assert.ok([401, 403].includes((await call(request[0], request[1])).status));
+});
+
+test('REQ165 delivery and read totals are calculated from persisted receipt status/readAt', async t => {
+  t.mock.method(AnnouncementReceipt, 'aggregate', async pipeline => {
+    assert.deepEqual(pipeline[0], { $match: { announcement: { $in: [announcementId] } } });
+    return [
+      { _id: { announcement: announcementId, status: 'Delivered' }, count: 2, readCount: 1 },
+      { _id: { announcement: announcementId, status: 'Failed' }, count: 1, readCount: 0 },
+      { _id: { announcement: announcementId, status: 'Skipped' }, count: 2, readCount: 0 },
+      { _id: { announcement: announcementId, status: 'Pending' }, count: 1, readCount: 0 },
+      { _id: { announcement: announcementId, status: 'Sending' }, count: 1, readCount: 0 }
+    ];
+  });
+  const counts = await service.receiptCounts([announcementId]);
+  const view = service.announcementView({ _id: announcementId, title: 'News', body: 'Info', status: 'Processing' }, counts.get(announcementId));
+  assert.equal(view.recipientCount, 7);
+  assert.equal(view.deliveredCount, 2);
+  assert.equal(view.readCount, 1);
+  assert.equal(view.unreadCount, 1);
+  assert.equal(view.failedCount, 1);
+  assert.equal(view.skippedCount, 2);
+  assert.equal(view.pendingCount, 2);
+});
+
+test('REQ165 persists a recipient read once from the existing messages:read event and sends owner-only live counts', async t => {
+  const messageId = 'eeeeeeeeeeeeeeeeeeeeeeee';
+  const conversationId = 'ffffffffffffffffffffffff';
+  const readAt = new Date('2026-12-07T12:00:00.000Z');
+  const receiptId = '999999999999999999999999';
+  let persistedReadAt = null;
+  const announcement = { _id: announcementId, advisor: advisorId, title: 'News', body: 'Info', status: 'Completed' };
+  t.mock.method(AdvisingMessage, 'find', filter => {
+    assert.deepEqual(filter, { conversation: conversationId, senderRole: 'Advisor', _id: { $lte: messageId }, readAt });
+    return { select() { return this; }, lean: async () => [{ _id: messageId, readAt }] };
+  });
+  t.mock.method(AnnouncementReceipt, 'find', filter => {
+    assert.deepEqual(filter, { studentUser: studentId, status: 'Delivered', readAt: null, message: { $in: [messageId] } });
+    return { select() { return this; }, lean: async () => persistedReadAt ? [] : [
+      { _id: receiptId, announcement: announcementId, message: messageId }
+    ] };
+  });
+  const bulkWrite = t.mock.method(AnnouncementReceipt, 'bulkWrite', async operations => {
+    assert.deepEqual(operations[0].updateOne.filter, { _id: receiptId, status: 'Delivered', readAt: null });
+    assert.deepEqual(operations[0].updateOne.update, { $set: { readAt } });
+    if (persistedReadAt) return { modifiedCount: 0 };
+    persistedReadAt = readAt;
+    return { modifiedCount: 1 };
+  });
+  t.mock.method(Announcement, 'find', filter => {
+    assert.deepEqual(filter, { _id: { $in: [announcementId] } });
+    return { select() { return this; }, lean: async () => [announcement] };
+  });
+  t.mock.method(AnnouncementReceipt, 'aggregate', async () => [{
+    _id: { announcement: announcementId, status: 'Delivered' }, count: 1, readCount: persistedReadAt ? 1 : 0
+  }]);
+  let resolveLiveUpdate;
+  const liveUpdate = new Promise(resolve => { resolveLiveUpdate = resolve; });
+  const emit = t.mock.method(chatRealtime, 'emitToUser', (...args) => resolveLiveUpdate(args));
+  assert.ok(chat.advisingChatEvents.listenerCount('messages:read') > 0, 'Req 165 subscribes to the existing read event');
+  const readEvent = { conversationId, readerId: studentId, upToMessageId: messageId, readAt, participants: [studentId, advisorId] };
+  chat.advisingChatEvents.emit('messages:read', readEvent);
+  const liveArgs = await liveUpdate;
+  assert.equal(persistedReadAt, readAt);
+  assert.equal(await service.recordAnnouncementReads(readEvent), 0, 'duplicate read event does not update the receipt again');
+  assert.equal(bulkWrite.mock.callCount(), 1);
+  assert.equal(emit.mock.callCount(), 1);
+  assert.equal(String(liveArgs[0]), advisorId);
+  assert.equal(liveArgs[1], 'announcement:updated');
+  assert.equal(liveArgs[2].announcement.readCount, 1);
+  assert.equal(liveArgs[2].announcement.unreadCount, 0);
+  assert.equal(JSON.stringify(liveArgs[2]).includes(studentId), false);
+});
+
+test('REQ165 reconciles a persisted chat read if the read-event handler was interrupted', async t => {
+  const messageId = 'eeeeeeeeeeeeeeeeeeeeeeee';
+  const conversationId = 'ffffffffffffffffffffffff';
+  const receiptId = '999999999999999999999999';
+  const readAt = new Date('2026-12-07T12:00:00.000Z');
+  const announcement = { _id: announcementId, advisor: advisorId, title: 'News', body: 'Info', status: 'Completed' };
+  const message = { _id: messageId, sender: advisorId, conversation: conversationId, readAt };
+  t.mock.method(Announcement, 'find', filter => filter.advisor ? ({
+    sort() { return this; }, limit() { return this; }, lean: async () => [announcement]
+  }) : ({ select() { return this; }, lean: async () => [announcement] }));
+  t.mock.method(AnnouncementReceipt, 'find', filter => {
+    assert.deepEqual(filter, { announcement: { $in: [announcementId] }, status: 'Delivered', readAt: null, message: { $ne: null } });
+    return { select(fields) { assert.equal(fields, '_id announcement studentProfile studentUser message'); return this; },
+      lean: async () => [{ _id: receiptId, announcement: announcementId, studentProfile: profileId, studentUser: studentId, message: messageId }] };
+  });
+  t.mock.method(AdvisingMessage, 'find', filter => {
+    assert.deepEqual(filter, { _id: { $in: [messageId] }, senderRole: 'Advisor', readAt: { $ne: null } });
+    return { select() { return this; }, lean: async () => [message] };
+  });
+  t.mock.method(AdvisingConversation, 'find', filter => {
+    assert.deepEqual(filter, { _id: { $in: [conversationId] } });
+    return { select() { return this; }, lean: async () => [{
+      _id: conversationId, student: profileId, studentUser: studentId, advisor: advisorId
+    }] };
+  });
+  const bulkWrite = t.mock.method(AnnouncementReceipt, 'bulkWrite', async operations => {
+    assert.deepEqual(operations[0].updateOne, {
+      filter: { _id: receiptId, status: 'Delivered', readAt: null }, update: { $set: { readAt } }
+    });
+    return { modifiedCount: 1 };
+  });
+  t.mock.method(AnnouncementReceipt, 'aggregate', async () => [{
+    _id: { announcement: announcementId, status: 'Delivered' }, count: 1, readCount: 1
+  }]);
+  const [item] = (await service.listAnnouncements(advisor)).announcements;
+  assert.equal(item.readCount, 1);
+  assert.equal(bulkWrite.mock.callCount(), 1);
+});
+
+test('REQ165 reconciliation rejects a receipt linked to a message from another conversation recipient', async t => {
+  const messageId = 'eeeeeeeeeeeeeeeeeeeeeeee';
+  const conversationId = 'ffffffffffffffffffffffff';
+  const receiptId = '999999999999999999999999';
+  const readAt = new Date('2026-12-07T12:00:00.000Z');
+  const announcement = { _id: announcementId, advisor: advisorId, title: 'News', body: 'Info', status: 'Completed' };
+  t.mock.method(Announcement, 'find', filter => filter.advisor ? ({
+    sort() { return this; }, limit() { return this; }, lean: async () => [announcement]
+  }) : ({ select() { return this; }, lean: async () => [announcement] }));
+  t.mock.method(AnnouncementReceipt, 'find', () => ({ select() { return this; }, lean: async () => [{
+    _id: receiptId, announcement: announcementId, studentProfile: profileId, studentUser: studentId, message: messageId
+  }] }));
+  t.mock.method(AdvisingMessage, 'find', () => ({ select() { return this; }, lean: async () => [{
+    _id: messageId, sender: advisorId, conversation: conversationId, readAt
+  }] }));
+  t.mock.method(AdvisingConversation, 'find', () => ({ select() { return this; }, lean: async () => [{
+    _id: conversationId, student: profileId, studentUser: '777777777777777777777777', advisor: advisorId
+  }] }));
+  const bulkWrite = t.mock.method(AnnouncementReceipt, 'bulkWrite', async () => ({ modifiedCount: 1 }));
+  t.mock.method(AnnouncementReceipt, 'aggregate', async () => []);
+  const [item] = (await service.listAnnouncements(advisor)).announcements;
+  assert.equal(item.readCount, 0);
+  assert.equal(bulkWrite.mock.callCount(), 0);
 });
 
 async function setupWorker(t, { eligible = true, failDelivery = false, failDeliveredReceiptOnce = false,
@@ -235,6 +374,7 @@ async function setupWorker(t, { eligible = true, failDelivery = false, failDeliv
   t.mock.method(StudentProfile, 'find', () => ({ select() { return this; }, populate() { return this; }, lean: async () => eligible ? [
     { _id: profileId, user: { _id: studentId, role: 'Student', accountStatus: studentActive ? 'Active' : 'Inactive' } }
   ] : [] }));
+  t.mock.method(AdvisingMessage, 'findById', () => ({ select() { return this; }, lean: async () => null }));
   const opened = t.mock.method(chat, 'openConversation', async () => {
     if (failDelivery) throw new Error('temporary delivery failure');
     return { conversation: { id: 'conversation-id' } };

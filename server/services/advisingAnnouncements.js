@@ -8,9 +8,11 @@ const DeferredCharge = require('../models/DeferredCharge');
 const { ExtraHourRequest } = require('../models/Request');
 const Announcement = require('../models/Announcement');
 const AnnouncementReceipt = require('../models/AnnouncementReceipt');
+const AdvisingMessage = require('../models/AdvisingMessage');
+const AdvisingConversation = require('../models/AdvisingConversation');
 const transaction = require('./transactions');
 const chat = require('./advisingChat');
-const { emitToUser } = require('./advisingChatRealtime');
+const chatRealtime = require('./advisingChatRealtime');
 const { getCurrentTerm } = require('../utils/currentTerm');
 
 const TITLE_MAX = 120;
@@ -141,12 +143,15 @@ async function resolveTerm(criteria) {
 }
 
 function announcementView(announcement, counts = {}) {
+  const deliveredCount = counts.Delivered || 0;
+  const readCount = counts.readCount || 0;
   return {
     id: idOf(announcement._id), title: announcement.title, body: announcement.body,
     criteria: announcement.criteria, termId: announcement.term ? idOf(announcement.term) : null,
     scheduledAt: announcement.scheduledAt, status: announcement.status,
     createdAt: announcement.createdAt, completedAt: announcement.completedAt,
-    recipientCount: counts.total || 0, deliveredCount: counts.Delivered || 0,
+    recipientCount: counts.total || 0, deliveredCount,
+    readCount, unreadCount: Math.max(deliveredCount - readCount, 0),
     skippedCount: counts.Skipped || 0, pendingCount: (counts.Pending || 0) + (counts.Sending || 0),
     failedCount: counts.Failed || 0
   };
@@ -156,17 +161,117 @@ async function receiptCounts(announcementIds) {
   if (!announcementIds.length) return new Map();
   const rows = await AnnouncementReceipt.aggregate([
     { $match: { announcement: { $in: announcementIds } } },
-    { $group: { _id: { announcement: '$announcement', status: '$status' }, count: { $sum: 1 } } }
+    { $group: {
+      _id: { announcement: '$announcement', status: '$status' },
+      count: { $sum: 1 },
+      readCount: { $sum: { $cond: [{ $and: [
+        { $eq: ['$status', 'Delivered'] },
+        { $ne: [{ $ifNull: ['$readAt', null] }, null] }
+      ] }, 1, 0] } }
+    } }
   ]);
   const counts = new Map();
   for (const row of rows) {
     const key = idOf(row._id.announcement);
     if (!counts.has(key)) counts.set(key, {});
     counts.get(key)[row._id.status] = row.count;
+    counts.get(key).readCount = (counts.get(key).readCount || 0) + row.readCount;
   }
-  for (const [key, value] of counts) value.total = Object.values(value).reduce((sum, count) => sum + count, 0);
+  for (const [, value] of counts) {
+    value.total = Object.entries(value).filter(([name]) => name !== 'readCount').reduce((sum, [, count]) => sum + count, 0);
+  }
   return counts;
 }
+
+async function persistReadReceipts(receipts, messages) {
+  if (!receipts.length || !messages.length) return 0;
+  const readAtByMessage = new Map(messages.map(message => [idOf(message._id), message.readAt]));
+  const writes = receipts.filter(receipt => readAtByMessage.has(idOf(receipt.message))).map(receipt => ({ updateOne: {
+    filter: { _id: receipt._id, status: 'Delivered', readAt: null },
+    update: { $set: { readAt: readAtByMessage.get(idOf(receipt.message)) } }
+  } }));
+  if (!writes.length) return 0;
+  const result = await AnnouncementReceipt.bulkWrite(writes, { ordered: false });
+  return result.modifiedCount || 0;
+}
+
+async function emitAnnouncementCounts(announcementIds) {
+  const ids = [...new Map(announcementIds.map(id => [idOf(id), id])).values()];
+  if (!ids.length) return;
+  const [announcements, counts] = await Promise.all([
+    Announcement.find({ _id: { $in: ids } })
+      .select('advisor title body criteria term scheduledAt status createdAt completedAt').lean(),
+    receiptCounts(ids)
+  ]);
+  for (const announcement of announcements) {
+    chatRealtime.emitToUser(announcement.advisor, 'announcement:updated', {
+      announcement: announcementView(announcement, counts.get(idOf(announcement._id)))
+    });
+  }
+}
+
+// Repairs the small gap between chat's durable message.readAt update and this
+// feature's receipt update if the process stops before handling messages:read.
+async function reconcileAnnouncementReads(announcementIds) {
+  if (!announcementIds.length) return 0;
+  const receipts = await AnnouncementReceipt.find({
+    announcement: { $in: announcementIds }, status: 'Delivered', readAt: null, message: { $ne: null }
+  }).select('_id announcement studentProfile studentUser message').lean();
+  if (!receipts.length) return 0;
+  const [announcements, messages] = await Promise.all([
+    Announcement.find({ _id: { $in: announcementIds } }).select('_id advisor').lean(),
+    AdvisingMessage.find({
+      _id: { $in: receipts.map(receipt => receipt.message) }, senderRole: 'Advisor', readAt: { $ne: null }
+    }).select('_id sender conversation readAt').lean()
+  ]);
+  if (!messages.length) return 0;
+  const conversations = await AdvisingConversation.find({
+    _id: { $in: messages.map(message => message.conversation) }
+  }).select('_id student studentUser advisor').lean();
+  const announcementById = new Map(announcements.map(item => [idOf(item._id), item]));
+  const messageById = new Map(messages.map(message => [idOf(message._id), message]));
+  const conversationById = new Map(conversations.map(conversation => [idOf(conversation._id), conversation]));
+  const exactReceipts = receipts.filter(receipt => {
+    const announcement = announcementById.get(idOf(receipt.announcement));
+    const message = messageById.get(idOf(receipt.message));
+    const conversation = message && conversationById.get(idOf(message.conversation));
+    return announcement && message && conversation &&
+      sameId(conversation.advisor, announcement.advisor) &&
+      sameId(message.sender, announcement.advisor) &&
+      sameId(conversation.student, receipt.studentProfile) &&
+      sameId(conversation.studentUser, receipt.studentUser);
+  });
+  return persistReadReceipts(exactReceipts, messages);
+}
+
+// REQ 165: the chat engine persists message readAt, then emits messages:read.
+// Match those message IDs and only transition unread Delivered receipts, so a
+// retry or duplicate event cannot inflate the persisted read count.
+async function recordAnnouncementReads({ conversationId, readerId, upToMessageId, readAt } = {}) {
+  if (![conversationId, readerId, upToMessageId].every(mongoose.isValidObjectId) ||
+    !(readAt instanceof Date) || Number.isNaN(readAt.getTime())) return 0;
+
+  const messages = await AdvisingMessage.find({
+    conversation: conversationId, senderRole: 'Advisor', _id: { $lte: upToMessageId }, readAt
+  }).select('_id readAt').lean();
+  if (!messages.length) return 0;
+
+  const receipts = await AnnouncementReceipt.find({
+    studentUser: readerId, status: 'Delivered', readAt: null, message: { $in: messages.map(message => message._id) }
+  }).select('_id announcement message').lean();
+  if (!receipts.length) return 0;
+
+  const updated = await persistReadReceipts(receipts, messages);
+  if (!updated) return 0;
+  await emitAnnouncementCounts(receipts.map(receipt => receipt.announcement));
+  return updated;
+}
+
+chat.advisingChatEvents.on('messages:read', payload => {
+  recordAnnouncementReads(payload).catch(error => {
+    console.error('Announcement read receipt update failed:', error.message);
+  });
+});
 
 async function previewAudience(user, criteriaInput) {
   requireAdvisor(user);
@@ -202,6 +307,8 @@ async function createAnnouncement(user, input, { now = new Date() } = {}) {
 async function listAnnouncements(user) {
   requireAdvisor(user);
   const announcements = await Announcement.find({ advisor: user._id }).sort({ createdAt: -1, _id: -1 }).limit(100).lean();
+  try { await reconcileAnnouncementReads(announcements.map(item => item._id)); }
+  catch (error) { console.error('Announcement read receipt reconciliation failed:', error.message); }
   const counts = await receiptCounts(announcements.map(item => item._id));
   return { announcements: announcements.map(item => announcementView(item, counts.get(idOf(item._id)))) };
 }
@@ -296,6 +403,18 @@ async function deliverReceipt(announcement, receipt, now) {
       clientMessageId: clientMessageIdFor(announcement._id, receipt.studentProfile)
     });
     await setReceiptStatus(receipt, { status: 'Delivered', message: result.message.id, deliveredAt: result.message.createdAt || now });
+    // A recipient can read the newly broadcast message before this delivery
+    // worker records its receipt. Recheck the persisted chat readAt afterward
+    // to close that race without changing the shared messaging engine.
+    try {
+      const savedMessage = await AdvisingMessage.findById(result.message.id).select('readAt').lean();
+      if (savedMessage?.readAt) await recordAnnouncementReads({
+        conversationId: context.conversation._id, readerId: receipt.studentUser,
+        upToMessageId: result.message.id, readAt: savedMessage.readAt
+      });
+    } catch (error) {
+      console.error('Announcement read receipt update failed:', error.message);
+    }
     return 'Delivered';
   } catch (error) {
     if ([403, 404, 409].includes(error.status)) {
@@ -350,7 +469,7 @@ async function runAnnouncementWorker({ now = new Date() } = {}) {
     }
     const finished = await finishAnnouncement(announcement);
     const counts = await receiptCounts([announcement._id]);
-    emitToUser(announcement.advisor, 'announcement:updated', {
+    chatRealtime.emitToUser(announcement.advisor, 'announcement:updated', {
       announcement: announcementView(finished || announcement, counts.get(idOf(announcement._id)))
     });
     return { claimed: true, announcementId: idOf(announcement._id), status: finished?.status || 'Processing', delivered, skipped, failed };
@@ -366,5 +485,5 @@ async function runAnnouncementWorker({ now = new Date() } = {}) {
 module.exports = {
   AnnouncementError, TITLE_MAX, BODY_MAX, MAX_ATTEMPTS, normalizeCriteria, validateAnnouncementInput,
   matchesCriteria, eligibleProfiles, previewAudience, createAnnouncement, listAnnouncements,
-  cancelAnnouncement, announcementView, receiptCounts, clientMessageIdFor, runAnnouncementWorker
+  cancelAnnouncement, announcementView, receiptCounts, recordAnnouncementReads, clientMessageIdFor, runAnnouncementWorker
 };

@@ -19,5 +19,6 @@ const AnnouncementReceiptSchema = new mongoose.Schema({
 AnnouncementReceiptSchema.index({ announcement: 1, studentProfile: 1 }, { unique: true, name: 'one_announcement_receipt_per_student' });
 AnnouncementReceiptSchema.index({ announcement: 1, status: 1, nextAttemptAt: 1 });
 AnnouncementReceiptSchema.index({ announcement: 1, claimUntil: 1 });
+AnnouncementReceiptSchema.index({ studentUser: 1, status: 1, readAt: 1, message: 1 });
 
 module.exports = mongoose.model('AnnouncementReceipt', AnnouncementReceiptSchema);
