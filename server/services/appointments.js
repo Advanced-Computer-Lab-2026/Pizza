@@ -7,6 +7,7 @@ const StudentProfile = require('../models/StudentProfile');
 const User = require('../models/User');
 const { APPOINTMENT_STATUSES, APPOINTMENT_PURPOSES, BLOCKING_APPOINTMENT_STATUSES } = require('../models/appointmentContract');
 const transaction = require('./transactions');
+const { queueAppointmentChange, queueCalendarRemoval } = require('./appointmentNotifications');
 
 const AcademicHistory = require('../models/AcademicHistory');
 const { Request } = require('../models/Request');
@@ -248,6 +249,7 @@ async function bookingContext(userId, startAt, purpose) {
       policySnapshot: { version: policy.version, minimumBookingNoticeMinutes: policy.bookingNotice.minimumLeadTimeMinutes }
     });
     await appointment.save({ session });
+    await queueAppointmentChange(appointment, userId, session, 'Confirmation');
     return appointment;
   });
 }
@@ -284,7 +286,11 @@ async function listMyAppointments(userId) {
     cancelledAt: appointment.cancelledAt ? new Date(appointment.cancelledAt).toISOString() : null,
     rescheduledAt: appointment.rescheduledAt ? new Date(appointment.rescheduledAt).toISOString() : null,
     rescheduledTo: appointment.rescheduledTo ? idOf(appointment.rescheduledTo) : null,
-    rescheduledFrom: appointment.rescheduledFrom ? idOf(appointment.rescheduledFrom) : null
+    rescheduledFrom: appointment.rescheduledFrom ? idOf(appointment.rescheduledFrom) : null,
+    calendarSync: {
+      status: appointment.calendarSync?.status || 'Pending',
+      syncedAt: appointment.calendarSync?.syncedAt || null
+    }
   }));
 }
 
@@ -334,13 +340,15 @@ async function cancelAppointment(userId, appointmentId, body = {}) {
     enforceCancellationNotice(appointment, policy, now);
     const result = await Appointment.updateOne(
       { _id: appointment._id, student: student._id, status: APPOINTMENT_STATUSES.BOOKED },
-      { $set: { status: APPOINTMENT_STATUSES.CANCELLED, cancelledAt: now, cancelledBy: userId }, $inc: { __v: 1 } },
+      { $set: { status: APPOINTMENT_STATUSES.CANCELLED, cancelledAt: now, cancelledBy: userId,
+        'calendarSync.status': 'Pending' }, $inc: { __v: 1 } },
       { session }
     );
     if (!result.matchedCount) fail('This appointment is no longer cancellable.', 409);
     appointment.status = APPOINTMENT_STATUSES.CANCELLED;
     appointment.cancelledAt = now;
     appointment.cancelledBy = userId;
+    await queueAppointmentChange(appointment, userId, session, 'Cancellation');
     return appointment;
   });
 }
@@ -423,7 +431,8 @@ async function rescheduleAppointment(userId, appointmentId, body) {
 
     const update = await Appointment.updateOne(
       { _id: appointment._id, student: student._id, status: APPOINTMENT_STATUSES.BOOKED },
-      { $set: { status: APPOINTMENT_STATUSES.RESCHEDULED, rescheduledAt: now, rescheduledBy: userId, rescheduledTo: replacement._id }, $inc: { __v: 1 } },
+      { $set: { status: APPOINTMENT_STATUSES.RESCHEDULED, rescheduledAt: now, rescheduledBy: userId, rescheduledTo: replacement._id,
+        'calendarSync.status': 'Pending' }, $inc: { __v: 1 } },
       { session }
     );
     if (!update.matchedCount) fail('This appointment was changed by another request. Reload and try again.', 409);
@@ -431,6 +440,8 @@ async function rescheduleAppointment(userId, appointmentId, body) {
     appointment.rescheduledAt = now;
     appointment.rescheduledBy = userId;
     appointment.rescheduledTo = replacement._id;
+    await queueCalendarRemoval(appointment, userId, session);
+    await queueAppointmentChange(replacement, userId, session, 'Reschedule');
     return { appointment, replacement };
   });
 }

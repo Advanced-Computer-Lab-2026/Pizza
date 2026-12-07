@@ -98,6 +98,14 @@ const AppointmentSchema = new mongoose.Schema({
     }
   },
 
+  // REQ 150: Safe delivery status; OAuth credentials stay in CalendarIntegration.
+  calendarSync: {
+    status: { type: String, enum: ['Pending', 'Synced', 'Failed', 'NotConnected'], default: 'Pending' },
+    lastAttemptAt: Date,
+    syncedAt: Date,
+    errorCode: String
+  },
+
   // REQ 151: Advisor's private consultation notes.
   // select: false prevents these notes from being included
   // in normal Appointment queries by default.

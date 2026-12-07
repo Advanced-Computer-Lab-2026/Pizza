@@ -72,7 +72,7 @@ async function main() {
     assert.equal(capturedBody.blockedPeriods[0].startAt, '2027-01-11T08:00:00.000Z');
     assert.equal(capturedBody.blockedPeriods[0].endAt, '2027-01-11T10:00:00.000Z');
     releaseSave();
-    await page.getByRole('status').filter({ hasText: 'Availability saved.' }).waitFor();
+    await page.locator('.advisor-availability').getByRole('status').filter({ hasText: 'Availability saved.' }).waitFor();
     assert.equal(await page.locator('input[name="timeZone"]').inputValue(), 'Africa/Cairo');
     assert.equal(await page.getByLabel('Blocked period 1 start UTC').inputValue(), '2027-01-11T08:00');
     assert.equal(await page.getByLabel('Window 1 start time').isDisabled(), false);
@@ -82,7 +82,7 @@ async function main() {
     await page.getByRole('button', { name: 'Save availability', exact: true }).click();
     await saveStarted;
     releaseSave();
-    await page.getByRole('alert').filter({ hasText: 'Availability validation failed.' }).waitFor();
+    await page.locator('.advisor-availability').getByRole('alert').filter({ hasText: 'Availability validation failed.' }).waitFor();
     assert.equal(await page.locator('input[name="timeZone"]').inputValue(), 'Africa/Cairo');
     assert.equal(await page.getByLabel('Window 1 start time').inputValue(), '09:00');
     assert.deepEqual(errors, []);

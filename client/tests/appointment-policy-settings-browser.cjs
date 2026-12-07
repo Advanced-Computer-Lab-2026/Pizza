@@ -12,6 +12,7 @@ async function main() {
     let firstReadStartedResolve;
     const firstReadStarted = new Promise(resolve => { firstReadStartedResolve = resolve; });
     let readCount = 0;
+    let failLoad = true;
     let saveCount = 0;
     let failSave = false;
     let savedBody;
@@ -25,7 +26,7 @@ async function main() {
       if (path === '/notifications') return route.fulfill({ json: { notifications: [], unreadCount: 0, nextCursor: null } });
       if (path === '/appointment-policies/current' && request.method() === 'GET') {
         readCount++;
-        if (readCount <= 3) {
+        if (failLoad) {
           if (readCount === 1) {
             firstReadStartedResolve();
             await new Promise(resolve => { releaseFirstRead = resolve; });
@@ -49,8 +50,7 @@ async function main() {
       return route.fulfill({ json: {} });
     });
 
-    await page.goto(process.env.TEST_BASE_URL || 'http://127.0.0.1:5173');
-    await page.getByRole('button', { name: 'Appointment policies', exact: true }).click();
+    await page.goto(`${process.env.TEST_BASE_URL || 'http://127.0.0.1:5173'}/?page=appointmentPolicies`);
     await page.getByText('Loading appointment policy').waitFor();
     await firstReadStarted;
     releaseFirstRead();
@@ -58,9 +58,10 @@ async function main() {
     assert.equal(await page.getByRole('button', { name: 'Save appointment policy', exact: true }).count(), 0,
       'a failed GET must not expose an empty policy form');
 
+    failLoad = false;
     await page.getByRole('button', { name: 'Retry loading policy', exact: true }).click();
     await page.getByText('No global policy is configured yet. Enter the values approved by your team.').waitFor();
-    assert.equal(readCount, 4, 'retry issues another GET after the API client exhausts its automatic retries');
+    assert.ok(readCount >= 4, 'retry issues another GET after automatic retries, including any StrictMode reads');
 
     await page.getByRole('button', { name: 'Save appointment policy', exact: true }).click();
     assert.equal(saveCount, 0, 'required values prevent an invalid submission');
@@ -69,7 +70,7 @@ async function main() {
     await page.getByRole('button', { name: 'Add reminder', exact: true }).click();
     await page.getByLabel('Reminder 1 (minutes before appointment)').fill('1440');
     await page.getByRole('button', { name: 'Save appointment policy', exact: true }).click();
-    await page.getByRole('status').filter({ hasText: 'Appointment policy saved.' }).waitFor();
+    await page.locator('.appointment-policy').getByRole('status').filter({ hasText: 'Appointment policy saved.' }).waitFor();
     assert.deepEqual(savedBody, {
       expectedVersion: 0,
       bookingNotice: { minimumLeadTimeMinutes: 120 },
@@ -81,7 +82,7 @@ async function main() {
     failSave = true;
     await page.getByLabel('Minimum cancellation notice (minutes)').fill('45');
     await page.getByRole('button', { name: 'Save appointment policy', exact: true }).click();
-    await page.getByRole('alert').filter({ hasText: 'Policy validation failed.' }).waitFor();
+    await page.locator('.appointment-policy').getByRole('alert').filter({ hasText: 'Policy validation failed.' }).waitFor();
     assert.equal(await page.getByLabel('Minimum cancellation notice (minutes)').inputValue(), '45',
       'API errors leave the edited values in the form');
     assert.equal(await page.getByLabel('Reminder 1 (minutes before appointment)').inputValue(), '1440');

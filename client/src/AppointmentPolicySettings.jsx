@@ -78,15 +78,15 @@ export default function AppointmentPolicySettings() {
   if (loading) return <LoadingIndicator label="Loading appointment policy" />;
 
   if (loadFailed) return <section className="appointment-policy" aria-labelledby="appointment-policy-heading">
-    <header><p className="eyebrow">Feature 3 settings</p><h1 id="appointment-policy-heading">Appointment policies</h1></header>
+    <header><h1 id="appointment-policy-heading">Appointment policies</h1></header>
     <p className="alert error" role="alert">{error}</p>
     <div><ActionButton className="secondary" onClick={retryLoad}>Retry loading policy</ActionButton></div>
   </section>;
 
   return <section className="appointment-policy" aria-labelledby="appointment-policy-heading">
-    <header><p className="eyebrow">Feature 3 settings</p><h1 id="appointment-policy-heading">Appointment policies</h1>
+    <header><h1 id="appointment-policy-heading">Appointment policies</h1>
       <p>Configure the global notice periods and reminder lead times used by the appointment feature.</p></header>
-    <p className="alert info">Values are in minutes before an appointment. This page stores policy configuration only; booking, cancellation, and reminder delivery are handled by their respective Feature 3 integrations.</p>
+    <p className="alert info">Notice periods and reminder lead times are measured in minutes before an appointment.</p>
     {error && <p className="alert error" role="alert">{error}</p>}
     {notice && <p className="alert success" role="status">{notice}</p>}
     {form.version === 0 && <p className="alert info">No global policy is configured yet. Enter the values approved by your team.</p>}

@@ -1,10 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import ActionButton from './ui/ActionButton';
 import LoadingIndicator from './ui/LoadingIndicator';
+import GoogleCalendarConnect from './GoogleCalendarConnect';
 import { api } from './api';
 import './AdvisorAppointmentBooking.css';
 
 const purposes = ['Schedule Review', 'Extra Hours', 'Graduation Plan', 'Other'];
+const calendarLabels = {
+  Pending: 'Calendar update pending', Synced: 'Calendar up to date',
+  Failed: 'Calendar sync failed — automatic retry pending', NotConnected: 'Google Calendar not connected'
+};
 
 function toUtc(value) {
   const date = new Date(value);
@@ -19,7 +24,8 @@ function slotLabel(slot) {
 function appointmentLabel(appointment) {
   try {
     return new Intl.DateTimeFormat(undefined, {
-      dateStyle: 'medium', timeStyle: 'short', timeZone: appointment.timeZoneAtBooking, timeZoneName: 'shortOffset'
+      year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+      timeZone: appointment.timeZoneAtBooking, timeZoneName: 'shortOffset'
     }).format(new Date(appointment.startAt));
   } catch {
     return new Date(appointment.startAt).toLocaleString();
@@ -33,6 +39,9 @@ function AppointmentCard({ appointment, busy, onCancel, onReschedule }) {
       <span>{appointment.advisor?.name || 'Advisor unavailable'}</span>
       <span>{appointment.purpose} · {appointment.durationMinutes} minutes</span>
       <span className={`appointment-status status-${appointment.status.toLowerCase()}`}>{appointment.status}</span>
+      {appointment.calendarSync && <span className="appointment-calendar-status" role="status">
+        {calendarLabels[appointment.calendarSync.status] || calendarLabels.Pending}
+      </span>}
     </div>
     {appointment.status === 'Booked' && new Date(appointment.startAt) > new Date() &&
       <div className="student-appointment-actions">
@@ -43,6 +52,8 @@ function AppointmentCard({ appointment, busy, onCancel, onReschedule }) {
 }
 
 export default function AdvisorAppointmentBooking() {
+  const searchFormRef = useRef(null);
+  const fromInputRef = useRef(null);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [purpose, setPurpose] = useState(purposes[0]);
@@ -149,7 +160,16 @@ export default function AdvisorAppointmentBooking() {
     setAdvisor(null);
     setSearched(false);
     setError('');
-    setNotice('Choose a search range, find a time, then confirm the reschedule.');
+    setNotice('');
+    // Wait for the replacement form heading/state to render before navigating
+    // to it. This also works when the same appointment is selected again.
+    window.requestAnimationFrame(() => {
+      searchFormRef.current?.scrollIntoView({
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+        block: 'start'
+      });
+      fromInputRef.current?.focus({ preventScroll: true });
+    });
   }
 
   async function reschedule(event) {
@@ -179,8 +199,11 @@ export default function AdvisorAppointmentBooking() {
   const operationBusy = Boolean(workingId);
 
   return <section className="advisor-appointment-booking" aria-labelledby="appointment-booking-title">
-    <header><p className="eyebrow">Advising</p><h1 id="appointment-booking-title">Advisor appointments</h1>
+    <header><h1 id="appointment-booking-title">Advisor appointments</h1>
       <p>Browse and book an available time with your assigned Advisor. Times are shown in the Advisor’s timezone.</p></header>
+
+    <GoogleCalendarConnect appointments />
+    <p className="appointment-delivery-help">Booking confirmations and changes appear in Notifications. Email updates and reminders use your GUC email and the university’s configured reminder policy.</p>
 
     <section className="my-appointments" aria-labelledby="my-appointments-title">
       <div className="appointment-section-heading"><h2 id="my-appointments-title">My appointments</h2>
@@ -199,29 +222,43 @@ export default function AdvisorAppointmentBooking() {
 
     {error && <p className="alert error" role="alert">{error}</p>}
     {notice && <p className="alert success" role="status">{notice}</p>}
-    {reschedulingId && <p className="alert info" role="status">Choose a replacement slot for your selected appointment. The original appointment remains booked unless the replacement succeeds.</p>}
-    <form className="appointment-search" onSubmit={search}>
-      <label>From (your local time)<input type="datetime-local" required value={from} disabled={loading || booking || operationBusy} onChange={event => setFrom(event.target.value)} /></label>
+    <form ref={searchFormRef} className="appointment-search" onSubmit={search} aria-labelledby="appointment-search-title">
+      <div className="appointment-form-heading">
+        <h2 id="appointment-search-title">{reschedulingId ? 'Find a replacement time' : 'Find a consultation'}</h2>
+        <p>Choose a date range to see your Advisor’s available times.</p>
+      </div>
+      {reschedulingId && <p className="alert info appointment-reschedule-help" role="status">Choose a replacement slot for your selected appointment. The original appointment remains booked unless the replacement succeeds.</p>}
+      <label>From (your local time)<input ref={fromInputRef} type="datetime-local" required value={from} disabled={loading || booking || operationBusy} onChange={event => setFrom(event.target.value)} /></label>
       <label>Through (your local time)<input type="datetime-local" required value={to} disabled={loading || booking || operationBusy} onChange={event => setTo(event.target.value)} /></label>
-      <ActionButton className="primary" disabled={loading || booking || operationBusy} loading={loading}>Find available times</ActionButton>
-      {reschedulingId && <ActionButton type="button" className="secondary" disabled={operationBusy || loading} onClick={() => {
-        setReschedulingId(''); setSelected(''); setSlots([]); setAdvisor(null); setSearched(false); setNotice('');
-      }}>Stop rescheduling</ActionButton>}
+      <div className="appointment-form-actions">
+        {reschedulingId && <ActionButton type="button" className="secondary" disabled={operationBusy || loading} onClick={() => {
+          setReschedulingId(''); setSelected(''); setSlots([]); setAdvisor(null); setSearched(false); setNotice('');
+        }}>Stop rescheduling</ActionButton>}
+        <ActionButton className="primary" disabled={loading || booking || operationBusy} loading={loading}>Find available times</ActionButton>
+      </div>
     </form>
     {loading && <LoadingIndicator label="Finding available appointment times" />}
     {!loading && searched && <>
       {advisor && <p className="appointment-advisor">{reschedulingId ? 'Original Advisor for this appointment:' : 'Assigned Advisor:'} <strong>{advisor.name}</strong>{advisor.timeZone && <> · {advisor.timeZone}</>}{reschedulingId && advisor.durationMinutes && <> · {advisor.durationMinutes}-minute appointment</>}</p>}
       {!slots.length ? <p className="alert info">No available appointments were found in this range.</p> :
-        <form onSubmit={reschedulingId ? reschedule : book} className="appointment-booking-form">
+        <form onSubmit={reschedulingId ? reschedule : book}
+          className={`appointment-booking-form${reschedulingId ? ' appointment-booking-form--rescheduling' : ''}`}
+          aria-labelledby="appointment-confirm-title">
+          <div className="appointment-form-heading">
+            <h2 id="appointment-confirm-title">{reschedulingId ? 'Choose a replacement slot' : 'Choose your appointment'}</h2>
+            <p>Select an available time{!reschedulingId && ' and the purpose of your consultation'}.</p>
+          </div>
           <label>Available times<select required value={selected} disabled={booking || operationBusy} onChange={event => setSelected(event.target.value)}>
             <option value="">Choose a time</option>{slots.map(slot => <option key={slot.startAt} value={slot.startAt}>{slotLabel(slot)}</option>)}
           </select></label>
           {!reschedulingId && <label>Purpose<select value={purpose} disabled={booking || operationBusy} onChange={event => setPurpose(event.target.value)}>
             {purposes.map(item => <option key={item} value={item}>{item}</option>)}
           </select></label>}
-          <ActionButton className="primary" disabled={booking || operationBusy || !selected} loading={booking || operationBusy}>
-            {reschedulingId ? 'Confirm reschedule' : 'Confirm appointment'}
-          </ActionButton>
+          <div className="appointment-form-actions">
+            <ActionButton className="primary" disabled={booking || operationBusy || !selected} loading={booking || operationBusy}>
+              {reschedulingId ? 'Confirm reschedule' : 'Confirm appointment'}
+            </ActionButton>
+          </div>
         </form>}
     </>}
   </section>;

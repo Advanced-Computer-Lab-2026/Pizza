@@ -1,4 +1,5 @@
 const router = require('express').Router();
+const { requestAppointmentCalendarSync } = require('../services/appointmentDeliveries');
 
 const {
   listAvailableSlots,
@@ -23,6 +24,20 @@ function requireRole(req, res, role) {
 
   return true;
 }
+
+// REQ 150: Retry only the authenticated advising student's calendar updates.
+router.post('/calendar-sync', async (req, res) => {
+  if (!requireRole(req, res, 'Student')) return;
+  res.set('Cache-Control', 'no-store');
+  try {
+    if (req.body && (typeof req.body !== 'object' || Array.isArray(req.body) || Object.keys(req.body).length)) {
+      return res.status(400).json({ message: 'Calendar synchronization does not accept appointment or user IDs.' });
+    }
+    res.status(202).json(await requestAppointmentCalendarSync(req.user._id));
+  } catch (error) {
+    res.status(error.status || 500).json({ message: error.status ? error.message : 'Appointment calendar synchronization could not be queued.' });
+  }
+});
 
 // REQ 147: Advisor views their own appointments.
 router.get('/advisor', async (req, res) => {

@@ -9,6 +9,7 @@ async function main() {
     const page = await browser.newPage();
     const errors = [];
     let slotReads = 0;
+    let slotServiceUnavailable = false;
     let appointments = [{
       id: 'appointment-fixture', advisor: { id: 'advisor-fixture', name: 'Original Advisor' },
       startAt: '2030-01-07T07:00:00.000Z', endAt: '2030-01-07T07:30:00.000Z',
@@ -56,6 +57,7 @@ async function main() {
       } });
       if (path === '/appointments/my-advisor/slots') {
         slotReads++;
+        if (slotServiceUnavailable) return route.fulfill({ status: 503, json: { message: 'Slot service unavailable.' } });
         if (slotReads === 1) return route.fulfill({ json: {
           advisor: { id: 'advisor-fixture', name: 'Test Advisor', timeZone: 'Europe/Berlin' },
           slots: [
@@ -63,7 +65,6 @@ async function main() {
             { startAt: '2026-10-25T01:00:00.000Z', endAt: '2026-10-25T01:15:00.000Z', timeZone: 'Europe/Berlin', localStart: '2026-10-25T02:00', localOffset: '+01:00' }
           ]
         } });
-        if (slotReads === 2) return route.fulfill({ status: 503, json: { message: 'Slot service unavailable.' } });
         return route.fulfill({ json: {
           advisor: { id: 'advisor-fixture', name: 'Test Advisor', timeZone: 'Africa/Cairo' },
           slots: [{ startAt: '2030-01-07T07:30:00.000Z', endAt: '2030-01-07T08:00:00.000Z', timeZone: 'Africa/Cairo', localStart: '2030-01-07T09:30', localOffset: '+02:00' }]
@@ -86,7 +87,7 @@ async function main() {
     await page.getByRole('button', { name: 'Find available times', exact: true }).click();
 
     const options = page.locator('.appointment-booking-form select').first().locator('option');
-    await options.nth(1).waitFor();
+    await options.nth(1).waitFor({ state: 'attached' });
     const repeatedLabels = (await options.allTextContents()).filter(text => text.includes('2026-10-25 02:00'));
     assert.deepEqual(repeatedLabels, [
       '2026-10-25 02:00 (UTC+02:00, Europe/Berlin)',
@@ -95,11 +96,20 @@ async function main() {
 
     await page.getByLabel('From (your local time)').fill('2026-11-01T00:00');
     await page.getByLabel('Through (your local time)').fill('2026-11-02T00:00');
+    slotServiceUnavailable = true;
     await page.getByRole('button', { name: 'Find available times', exact: true }).click();
     await page.getByRole('alert').filter({ hasText: 'Slot service unavailable.' }).waitFor();
     assert.equal(await page.locator('.appointment-booking-form').count(), 0, 'failed refresh must not leave old slots bookable');
+    slotServiceUnavailable = false;
 
     await page.getByRole('button', { name: 'Reschedule', exact: true }).click();
+    await page.waitForFunction(() => {
+      const input = document.querySelector('.appointment-search input');
+      const heading = document.querySelector('#appointment-search-title');
+      const headerBottom = document.querySelector('.topbar')?.getBoundingClientRect().bottom || 0;
+      return document.activeElement === input && heading?.textContent === 'Find a replacement time' &&
+        heading.getBoundingClientRect().top >= headerBottom && input.getBoundingClientRect().bottom <= innerHeight;
+    });
     await page.getByLabel('From (your local time)').fill('2030-01-07T09:00');
     await page.getByLabel('Through (your local time)').fill('2030-01-07T12:00');
     await page.getByRole('button', { name: 'Find available times', exact: true }).click();
@@ -113,7 +123,7 @@ async function main() {
     await replacementCard.getByText('Cancelled', { exact: true }).waitFor();
     assert.equal(appointments.find(appointment => appointment.id === 'replacement-fixture')?.status, 'Cancelled');
     assert.deepEqual(errors, []);
-    console.log('PASS: appointment DST labels, stale-search clearing, original-Advisor rescheduling UI and cancellation. Mock APIs only.');
+    console.log('PASS: appointment DST labels, stale-search clearing, reschedule scrolling/focus, original-Advisor rescheduling UI and cancellation. Mock APIs only.');
   } finally {
     await browser.close();
   }

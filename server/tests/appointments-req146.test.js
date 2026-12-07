@@ -6,6 +6,8 @@ const StudentProfile = require('../models/StudentProfile');
 const AdvisorAvailability = require('../models/AdvisorAvailability');
 const AppointmentPolicy = require('../models/AppointmentPolicy');
 const User = require('../models/User');
+const AppointmentDelivery = require('../models/AppointmentDelivery');
+const Notification = require('../models/Notification');
 const service = require('../services/appointments');
 
 const userId = '111111111111111111111111';
@@ -14,6 +16,8 @@ const advisorId = '222222222222222222222222';
 const appointmentId = '333333333333333333333333';
 
 function transactionMocks(t, appointment, { policyMinutes = 60, overlap = false, policyMissing = false } = {}) {
+  t.mock.method(Notification, 'create', async rows => rows);
+  t.mock.method(AppointmentDelivery, 'create', async rows => rows);
   const session = {};
   const calls = { appointmentFilter: null, writes: [], advisorLock: null, studentLock: null };
   t.mock.method(mongoose, 'startSession', async () => ({

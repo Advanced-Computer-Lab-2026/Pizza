@@ -1,18 +1,17 @@
 .advisor-availability { display: grid; gap: 16px; max-width: 1100px; margin: 0 auto; }
 .advisor-availability-heading h1 { margin: 0 0 6px; }
 .advisor-availability-heading p:last-child { margin: 0; color: var(--muted, #68645d); }
-.advisor-availability .eyebrow { margin: 0 0 5px; color: var(--de-red-deep); font-size: 11px; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
-.advisor-availability-form { display: grid; gap: 14px; }
+.advisor-availability .advisor-availability-form { display: grid; gap: 14px; margin: 0; }
 .advisor-availability-card { display: grid; gap: 14px; min-width: 0; padding: 18px; border: 1px solid var(--line); border-radius: 13px; background: #fffefa; box-shadow: var(--shadow); }
 .advisor-availability-card h2 { margin: 0; font-size: 18px; }
 .advisor-availability-fields, .advisor-availability-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: 12px; }
-.advisor-availability-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.advisor-availability label { display: grid; gap: 5px; color: var(--ink); font-size: 12px; font-weight: 700; }
-.advisor-availability input, .advisor-availability select { width: 100%; min-width: 0; min-height: 39px; padding: 7px 10px; border: 1px solid #d9cdb5; border-radius: 8px; background: #fffefa; color: var(--ink); font: inherit; font-weight: 450; }
+.advisor-availability-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 16px; }
+.advisor-availability label { display: grid; align-content: start; min-width: 0; gap: 8px; margin: 0; color: var(--ink); font-size: 12px; font-weight: 700; }
+.advisor-availability form.advisor-availability-form label > :is(input, select) { width: 100%; min-width: 0; height: 44px; margin: 0; padding: 10px 12px; border: 1px solid #d9cdb5; border-radius: 8px; background: #fff; color: var(--ink); font: inherit; font-size: 13px; font-weight: 450; }
 .advisor-availability-section-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
 .advisor-availability-row { grid-template-columns: minmax(130px, .8fr) minmax(130px, 1fr) minmax(130px, 1fr) auto; padding: 12px; border: 1px solid #ece5d5; border-radius: 10px; background: #fcfaf4; }
 .advisor-availability-row--blocked { grid-template-columns: minmax(180px, 1fr) minmax(180px, 1fr) minmax(160px, 1fr) auto; }
-.advisor-availability-row .action-button { min-height: 39px; }
+.advisor-availability-row .action-button { height: 44px; min-width: 44px; margin: 0; }
 .advisor-availability .field-hint, .advisor-availability .muted { margin: 0; }
 .advisor-availability-actions { display: flex; justify-content: flex-end; }
 @media (max-width: 720px) { .advisor-availability-fields, .advisor-availability-row, .advisor-availability-row--blocked { grid-template-columns: 1fr 1fr; } }

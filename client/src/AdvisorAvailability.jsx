@@ -74,10 +74,10 @@ export default function AdvisorAvailability() {
 
   return <section className="advisor-availability" aria-labelledby="availability-heading">
     <header className="advisor-availability-heading">
-      <div><p className="eyebrow">Advisor settings</p><h1 id="availability-heading">My availability</h1>
+      <div><h1 id="availability-heading">My availability</h1>
         <p>Set the weekly times when students may request a consultation and the dates or times you are unavailable.</p></div>
     </header>
-    <p className="alert info">Weekly windows are saved as local times in the timezone you select. Blocked periods are entered in UTC. Timezone-aware slot generation and daylight-saving handling are pending for REQ 145.</p>
+    <p className="alert info">Weekly windows use your selected timezone. Enter blocked dates and times in UTC.</p>
     {error && <p className="alert error" role="alert">{error}</p>}
     {notice && <p className="alert success" role="status">{notice}</p>}
 

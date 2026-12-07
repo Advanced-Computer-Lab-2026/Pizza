@@ -6,7 +6,10 @@
   "scripts": {
     "start": "node index.js",
     "dev": "node index.js",
-    "dev:watch": "node --watch --watch-preserve-output index.js"
+    "dev:watch": "node --watch --watch-preserve-output index.js",
+    "mail:inbox": "node scripts/local-mail.js inbox",
+    "mail:check": "node scripts/local-mail.js check",
+    "dev:mail": "node scripts/local-mail.js server"
   },
   "keywords": [],
   "author": "",

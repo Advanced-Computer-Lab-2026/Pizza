@@ -9,6 +9,9 @@ const StudentProfile = require('../models/StudentProfile');
 const AdvisorAvailability = require('../models/AdvisorAvailability');
 const AppointmentPolicy = require('../models/AppointmentPolicy');
 const Appointment = require('../models/Appointment');
+const AppointmentDelivery = require('../models/AppointmentDelivery');
+const Notification = require('../models/Notification');
+const CalendarIntegration = require('../models/CalendarIntegration');
 const createApp = require('../app');
 const service = require('../services/appointments');
 
@@ -26,8 +29,13 @@ function makeAvailability({ date, timeZone, weekday, startTime, endTime, duratio
 }
 
 function endpoint(t, { role = 'Student', loggedIn = true, studentType = 'Advising', profile = true, assigned = advisorId,
-  slotsAvailability = availability, currentPolicy = policy, bookings = [], accountAdvisor = null, appointmentRecord = null } = {}) {
+  slotsAvailability = availability, currentPolicy = policy, bookings = [], accountAdvisor = null, appointmentRecord = null,
+  calendarIntegration = { providerAccountId: 'test-account' } } = {}) {
   let savedAppointment = null;
+  t.mock.method(Notification, 'create', async rows => rows);
+  t.mock.method(AppointmentDelivery, 'create', async rows => rows);
+  t.mock.method(AppointmentDelivery, 'updateOne', async () => ({}));
+  t.mock.method(CalendarIntegration, 'findOne', () => ({ lean: async () => calendarIntegration }));
   let availabilityFilter;
   let bookingFilter;
   let ownedAppointmentFilter;
@@ -36,7 +44,7 @@ function endpoint(t, { role = 'Student', loggedIn = true, studentType = 'Advisin
   const student = profile ? { _id: studentProfileId, user: studentUserId, studentType, assignedAdvisor: assigned } : null;
 
   t.mock.method(AuthSession, 'findOne', async () => loggedIn ? ({ user: studentUserId, authVersion: 0 }) : null);
-  t.mock.method(User, 'findById', () => ({ select: async () => ({ _id: studentUserId, email: role === 'Student' ? 'student@student.guc.edu.eg' : 'coordinator@guc.edu.eg', role, accountStatus: 'Active', authVersion: 0 }) }));
+  t.mock.method(User, 'findById', () => ({ select: async () => ({ _id: studentUserId, email: role === 'Student' ? 'student@student.guc.edu.eg' : 'coordinator@guc.edu.eg', role, accountStatus: 'Active', inAdvisingSystem: true, authVersion: 0 }) }));
   t.mock.method(User, 'findOne', () => ({
     select() { return this; }, session() { return this; }, async lean() { return advisor; }
   }));
@@ -88,6 +96,32 @@ function endpoint(t, { role = 'Student', loggedIn = true, studentType = 'Advisin
     };
   });
 }
+
+test('REQ150 calendar retry endpoint rejects unauthenticated users, other roles and normal students', async t => {
+  for (const options of [{ loggedIn: false }, { role: 'Advisor' }, { role: 'Coordinator' }, { studentType: 'Normal' }]) {
+    const api = await endpoint(t, options);
+    assert.equal((await api.request('/api/appointments/calendar-sync', { method: 'POST' })).status,
+      options.loggedIn === false ? 401 : 403);
+  }
+});
+
+test('REQ150 calendar retry endpoint rejects user IDs and requires an existing connection', async t => {
+  const api = await endpoint(t, { calendarIntegration: null });
+  assert.equal((await api.request('/api/appointments/calendar-sync', {
+    method: 'POST', body: { userId: 'someone-else' }
+  })).status, 400);
+  assert.equal((await api.request('/api/appointments/calendar-sync', { method: 'POST', body: [] })).status, 400);
+  assert.equal((await api.request('/api/appointments/calendar-sync', { method: 'POST' })).status, 409);
+});
+
+test('REQ150 calendar retry endpoint acknowledges queued work without claiming sync success', async t => {
+  const api = await endpoint(t, { bookings: [{ _id: '333333333333333333333333', status: 'Booked' }] });
+  const response = await api.request('/api/appointments/calendar-sync', { method: 'POST' });
+  assert.equal(response.status, 202);
+  assert.equal(response.body.queued, 1);
+  assert.match(response.body.message, /queued/);
+  assert.equal(api.bookingFilter.student, studentProfileId);
+});
 
 test('slot generation expands local recurring windows and removes blocked intervals', () => {
   const windows = makeAvailability({ date: '2027-01-11', timeZone: 'Africa/Cairo', weekday: 1, startTime: '09:00', endTime: '10:30',
