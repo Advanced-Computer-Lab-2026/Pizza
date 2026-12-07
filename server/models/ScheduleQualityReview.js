@@ -58,4 +58,5 @@ schema.index({ sourceType: 1, sourceId: 1 }, { unique: true, partialFilterExpres
 schema.index({ sourceType: 1, sourceId: 1, term: 1 }, { unique: true,
   partialFilterExpression: { status: { $in: ['Review Open', 'Reassessment Submitted'] } } });
 schema.index({ owner: 1, createdAt: -1 });
+schema.index({ sourceType: 1, sourceId: 1, term: 1, status: 1 });
 module.exports = mongoose.model('ScheduleQualityReview', schema);

@@ -86,9 +86,15 @@ async function openReview(actor, body) {
 async function getReview(actor, reviewId) {
   if (!['Coordinator', 'Advisor'].includes(actor.role)) fail('You cannot view quality reviews.', 403);
   if (!validId(reviewId)) fail('Select a valid quality review.');
-  const review = await Review.findOne({ _id: reviewId, ...(actor.role === 'Advisor' ? { owner: actor._id } : {}) }).lean();
-  if (!review) fail('Quality review not found.', 404);
-  return { review };
+  return transaction(async session => {
+    const review = await Review.findOne({ _id: reviewId, ...(actor.role === 'Advisor' ? { owner: actor._id } : {}) })
+      .session(session).lean();
+    if (!review) fail('Quality review not found.', 404);
+    const { certification } = await require('./currentCertification').certificationForReview(review, session);
+    return { review: { ...review, recordedStatus: review.status,
+      status: review.status === 'Certified' && certification.status !== 'Certified' ? 'Certification Invalidated' : review.status,
+      certification } };
+  });
 }
 
 // Record work performed through the existing schedule-editing workflows. This

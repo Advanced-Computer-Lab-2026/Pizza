@@ -7,6 +7,7 @@ const { getCurrentTerm } = require('../utils/currentTerm');
 const { populateForView, resolveCalendar, studentCanView } = require('./scheduleView');
 const transaction = require('./transactions');
 const { OfferingError } = require('./courseOfferings');
+const { certificationForSource, notCertified, invalidated } = require('./currentCertification');
 
 const id = value => String(value?._id || value || '');
 const fail = (message, status = 400) => { throw new OfferingError(message, status); };
@@ -59,10 +60,7 @@ async function ownScheduleQuality(user, query = {}) {
   return transaction(async session => {
     const student = await StudentProfile.findOne({ user: user._id }).session(session).lean();
     if (!student || !['Normal', 'Advising'].includes(student.studentType)) fail('Your student profile is unavailable.', 403);
-    // There is no certification decision model or read API in Requirements 168-170.
-    // Expose the missing capability, never an invented Certified/Not Certified result.
-    const response = { assessment: null, certification: { supported: false, status: null,
-      message: 'Certification status is not available in the portal yet. Contact your Coordinator for confirmation.' } };
+    const response = { assessment: null, certification: notCertified() };
     const term = await getCurrentTerm(session);
     if (!term) return { ...response, state: 'Unavailable', message: 'No current academic term is available.' };
     const schedule = await populateForView(Schedule.findOne({ student: student._id, term: term._id }).session(session)).lean();
@@ -77,6 +75,17 @@ async function ownScheduleQuality(user, query = {}) {
     }
     const context = { term: { termCode: term.termCode, year: term.year, season: term.season },
       schedule: { version: schedule.version, updatedAt: schedule.updatedAt, status: schedule.status } };
+    if (student.studentType === 'Advising' || schedule.scheduleTemplate) {
+      const result = await certificationForSource(student.studentType === 'Advising' ? 'AdvisingDraft' : 'NormalTemplate',
+        student.studentType === 'Advising' ? schedule._id : schedule.scheduleTemplate, term._id, session);
+      response.certification = result.certification;
+      // A normal student's swap or individual change cannot inherit a template's
+      // certification merely because the old template reference is retained.
+      if (result.assessment && (calendar.issues.length || !matchesAssessmentInputs(result.assessment, schedule, calendar,
+        student.studentType === 'Advising' ? result.assessment.inputSnapshot.preferences : []))) {
+        response.certification = invalidated();
+      }
+    }
     if (calendar.issues.length || !calendar.events.length) return { ...response, ...context, state: 'Unavailable', message: 'The current timetable details cannot be verified for a quality assessment.' };
     const policy = await QualityCriteria.findOne({ term: term._id }).session(session).lean();
     const published = policy?.versions?.find(version => version.version === policy.version && version.publishedAt);
