@@ -1,0 +1,49 @@
+.announcement-page { display: grid; gap: 18px; max-width: 1040px; margin: 0 auto; }
+.announcement-heading h2, .announcement-panel h3 { margin: 0; }
+.announcement-heading p { margin: 5px 0 0; color: var(--muted); }
+.announcement-panel { min-width: 0; padding: 18px; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; box-shadow: var(--shadow); }
+.announcement-panel > h3 { margin-bottom: 14px; }
+.announcement-form { display: grid; gap: 14px; }
+.announcement-field { display: grid; gap: 5px; font-size: .86rem; font-weight: 650; }
+.announcement-field input, .announcement-field textarea { width: 100%; min-width: 0; padding: 9px 11px; border: 1px solid var(--line); border-radius: 9px; font: inherit; font-weight: 400; }
+.announcement-field textarea { resize: vertical; }
+.announcement-field small, .announcement-muted { color: var(--muted); font-size: .79rem; font-weight: 400; }
+.announcement-audience { display: grid; gap: 10px; margin: 0; padding: 13px; border: 1px solid var(--line); border-radius: 10px; }
+.announcement-audience legend { padding: 0 5px; font-size: .86rem; font-weight: 700; }
+.announcement-audience > label, .announcement-match label { display: flex; align-items: flex-start; gap: 8px; font-size: .84rem; }
+.announcement-audience input { width: auto; min-height: auto; margin: 3px 0 0; }
+.announcement-muted { margin: 0; }
+.announcement-preview { margin: 0; font-size: .85rem; font-weight: 700; }
+.announcement-match { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px; border-radius: 8px; background: var(--paper); font-size: .82rem; }
+.announcement-match > span { font-weight: 700; }
+.announcement-actions { display: flex; justify-content: flex-end; }
+.announcement-list-heading, .announcement-item-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.announcement-list-heading { margin-bottom: 12px; }
+.announcement-refresh, .announcement-cancel { padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: white; color: var(--ink); font: inherit; font-size: .8rem; font-weight: 650; cursor: pointer; }
+.announcement-cancel { margin-top: 12px; color: #8b1d1d; }
+.announcement-refresh:disabled, .announcement-cancel:disabled { opacity: .55; cursor: wait; }
+.announcement-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.announcement-list > li { min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 10px; }
+.announcement-item-head h4 { margin: 0; overflow-wrap: anywhere; }
+.announcement-item-head p, .announcement-item-body { margin: 4px 0 0; color: var(--muted); font-size: .82rem; }
+.announcement-item-body { margin-top: 12px; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+.announcement-list dl { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 12px 0 0; }
+.announcement-list dl div { display: grid; gap: 2px; }
+.announcement-list dt { color: var(--muted); font-size: .7rem; }
+.announcement-list dd { margin: 0; font-size: .82rem; font-weight: 650; }
+.announcement-status { flex: none; padding: 4px 8px; border-radius: 99px; background: #f1f1f3; color: #55565e; font-size: .72rem; font-weight: 700; }
+.announcement-status.status-completed { background: #e7f5ec; color: #1d6b3a; }
+.announcement-status.status-completedwithfailures { background: #fff1d1; color: #7a5600; }
+.announcement-status.status-processing { background: #eaf1fc; color: #23518b; }
+.announcement-status.status-cancelled { background: #f1f1f3; color: #55565e; }
+.announcement-empty { padding: 24px 12px; text-align: center; color: var(--muted); }
+.announcement-empty strong { color: var(--ink); }
+.announcement-empty p { margin: 4px 0 0; }
+.announcement-alert, .announcement-notice { margin: 0; padding: 10px 12px; border-radius: 8px; font-size: .86rem; }
+.announcement-alert { background: #fdecec; color: #8b1d1d; }
+.announcement-notice { background: #e7f5ec; color: #1d6b3a; }
+@media (max-width: 600px) {
+  .announcement-panel { padding: 13px; }
+  .announcement-match { align-items: flex-start; flex-direction: column; gap: 8px; }
+  .announcement-item-head { flex-direction: column; }
+}

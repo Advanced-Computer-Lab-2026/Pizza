@@ -13,8 +13,11 @@ const WalletTransaction = require('./models/WalletTransaction');
 const Notification = require('./models/Notification');
 const AdvisingConversation = require('./models/AdvisingConversation');
 const AdvisingMessage = require('./models/AdvisingMessage');
+const Announcement = require('./models/Announcement');
+const AnnouncementReceipt = require('./models/AnnouncementReceipt');
 const http = require('node:http');
 const { attachAdvisingChat } = require('./services/advisingChatRealtime');
+const { runAnnouncementWorker } = require('./services/advisingAnnouncements');
 async function start() {
     const app = createApp();
 
@@ -32,7 +35,9 @@ async function start() {
         Notification.init(),
         // REQ 156: the unique pair and duplicate-message indexes must exist before chat traffic.
         AdvisingConversation.init(),
-        AdvisingMessage.init()
+        AdvisingMessage.init(),
+        Announcement.init(),
+        AnnouncementReceipt.init()
     ]);
 
     let checkingAdvisingDeadlines = false;
@@ -51,6 +56,22 @@ async function start() {
     // Check immediately and then every hour
     await checkAdvisingDeadlines();
     setInterval(checkAdvisingDeadlines, 60 * 60 * 1000);
+
+    let deliveringAnnouncements = false;
+    const checkAnnouncements = async () => {
+        if (deliveringAnnouncements) return;
+        deliveringAnnouncements = true;
+        try {
+            await runAnnouncementWorker();
+        } catch (error) {
+            console.error('Announcement delivery check failed:', error.message);
+        } finally {
+            deliveringAnnouncements = false;
+        }
+    };
+    // Announcement and per-recipient receipt state lives in MongoDB, so due work resumes after restarts.
+    await checkAnnouncements();
+    setInterval(checkAnnouncements, 5 * 1000);
 
     const port = Number(process.env.PORT || 5000);
 
