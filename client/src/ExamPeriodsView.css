@@ -9,6 +9,28 @@
 .exam-periods-page .exam-filter { display: grid; gap: 5px; min-width: 0; margin: 0; }
 .exam-periods-page .exam-slot-label { display: inline-block; margin-right: 12px; }
 .exam-periods-page .exam-period-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+.exam-periods-page .exam-course-manage { justify-self: start; }
+.exam-exemptions-page .exam-exemption-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; color: var(--ink-soft); font-size: 13px; }
+.exam-exemptions-page .exam-exemption-instructions { margin: 0; color: var(--muted); font-size: 13px; }
+.exam-exemptions-page .exam-course-filters { justify-content: flex-start; gap: 14px; }
+.exam-exemptions-page .exam-course-filters label { display: grid; gap: 4px; margin: 0; flex: 1 1 220px; }
+.exam-exemptions-page .exam-course-filters :is(input, select) { margin: 0; }
+.exam-exemptions-page .exam-exemption-list { display: grid; gap: 8px; padding: 0; margin: 0; list-style: none; }
+.exam-exemptions-page .exam-exemption-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.exam-exemptions-page .exam-exemption-list label { display: flex; align-items: center; gap: 12px; min-width: 0; margin: 0; cursor: pointer; }
+.exam-exemptions-page .exam-course-name { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.exam-exemptions-page .exam-course-name strong { font-size: 14px; }
+.exam-exemptions-page .exam-course-name > span { font-size: 13px; color: var(--muted); }
+.exam-exemptions-page .exam-course-status { flex: none; border: 1px solid var(--line); border-radius: 999px; padding: 3px 9px; font-size: 12px; color: var(--ink-soft); }
+.exam-exemptions-page .exam-course-status.is-exempt { background: var(--gold-soft); border-color: var(--gold); }
+.exam-exemptions-page .exam-course-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; font-size: 13px; }
+.exam-exemptions-page .exam-unavailable-exemptions p { margin: 0 0 8px; }
+.exam-exemptions-page .exam-unavailable-exemptions > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+@media (max-width: 560px) {
+  .exam-exemptions-page .exam-exemption-list li { gap: 8px; padding: 10px; }
+  .exam-exemptions-page .exam-exemption-list label { gap: 8px; }
+  .exam-exemptions-page .exam-course-status { font-size: 11px; padding: 3px 6px; }
+}
 
 /* Fit the editor on laptop screens while retaining the existing term styling. */
 .exam-periods-page .exam-editor-dialog { width: min(1040px, calc(100% - 24px)); max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); }

@@ -8,6 +8,9 @@ const TimeSlotSchema = new mongoose.Schema({
 
 const ExamPeriodSchema = new mongoose.Schema({
   term: { type: mongoose.Schema.Types.ObjectId, ref: 'AcademicTerm', required: true },
+  excludedCourses: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Course' }], default: [],
+    validate: { validator: values => new Set(values.map(String)).size === values.length,
+      message: 'Course exemptions must not contain duplicates.' } },
   type: { type: String, enum: TYPES, required: true },
   // Date-only strings preserve the configured calendar day in every timezone.
   startDate: { type: String, required: true },

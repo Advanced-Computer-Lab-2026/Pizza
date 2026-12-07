@@ -4,6 +4,7 @@ import ActionButton from './ui/ActionButton';
 import Icon from './ui/Icon';
 import LoadingIndicator from './ui/LoadingIndicator';
 import { askToConfirm } from './ui/feedback';
+import ExamCourseExemptions from './ExamCourseExemptions';
 import { EXAM_DAYS, newExamPeriod, editExamPeriod, examPeriodForType, examSlotEnd, examPeriodBody, examPeriodProblems, examDate } from './examPeriodForm';
 import './AcademicTermsView.css';
 import './ExamPeriodsView.css';
@@ -13,6 +14,7 @@ export default function ExamPeriodsView({ onError }) {
   const [result, setResult] = useState(null);
   const [termFilter, setTermFilter] = useState('');
   const [editor, setEditor] = useState(null);
+  const [coursePeriodId, setCoursePeriodId] = useState('');
   const [form, setForm] = useState(() => newExamPeriod());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -97,6 +99,9 @@ export default function ExamPeriodsView({ onError }) {
       if (err.status === 401) onError(err);
     } finally { setBusy(false); }
   }
+
+  if (coursePeriodId) return <ExamCourseExemptions key={coursePeriodId} periodId={coursePeriodId} onError={onError}
+    onBack={() => setCoursePeriodId('')} onChanged={() => setRevision(value => value + 1)} />;
 
   const periods = data?.periods || [];
   const visible = periods.filter(period => !termFilter || (period.term?._id || period.term) === termFilter);
@@ -218,6 +223,11 @@ export default function ExamPeriodsView({ onError }) {
               <div className="term-date-tile tile-wide"><dt>Allowed weekdays</dt><dd>{period.allowedDays.join(', ')}</dd></div>
               <div className="term-date-tile tile-wide"><dt>Daily slots · {period.defaultDuration} minute exams</dt><dd>{period.timeSlots.map(slot => <span className="exam-slot-label" key={slot.startTime}>{slot.startTime}–{slot.endTime}</span>)}</dd></div>
             </dl>
+            <ActionButton type="button" className="secondary exam-course-manage" icon="book" disabled={busy}
+              aria-label={`Course exemptions for ${period.term?.termCode || 'period'} ${period.type}`}
+              onClick={() => { setError(''); setNotice(''); setCoursePeriodId(period._id); }}>
+              Course exemptions · {period.excludedCourses?.length || 0} saved
+            </ActionButton>
           </article>)}</div>}
     </>}
   </section>;

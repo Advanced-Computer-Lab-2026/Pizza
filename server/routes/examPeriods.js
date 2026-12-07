@@ -3,12 +3,14 @@ const mongoose = require('mongoose');
 const AcademicTerm = require('../models/AcademicTerm');
 const ExamPeriod = require('../models/ExamPeriod');
 const { FIELDS, configurationFields, validateExamPeriod } = require('../services/examPeriodConfiguration');
+const { getPeriodCourses, saveExclusions, checkPeriodCourseCoverage } = require('../services/examCourseExemptions');
 
 const router = express.Router();
 const termFields = 'termCode year season';
 const fail = (status, message, errors) => Object.assign(new Error(message), { status, errors });
 
 function respondError(res, error) {
+  if (error.code === 'TERM_NOT_FOUND') return res.status(404).json({ message: 'Academic term not found.' });
   if (error.status) return res.status(error.status).json({ message: error.message, errors: error.errors || [] });
   if (error.name === 'ValidationError') return res.status(400).json({
     message: 'Check the examination period configuration.',
@@ -49,6 +51,22 @@ router.post('/', async (req, res) => {
   } catch (error) { respondError(res, error); }
 });
 
+// REQ 130: exemptions are independent of period dates/slots and scoped to its term.
+router.get('/:id/courses', async (req, res) => {
+  try { res.json(await getPeriodCourses(req.params.id)); }
+  catch (error) { respondError(res, error); }
+});
+
+router.put('/:id/exclusions', async (req, res) => {
+  try { res.json(await saveExclusions(req.params.id, req.body)); }
+  catch (error) { respondError(res, error); }
+});
+
+router.post('/:id/validate-course-coverage', async (req, res) => {
+  try { res.json(await checkPeriodCourseCoverage(req.params.id, req.body)); }
+  catch (error) { respondError(res, error); }
+});
+
 router.patch('/:id', async (req, res) => {
   try {
     if (!mongoose.isObjectIdOrHexString(req.params.id)) throw fail(400, 'Invalid examination period ID.');
@@ -60,6 +78,9 @@ router.patch('/:id', async (req, res) => {
     if (!period) throw fail(404, 'Examination period not found.');
     if (period.__v !== req.body.expectedVersion) {
       throw fail(409, 'This period was changed by another administrator. Refresh the periods and reopen it before saving.');
+    }
+    if (typeof updates.term === 'string' && updates.term.toLowerCase() !== String(period.term) && period.excludedCourses?.length) {
+      throw fail(409, 'Clear course exemptions before moving this examination period to another academic term.');
     }
     // Validate the merged configuration: a partial edit cannot bypass boundaries.
     const input = { ...Object.fromEntries(FIELDS.map(field => [field, period[field]])), term: String(period.term), ...updates };
