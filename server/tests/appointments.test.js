@@ -158,25 +158,27 @@ test('live slot results remove overlapping Booked appointments while allowing ad
 });
 
 test('DST gaps and folds skip that recurring window date instead of shifting local boundaries', () => {
-  const spring = service.generateCandidates({ availability: makeAvailability({ date: '2027-03-28', timeZone: 'Europe/Berlin', weekday: 7, startTime: '02:00', endTime: '04:00' }),
-    from: Temporal.Instant.from('2027-03-27T00:00:00.000Z'), to: Temporal.Instant.from('2027-03-29T00:00:00.000Z'),
-    now: Temporal.Instant.from('2027-03-01T00:00:00.000Z') });
-  const fall = service.generateCandidates({ availability: makeAvailability({ date: '2026-10-25', timeZone: 'Europe/Berlin', weekday: 7, startTime: '02:00', endTime: '04:00' }),
-    from: Temporal.Instant.from('2026-10-24T00:00:00.000Z'), to: Temporal.Instant.from('2026-10-26T00:00:00.000Z'),
-    now: Temporal.Instant.from('2026-10-01T00:00:00.000Z') });
+  const spring = service.generateCandidates({ availability: makeAvailability({ weekday: 5, startTime: '00:00', endTime: '02:00' }),
+    from: Temporal.Instant.from('2027-04-29T00:00:00.000Z'), to: Temporal.Instant.from('2027-05-01T00:00:00.000Z'),
+    now: Temporal.Instant.from('2027-04-01T00:00:00.000Z') });
+  const fall = service.generateCandidates({ availability: makeAvailability({ weekday: 4, startTime: '22:00', endTime: '23:30' }),
+    from: Temporal.Instant.from('2027-10-27T00:00:00.000Z'), to: Temporal.Instant.from('2027-10-29T00:00:00.000Z'),
+    now: Temporal.Instant.from('2027-10-01T00:00:00.000Z') });
   assert.deepEqual(spring, []);
   assert.deepEqual(fall, []);
 });
 
-test('a slot response disambiguates repeated local times inside a fall-back window', async t => {
+test('slot search uses Cairo on legacy records and removes every slot on a blocked Cairo date', async t => {
   const api = await endpoint(t, { slotsAvailability: makeAvailability({
-    date: '2027-10-31', timeZone: 'Europe/Berlin', weekday: 7, startTime: '01:00', endTime: '04:00', duration: 15
+    timeZone: 'Europe/Berlin', weekday: 1, startTime: '09:00', endTime: '10:00',
+    blockedPeriods: [{ startAt: new Date('2027-01-10T22:00:00Z'), endAt: new Date('2027-01-11T22:00:00Z') }]
   }) });
-  const response = await api.request('/api/appointments/my-advisor/slots?fromAt=2027-10-30T00:00:00.000Z&toAt=2027-11-02T00:00:00.000Z');
+  const response = await api.request('/api/appointments/my-advisor/slots?fromAt=2027-01-11T00:00:00.000Z&toAt=2027-01-19T00:00:00.000Z');
   assert.equal(response.status, 200);
-  const repeated = response.body.slots.filter(slot => slot.localStart === '2027-10-31T02:00');
-  assert.deepEqual(repeated.map(slot => slot.localOffset), ['+02:00', '+01:00']);
-  assert.notEqual(repeated[0].startAt, repeated[1].startAt);
+  assert.equal(response.body.advisor.timeZone, 'Africa/Cairo');
+  assert.deepEqual(response.body.slots.map(slot => slot.startAt), [
+    '2027-01-18T07:00:00.000Z', '2027-01-18T07:15:00.000Z', '2027-01-18T07:30:00.000Z'
+  ]);
 });
 
 test('slot query rejects reversed, equal, and over-31-calendar-day ranges', () => {

@@ -1,3 +1,5 @@
+const ADVISOR_TIME_ZONE = 'Africa/Cairo';
+
 const APPOINTMENT_STATUSES = Object.freeze({
   BOOKED: 'Booked',
   CANCELLED: 'Cancelled',
@@ -13,4 +15,4 @@ function blocksAvailability(status) {
   return BLOCKING_APPOINTMENT_STATUSES.includes(status);
 }
 
-module.exports = { APPOINTMENT_STATUSES, APPOINTMENT_PURPOSES, BLOCKING_APPOINTMENT_STATUSES, blocksAvailability };
+module.exports = { ADVISOR_TIME_ZONE, APPOINTMENT_STATUSES, APPOINTMENT_PURPOSES, BLOCKING_APPOINTMENT_STATUSES, blocksAvailability };

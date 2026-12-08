@@ -5,7 +5,7 @@ const AdvisorAvailability = require('../models/AdvisorAvailability');
 const appointmentPolicy = require('./appointmentPolicy');
 const StudentProfile = require('../models/StudentProfile');
 const User = require('../models/User');
-const { APPOINTMENT_STATUSES, APPOINTMENT_PURPOSES, BLOCKING_APPOINTMENT_STATUSES } = require('../models/appointmentContract');
+const { ADVISOR_TIME_ZONE, APPOINTMENT_STATUSES, APPOINTMENT_PURPOSES, BLOCKING_APPOINTMENT_STATUSES } = require('../models/appointmentContract');
 const transaction = require('./transactions');
 const { queueAppointmentChange, queueCalendarRemoval } = require('./appointmentNotifications');
 
@@ -64,7 +64,7 @@ function intersects(aStart, aEnd, bStart, bEnd) {
 
 function generateCandidates({ availability, from, to, now, durationMinutes = availability?.appointmentDurationMinutes }) {
   if (!availability?.weeklyWindows?.length) return [];
-  const timeZone = availability.timeZone;
+  const timeZone = ADVISOR_TIME_ZONE;
   const localFrom = from.toZonedDateTimeISO(timeZone).toPlainDate().subtract({ days: 1 });
   const localTo = to.toZonedDateTimeISO(timeZone).toPlainDate().add({ days: 1 });
   const minimumStart = now.add({ minutes: appointmentPolicy.minimumBookingNoticeMinutes });
@@ -137,10 +137,8 @@ async function listAvailableSlots(userId, query) {
   const { from, to } = validateSlotQuery(query.fromAt, query.toAt);
   const { advisor } = await assignedStudent(userId);
   const availability = await AdvisorAvailability.findOne({ advisor: advisor._id }).lean();
-  if (!availability) return { advisor: { id: idOf(advisor), name: advisor.fullName, timeZone: null }, slots: [] };
-  if (!availability.weeklyWindows?.length) {
-    return { advisor: { id: idOf(advisor), name: advisor.fullName, timeZone: availability.timeZone }, slots: [] };
-  }
+  const advisorSummary = { id: idOf(advisor), name: advisor.fullName, timeZone: ADVISOR_TIME_ZONE };
+  if (!availability?.weeklyWindows?.length) return { advisor: advisorSummary, slots: [] };
   const appointments = await Appointment.find({
     advisor: advisor._id,
     status: { $in: BLOCKING_STATUSES },
@@ -150,7 +148,7 @@ async function listAvailableSlots(userId, query) {
   const slots = generateCandidates({ availability, from, to, now: Temporal.Now.instant() })
     .filter(slot => !appointments.some(appointment => intersects(slot.startAt, slot.endAt, appointment.startAt, appointment.endAt)))
     .map(serializeSlot);
-  return { advisor: { id: idOf(advisor), name: advisor.fullName, timeZone: availability.timeZone }, slots };
+  return { advisor: advisorSummary, slots };
 }
 
 async function listRescheduleSlots(userId, appointmentId, query) {
@@ -166,7 +164,7 @@ async function listRescheduleSlots(userId, appointmentId, query) {
     User.findById(appointment.advisor).select('_id fullName').lean(),
     AdvisorAvailability.findOne({ advisor: appointment.advisor }).lean()
   ]);
-  const advisorSummary = { id: idOf(appointment.advisor), name: advisor?.fullName || 'Advisor unavailable', timeZone: availability?.timeZone || null };
+  const advisorSummary = { id: idOf(appointment.advisor), name: advisor?.fullName || 'Advisor unavailable', timeZone: ADVISOR_TIME_ZONE };
   if (!availability || !availability.weeklyWindows?.length) return { advisor: advisorSummary, durationMinutes: appointment.durationMinutes, slots: [] };
   const appointments = await Appointment.find({
     advisor: appointment.advisor,
@@ -212,12 +210,12 @@ async function bookingContext(userId, startAt, purpose) {
     if (Temporal.Instant.compare(start, now.add({ minutes: appointmentPolicy.minimumBookingNoticeMinutes })) < 0) {
       fail(`Booking requires at least ${appointmentPolicy.minimumBookingNoticeMinutes} minutes’ notice.`, 409);
     }
-    const localDate = start.toZonedDateTimeISO(availability.timeZone).toPlainDate();
+    const localDate = start.toZonedDateTimeISO(ADVISOR_TIME_ZONE).toPlainDate();
     const windowFits = availability.weeklyWindows.some(window => {
       if (window.weekday !== localDate.dayOfWeek) return false;
       try {
-        const open = localBoundary(localDate, window.startTime, availability.timeZone);
-        const close = localBoundary(localDate, window.endTime, availability.timeZone);
+        const open = localBoundary(localDate, window.startTime, ADVISOR_TIME_ZONE);
+        const close = localBoundary(localDate, window.endTime, ADVISOR_TIME_ZONE);
         const cadenceNs = BigInt(SLOT_CADENCE_MINUTES) * 60_000_000_000n;
         const offset = start.epochNanoseconds - open.epochNanoseconds;
         return offset >= 0n && offset % cadenceNs === 0n &&
@@ -235,7 +233,7 @@ async function bookingContext(userId, startAt, purpose) {
     if (overlap) fail('This slot is no longer available. Choose another slot.', 409);
     const appointment = new Appointment({
       student: student._id, advisor: advisor._id, startAt: startDate, endAt: endDate,
-      durationMinutes: availability.appointmentDurationMinutes, timeZoneAtBooking: availability.timeZone,
+      durationMinutes: availability.appointmentDurationMinutes, timeZoneAtBooking: ADVISOR_TIME_ZONE,
       purpose, status: APPOINTMENT_STATUSES.BOOKED, bookedAt: new Date(Number(now.epochMilliseconds)),
       policySnapshot: BOOKING_POLICY_SNAPSHOT
     });
@@ -356,13 +354,13 @@ function validateRescheduleSlot({ startAt, durationMinutes, availability, now })
   if (Temporal.Instant.compare(start, now.add({ minutes: appointmentPolicy.minimumBookingNoticeMinutes })) < 0) {
     fail(`The replacement slot requires at least ${appointmentPolicy.minimumBookingNoticeMinutes} minutes’ booking notice.`, 409);
   }
-  const localDate = start.toZonedDateTimeISO(availability.timeZone).toPlainDate();
+  const localDate = start.toZonedDateTimeISO(ADVISOR_TIME_ZONE).toPlainDate();
   const cadenceNs = BigInt(SLOT_CADENCE_MINUTES) * 60_000_000_000n;
   const windowFits = availability.weeklyWindows.some(window => {
     if (window.weekday !== localDate.dayOfWeek) return false;
     try {
-      const open = localBoundary(localDate, window.startTime, availability.timeZone);
-      const close = localBoundary(localDate, window.endTime, availability.timeZone);
+      const open = localBoundary(localDate, window.startTime, ADVISOR_TIME_ZONE);
+      const close = localBoundary(localDate, window.endTime, ADVISOR_TIME_ZONE);
       const offset = start.epochNanoseconds - open.epochNanoseconds;
       return offset >= 0n && offset % cadenceNs === 0n &&
         Temporal.Instant.compare(start, open) >= 0 && Temporal.Instant.compare(end, close) <= 0;
@@ -409,7 +407,7 @@ async function rescheduleAppointment(userId, appointmentId, body) {
       startAt: startDate,
       endAt: endDate,
       durationMinutes: appointment.durationMinutes,
-      timeZoneAtBooking: availability.timeZone,
+      timeZoneAtBooking: ADVISOR_TIME_ZONE,
       purpose: appointment.purpose,
       status: APPOINTMENT_STATUSES.BOOKED,
       bookedAt: now,

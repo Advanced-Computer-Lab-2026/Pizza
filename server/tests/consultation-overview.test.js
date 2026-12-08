@@ -36,9 +36,12 @@ test('REQ155 capacity subtracts blocked intervals once and clips partial windows
 });
 
 test('REQ155 DST gap/fold windows are excluded consistently with booking slot generation', () => {
-  for (const date of ['2027-03-28', '2027-10-31']) {
-    assert.equal(availabilityMinutes({ timeZone: 'Europe/Berlin',
-      weeklyWindows: [{ weekday: 7, startTime: '02:00', endTime: '04:00' }], blockedPeriods: []
+  for (const [date, weekday, startTime, endTime] of [
+    ['2027-04-30', 5, '00:00', '02:00'],
+    ['2027-10-28', 4, '22:00', '23:30']
+  ]) {
+    assert.equal(availabilityMinutes({
+      weeklyWindows: [{ weekday, startTime, endTime }], blockedPeriods: []
     }, overviewRange({ fromDate: date, toDate: date })), 0);
   }
 });

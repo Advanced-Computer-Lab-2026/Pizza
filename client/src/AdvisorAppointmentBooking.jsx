@@ -200,7 +200,7 @@ export default function AdvisorAppointmentBooking() {
 
   return <section className="advisor-appointment-booking" aria-labelledby="appointment-booking-title">
     <header><h1 id="appointment-booking-title">Advisor appointments</h1>
-      <p>Browse and book an available time with your assigned Advisor. Times are shown in the Advisor’s timezone.</p></header>
+      <p>Browse and book an available time with your assigned Advisor. Available times are shown in Cairo time.</p></header>
 
     <GoogleCalendarConnect appointments />
     <p className="appointment-delivery-help">Booking confirmations, changes and reminders appear in Notifications. Email updates go to your GUC email.</p>

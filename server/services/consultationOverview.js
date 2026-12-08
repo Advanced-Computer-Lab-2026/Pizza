@@ -1,6 +1,7 @@
 const { Temporal } = require('@js-temporal/polyfill');
 const Appointment = require('../models/Appointment');
 const AdvisorAvailability = require('../models/AdvisorAvailability');
+const { ADVISOR_TIME_ZONE } = require('../models/appointmentContract');
 const ConsultationAction = require('../models/ConsultationAction');
 const User = require('../models/User');
 const { requireRole, validateDate, validateId, campusDate, idOf } = require('./consultationActions');
@@ -19,8 +20,8 @@ function overviewRange(query = {}, now = new Date()) {
   const days = last.since(first).days;
   if (days < 0 || days > 365) fail('Choose an ordered date range of at most 366 days.');
   if (query.advisor) validateId(query.advisor, 'Advisor');
-  const from = first.toZonedDateTime('Africa/Cairo').toInstant();
-  const to = last.add({ days: 1 }).toZonedDateTime('Africa/Cairo').toInstant();
+  const from = first.toZonedDateTime(ADVISOR_TIME_ZONE).toInstant();
+  const to = last.add({ days: 1 }).toZonedDateTime(ADVISOR_TIME_ZONE).toInstant();
   return { fromDate: first.toString(), toDate: last.toString(),
     startAt: new Date(Number(from.epochMilliseconds)), endAt: new Date(Number(to.epochMilliseconds)) };
 }
@@ -55,15 +56,15 @@ function availabilityMinutes(availability, range) {
   if (!availability) return null;
   const from = Temporal.Instant.fromEpochMilliseconds(range.startAt.getTime());
   const to = Temporal.Instant.fromEpochMilliseconds(range.endAt.getTime());
-  const first = from.toZonedDateTimeISO(availability.timeZone).toPlainDate();
-  const last = to.toZonedDateTimeISO(availability.timeZone).toPlainDate();
+  const first = from.toZonedDateTimeISO(ADVISOR_TIME_ZONE).toPlainDate();
+  const last = to.toZonedDateTimeISO(ADVISOR_TIME_ZONE).toPlainDate();
   const windows = [];
   for (let date = first; Temporal.PlainDate.compare(date, last) <= 0; date = date.add({ days: 1 })) {
     for (const window of availability.weeklyWindows || []) {
       if (window.weekday !== date.dayOfWeek) continue;
       try {
         const boundary = time => Temporal.PlainDateTime.from(`${date}T${time}`)
-          .toZonedDateTime(availability.timeZone, { disambiguation: 'reject' }).epochMilliseconds;
+          .toZonedDateTime(ADVISOR_TIME_ZONE, { disambiguation: 'reject' }).epochMilliseconds;
         windows.push([Math.max(Number(boundary(window.startTime)), range.startAt.getTime()),
           Math.min(Number(boundary(window.endTime)), range.endAt.getTime())]);
       } catch {
@@ -110,7 +111,7 @@ async function consultationOverview(actor, query = {}, now = new Date()) {
     // Deliberately never load private notes, summaries, student IDs or action text.
     Appointment.find(filter).select('_id advisor status startAt endAt').lean(),
     AdvisorAvailability.find(query.advisor ? { advisor: query.advisor } : {})
-      .select('advisor timeZone weeklyWindows blockedPeriods.startAt blockedPeriods.endAt').lean(),
+      .select('advisor weeklyWindows blockedPeriods.startAt blockedPeriods.endAt').lean(),
     User.find({ role: 'Advisor' }).select('_id fullName').sort({ fullName: 1 }).lean()
   ]);
   const actionCounts = appointments.length ? await ConsultationAction.aggregate([

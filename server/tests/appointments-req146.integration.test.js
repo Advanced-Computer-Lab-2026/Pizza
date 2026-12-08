@@ -56,7 +56,6 @@ test('REQ 146 cancellation and rescheduling serialize with booking and preserve 
       const current = await AdvisorAvailability.findOne({ advisor: advisorId }).lean();
       return saveAvailability(advisorId, {
         expectedVersion: current.version,
-        timeZone: current.timeZone,
         appointmentDurationMinutes: current.appointmentDurationMinutes,
         weeklyWindows: current.weeklyWindows,
         blockedPeriods
@@ -102,7 +101,7 @@ test('REQ 146 cancellation and rescheduling serialize with booking and preserve 
     const cancellationForBlockedRace = await createBooked('2030-01-07T07:00:00.000Z');
     const cancellationBlockedRace = await Promise.allSettled([
       cancelAppointment(studentUserId, cancellationForBlockedRace._id),
-      setBlockedPeriods([{ startAt: '2030-01-07T07:00:00.000Z', endAt: '2030-01-07T07:30:00.000Z' }])
+      setBlockedPeriods([{ startDate: '2030-01-07', endDate: '2030-01-07' }])
     ]);
     assert.equal(cancellationBlockedRace[0].status, 'fulfilled');
     assert.equal((await Appointment.findById(cancellationForBlockedRace._id).lean()).status, 'Cancelled');
@@ -117,7 +116,7 @@ test('REQ 146 cancellation and rescheduling serialize with booking and preserve 
 
     const bookingBlockedRace = await Promise.allSettled([
       bookAppointment(studentUserId, { startAt: '2030-01-07T07:00:00.000Z', purpose: 'Other' }),
-      setBlockedPeriods([{ startAt: '2030-01-07T07:00:00.000Z', endAt: '2030-01-07T07:30:00.000Z' }])
+      setBlockedPeriods([{ startDate: '2030-01-07', endDate: '2030-01-07' }])
     ]);
     assert.ok(bookingBlockedRace.some(result => result.status === 'fulfilled'));
     await assertNoBookedOverlapWithBlock();
@@ -186,8 +185,8 @@ test('REQ 146 cancellation and rescheduling serialize with booking and preserve 
     await reassignStudent(advisorId);
     const rescheduleBlockedRaceSource = await createBooked('2030-01-07T07:00:00.000Z');
     const rescheduleBlockedRace = await Promise.allSettled([
-      rescheduleAppointment(studentUserId, rescheduleBlockedRaceSource._id, { startAt: '2030-01-07T07:30:00.000Z' }),
-      setBlockedPeriods([{ startAt: '2030-01-07T07:30:00.000Z', endAt: '2030-01-07T08:00:00.000Z' }])
+      rescheduleAppointment(studentUserId, rescheduleBlockedRaceSource._id, { startAt: '2030-01-14T07:30:00.000Z' }),
+      setBlockedPeriods([{ startDate: '2030-01-14', endDate: '2030-01-14' }])
     ]);
     assert.ok(rescheduleBlockedRace.some(result => result.status === 'fulfilled'));
     await assertNoBookedOverlapWithBlock();

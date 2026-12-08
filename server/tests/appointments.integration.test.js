@@ -64,9 +64,9 @@ test('REQ 145 serializes same-slot, overlapping-slot, and booking-versus-block w
 
     await Appointment.deleteMany({ advisor: advisorId });
     const blockedEdit = saveAvailability(advisorId, {
-      expectedVersion: 1, timeZone: 'Africa/Cairo', appointmentDurationMinutes: 30,
+      expectedVersion: 1, appointmentDurationMinutes: 30,
       weeklyWindows: availabilityValues.weeklyWindows,
-      blockedPeriods: [{ startAt: '2030-01-07T07:00:00.000Z', endAt: '2030-01-07T07:30:00.000Z' }]
+      blockedPeriods: [{ startDate: '2030-01-07', endDate: '2030-01-07' }]
     });
     const race = await Promise.allSettled([booking('2030-01-07T07:00:00.000Z'), blockedEdit]);
     const finalAvailability = await AdvisorAvailability.findOne({ advisor: advisorId }).lean();
