@@ -122,7 +122,7 @@ test('reschedule slot search uses the original Advisor and duration after reassi
       weeklyWindows: [{ weekday: 1, startTime: '09:00', endTime: '11:00' }], blockedPeriods: [] }
   });
   const result = await service.listRescheduleSlots(userId, appointmentId, {
-    fromAt: '2030-01-07T07:00:00.000Z', toAt: '2030-01-07T09:00:00.000Z'
+    fromDate: '2030-01-07', throughDate: '2030-01-07'
   });
   assert.equal(result.advisor.id, advisorId);
   assert.equal(result.advisor.name, 'Original Advisor');

@@ -181,6 +181,30 @@ test('slot search uses Cairo on legacy records and removes every slot on a block
   ]);
 });
 
+test('calendar searches include a full 31-day Cairo month and its first local morning', async t => {
+  const api = await endpoint(t, { slotsAvailability: makeAvailability({
+    weekday: 6, startTime: '00:30', endTime: '01:00'
+  }) });
+  const month = await api.request('/api/appointments/my-advisor/slots?fromDate=2027-05-01&throughDate=2027-05-31');
+  assert.equal(month.status, 200);
+  assert.equal(month.body.slots.length, 5);
+  assert.equal(month.body.slots[0].localStart, '2027-05-01T00:30');
+  assert.equal(month.body.slots[0].startAt, '2027-04-30T21:30:00.000Z');
+
+  const day = await api.request('/api/appointments/my-advisor/slots?fromDate=2027-05-01&throughDate=2027-05-01');
+  assert.equal(day.status, 200);
+  assert.deepEqual(day.body.slots, [month.body.slots[0]]);
+
+  for (const query of [
+    'fromDate=2027-05-01&throughDate=2027-06-01',
+    'fromDate=2027-05-02&throughDate=2027-05-01',
+    'fromDate=2027-02-30&throughDate=2027-03-02',
+    'fromDate=2027-05-01&toAt=2027-05-02T00:00:00.000Z'
+  ]) {
+    assert.equal((await api.request(`/api/appointments/my-advisor/slots?${query}`)).status, 400);
+  }
+});
+
 test('slot query rejects reversed, equal, and over-31-calendar-day ranges', () => {
   assert.throws(() => service.validateSlotQuery('2027-01-02T00:00:00.000Z', '2027-01-01T00:00:00.000Z'), /later than fromAt/);
   assert.throws(() => service.validateSlotQuery('2027-01-01T00:00:00.000Z', '2027-01-01T00:00:00.000Z'), /later than fromAt/);

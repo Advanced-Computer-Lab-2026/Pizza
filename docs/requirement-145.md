@@ -40,7 +40,7 @@ MongoDB must run as a replica set or sharded cluster for this guarantee. The exi
 
 Both are mounted behind session authentication and the Student role gate. The service additionally requires an Advising profile and a currently active assigned Advisor.
 
-Slot searches may span at most 31 UTC calendar dates, counting the start date and any non-midnight end date. Larger ranges return `400` before candidate generation. An empty weekly availability configuration returns no slots without iterating through the requested dates.
+The student calendar uses `fromDate` and `throughDate` (both inclusive Cairo dates in `YYYY-MM-DD` format) to fetch availability for a month or a selected day. That range may span up to 31 Cairo calendar dates. Searches using `fromAt` and `toAt` use the 31 UTC calendar date limit.
 
 The appointment records the policy version and minimum booking notice that applied when it was booked.
 

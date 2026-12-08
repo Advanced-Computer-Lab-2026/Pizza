@@ -14,6 +14,7 @@ The existing `/api/appointments` router remains behind authenticated-session mid
 - `POST /api/appointments/:id/cancel` accepts an empty object and returns 404 for a missing or non-owned appointment. Only `Booked` appointments can be cancelled.
 - `POST /api/appointments/:id/reschedule` accepts only `{ "startAt": "<canonical UTC ISO timestamp>" }`. The server derives all replacement fields and retains the original purpose and Advisor.
 - `GET /api/appointments/:id/reschedule-slots?fromAt=<UTC ISO>&toAt=<UTC ISO>` returns candidate slots only when the appointment belongs to the authenticated StudentProfile and is still `Booked`. It derives the original Advisor and `durationMinutes` snapshot from the appointment, applies that Advisor's current recurring availability and blocked periods, excludes the source appointment from other-booking overlap checks, and applies the current booking-notice policy. Foreign appointments return 404. The final reschedule mutation independently repeats validation inside its transaction.
+- The calendar can send `fromDate` and `throughDate` as inclusive Cairo dates to browse the original Advisor’s availability by month or day.
 
 ## Cancellation policy semantics
 

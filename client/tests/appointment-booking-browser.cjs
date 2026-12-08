@@ -1,19 +1,31 @@
-// Component-level REQ 145 browser test; follows the existing Playwright fixture convention.
-// Run with Playwright available and Vite running: node tests/appointment-booking-browser.cjs
+// Mocked REQ 145–146 browser flow. Run with Playwright and a local frontend.
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const assert = require('node:assert/strict');
+
+const cairo = 'Africa/Cairo';
+const advisor = { id: 'advisor-fixture', name: 'Test Advisor', timeZone: cairo };
+const originalAdvisor = { id: 'original-advisor', name: 'Original Advisor', timeZone: cairo };
+const first = {
+  startAt: '2030-01-08T07:00:00.000Z', endAt: '2030-01-08T07:30:00.000Z', localStart: '2030-01-08T09:00'
+};
+const second = {
+  startAt: '2030-01-08T08:00:00.000Z', endAt: '2030-01-08T08:30:00.000Z', localStart: '2030-01-08T10:00'
+};
+const replacementSlot = {
+  startAt: '2030-01-07T07:30:00.000Z', endAt: '2030-01-07T08:00:00.000Z', localStart: '2030-01-07T09:30'
+};
 
 async function main() {
   const browser = await chromium.launch({ headless: true, channel: process.env.PLAYWRIGHT_CHANNEL || 'chrome' });
   try {
-    const page = await browser.newPage();
+    const page = await browser.newPage({ timezoneId: 'America/Los_Angeles', viewport: { width: 1440, height: 1000 } });
+    await page.clock.setFixedTime(new Date('2029-12-31T22:30:00.000Z'));
+    await page.addInitScript(() => { window.confirm = () => true; });
     const errors = [];
-    let slotReads = 0;
-    let slotServiceUnavailable = false;
-    let appointments = [{
-      id: 'appointment-fixture', advisor: { id: 'advisor-fixture', name: 'Original Advisor' },
-      startAt: '2030-01-07T07:00:00.000Z', endAt: '2030-01-07T07:30:00.000Z',
-      durationMinutes: 30, timeZoneAtBooking: 'Africa/Cairo', purpose: 'Schedule Review', status: 'Booked'
+    const slotRequests = [];
+    const appointments = [{
+      id: 'original', advisor: originalAdvisor, startAt: '2030-01-07T07:00:00.000Z', endAt: '2030-01-07T07:30:00.000Z',
+      durationMinutes: 30, timeZoneAtBooking: cairo, purpose: 'Schedule Review', status: 'Booked'
     }, {
       id: 'dst-first', advisor: { name: 'DST Advisor' }, startAt: '2026-10-25T00:00:00.000Z', endAt: '2026-10-25T00:30:00.000Z',
       durationMinutes: 30, timeZoneAtBooking: 'Europe/Berlin', purpose: 'Other', status: 'Cancelled'
@@ -21,109 +33,108 @@ async function main() {
       id: 'dst-second', advisor: { name: 'DST Advisor' }, startAt: '2026-10-25T01:00:00.000Z', endAt: '2026-10-25T01:30:00.000Z',
       durationMinutes: 30, timeZoneAtBooking: 'Europe/Berlin', purpose: 'Other', status: 'Cancelled'
     }];
-    await page.addInitScript(() => { window.confirm = () => true; });
+    let failDay = true;
     page.on('pageerror', error => errors.push(error.message));
 
     await page.route('**/api/**', async route => {
       const request = route.request();
-      const path = new URL(request.url()).pathname.replace('/api', '');
+      const url = new URL(request.url());
+      const path = url.pathname.replace('/api', '');
       if (path === '/me') return route.fulfill({ json: { profile: {
-        id: 'advising-student-fixture', role: 'Student', fullName: 'Test Student', email: 'student@student.guc.edu.eg',
+        id: 'student-fixture', role: 'Student', fullName: 'Test Student', email: 'student@student.guc.edu.eg',
         student: { studentType: 'Advising' }
       } } });
       if (path === '/notifications') return route.fulfill({ json: { notifications: [], unreadCount: 0, nextCursor: null } });
       if (path === '/appointments/mine') return route.fulfill({ json: { appointments } });
-      if (path === '/appointments/appointment-fixture/reschedule') {
-        const { startAt } = request.postDataJSON();
-        appointments[0] = { ...appointments[0], status: 'Rescheduled', rescheduledTo: 'replacement-fixture' };
-        appointments.push({
-          id: 'replacement-fixture', advisor: { id: 'advisor-fixture', name: 'Test Advisor' },
-          startAt, endAt: '2030-01-07T08:00:00.000Z', durationMinutes: 30,
-          timeZoneAtBooking: 'Africa/Cairo', purpose: 'Schedule Review', status: 'Booked', rescheduledFrom: 'appointment-fixture'
+      if (path === '/appointments/my-advisor/slots' || path === '/appointments/original/reschedule-slots') {
+        const fromDate = url.searchParams.get('fromDate');
+        const throughDate = url.searchParams.get('throughDate');
+        slotRequests.push({ path, fromDate, throughDate });
+        const rescheduling = path.includes('reschedule-slots');
+        if (!rescheduling && fromDate === '2030-01-08' && failDay) {
+          return route.fulfill({ status: 400, json: { message: 'Daily slots unavailable.' } });
+        }
+        const candidates = rescheduling ? [replacementSlot] : [first, second];
+        const slots = candidates.filter(({ localStart, startAt }) => {
+          const date = localStart.slice(0, 10);
+          return date >= fromDate && date <= throughDate &&
+            !appointments.some(item => item.status === 'Booked' && item.startAt === startAt);
         });
+        return route.fulfill({ json: { advisor: rescheduling ? originalAdvisor : advisor, slots } });
+      }
+      if (path === '/appointments' && request.method() === 'POST') {
+        assert.deepEqual(request.postDataJSON(), { startAt: second.startAt, purpose: 'Extra Hours' });
+        appointments.push({ ...second, id: 'new-booking', advisor, durationMinutes: 30, timeZoneAtBooking: cairo,
+          purpose: 'Extra Hours', status: 'Booked' });
+        return route.fulfill({ json: { message: 'Appointment booked.' } });
+      }
+      if (path === '/appointments/original/reschedule') {
+        assert.deepEqual(request.postDataJSON(), { startAt: replacementSlot.startAt });
+        appointments[0].status = 'Rescheduled';
+        appointments.push({ ...appointments[0], ...replacementSlot, id: 'replacement', status: 'Booked' });
         return route.fulfill({ json: { message: 'Appointment rescheduled.' } });
       }
-      if (path === '/appointments/replacement-fixture/cancel') {
-        const replacement = appointments.find(appointment => appointment.id === 'replacement-fixture');
-        assert.ok(replacement, 'the replacement appointment must exist before cancellation');
-        assert.equal(replacement.status, 'Booked', 'only the Booked replacement should be cancelled');
+      if (path === '/appointments/replacement/cancel') {
+        const replacement = appointments.find(item => item.id === 'replacement');
+        assert.equal(replacement?.status, 'Booked');
         replacement.status = 'Cancelled';
-        replacement.cancelledAt = '2029-12-01T00:00:00.000Z';
         return route.fulfill({ json: { message: 'Appointment cancelled.' } });
-      }
-      if (path === '/appointments/appointment-fixture/reschedule-slots') return route.fulfill({ json: {
-        advisor: { id: 'advisor-fixture', name: 'Original Advisor', timeZone: 'Africa/Cairo' }, durationMinutes: 30,
-        slots: [{ startAt: '2030-01-07T07:30:00.000Z', endAt: '2030-01-07T08:00:00.000Z', timeZone: 'Africa/Cairo', localStart: '2030-01-07T09:30', localOffset: '+02:00' }]
-      } });
-      if (path === '/appointments/my-advisor/slots') {
-        slotReads++;
-        if (slotServiceUnavailable) return route.fulfill({ status: 503, json: { message: 'Slot service unavailable.' } });
-        if (slotReads === 1) return route.fulfill({ json: {
-          advisor: { id: 'advisor-fixture', name: 'Test Advisor', timeZone: 'Europe/Berlin' },
-          slots: [
-            { startAt: '2026-10-25T00:00:00.000Z', endAt: '2026-10-25T00:15:00.000Z', timeZone: 'Europe/Berlin', localStart: '2026-10-25T02:00', localOffset: '+02:00' },
-            { startAt: '2026-10-25T01:00:00.000Z', endAt: '2026-10-25T01:15:00.000Z', timeZone: 'Europe/Berlin', localStart: '2026-10-25T02:00', localOffset: '+01:00' }
-          ]
-        } });
-        return route.fulfill({ json: {
-          advisor: { id: 'advisor-fixture', name: 'Test Advisor', timeZone: 'Africa/Cairo' },
-          slots: [{ startAt: '2030-01-07T07:30:00.000Z', endAt: '2030-01-07T08:00:00.000Z', timeZone: 'Africa/Cairo', localStart: '2030-01-07T09:30', localOffset: '+02:00' }]
-        } });
       }
       return route.fulfill({ json: {} });
     });
 
     await page.goto(process.env.TEST_BASE_URL || 'http://127.0.0.1:5173');
     await page.getByRole('button', { name: 'Advisor appointments', exact: true }).click();
-    await page.getByRole('heading', { name: 'Advisor appointments', exact: true }).waitFor();
+    await page.getByRole('heading', { name: 'January 2030', exact: true }).waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Previous month' }).isDisabled(), true);
+    assert.equal(await page.getByRole('button', { name: /January 1, no available times/ }).getAttribute('aria-current'), 'date');
+    await page.getByRole('button', { name: 'Next month' }).click();
+    await page.getByRole('heading', { name: 'February 2030', exact: true }).waitFor();
+    await page.getByText('No available times this month.', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'This month' }).click();
+    const availableDay = page.getByRole('button', { name: /January 8, 2 available times/ });
+    await availableDay.click();
+    assert.equal(await availableDay.getAttribute('aria-pressed'), 'true');
+    assert.ok(await availableDay.evaluate(button =>
+      getComputedStyle(button.querySelector('time')).color === getComputedStyle(button).color));
+    await page.getByRole('alert').filter({ hasText: 'Daily slots unavailable.' }).waitFor();
+    assert.equal(await page.getByRole('radio').count(), 0);
+    failDay = false;
+    await page.getByRole('button', { name: 'Retry times' }).click();
+    await page.getByText('Tuesday, January 8', { exact: true }).waitFor();
+    await page.locator('.appointment-time-option').filter({ hasText: '10:00' }).click();
+    await page.getByLabel('Purpose').selectOption('Extra Hours');
+    await page.getByRole('button', { name: 'Confirm appointment' }).click();
+    await page.getByText('Appointment booked.', { exact: true }).waitFor();
+    await page.getByRole('button', { name: /January 8, 1 available time/ }).waitFor();
+    assert.equal(await page.getByRole('radio').count(), 1);
+    assert.ok(slotRequests.some(({ fromDate, throughDate }) => fromDate === '2030-01-08' && throughDate === fromDate));
+
     const historyLabels = await page.locator('.student-appointment-card strong').allTextContents();
     const repeatedHourLabels = historyLabels.filter(label => label.includes('2:00'));
-    assert.equal(repeatedHourLabels.length, 2, 'both repeated local appointment times should be displayed');
-    assert.notEqual(repeatedHourLabels[0], repeatedHourLabels[1], 'UTC offset must distinguish repeated-hour appointments');
+    assert.equal(repeatedHourLabels.length, 2);
     assert.match(repeatedHourLabels[0] + repeatedHourLabels[1], /GMT\+2/);
     assert.match(repeatedHourLabels[0] + repeatedHourLabels[1], /GMT\+1/);
-    await page.getByLabel('From (your local time)').fill('2026-10-24T00:00');
-    await page.getByLabel('Through (your local time)').fill('2026-10-27T00:00');
-    await page.getByRole('button', { name: 'Find available times', exact: true }).click();
+    const original = page.locator('.student-appointment-card').filter({ hasText: 'Original Advisor' });
+    await original.getByRole('button', { name: 'Reschedule', exact: true }).click();
+    await page.waitForFunction(() => document.activeElement?.textContent.trim() === 'Find a replacement time');
+    await page.getByText('Original Advisor:', { exact: false }).first().waitFor();
+    await page.getByRole('button', { name: /January 7, 1 available time/ }).click();
+    await page.locator('.appointment-time-option').filter({ hasText: '09:30' }).click();
+    assert.equal(await page.getByLabel('Purpose').count(), 0);
+    await page.getByRole('button', { name: 'Confirm reschedule' }).click();
+    await page.getByText('Appointment rescheduled.', { exact: true }).waitFor();
+    await original.getByText('Rescheduled', { exact: true }).waitFor();
+    const replacement = original.filter({ hasText: '9:30' });
+    await replacement.getByRole('button', { name: 'Cancel appointment' }).click();
+    await replacement.getByText('Cancelled', { exact: true }).waitFor();
+    assert.ok(slotRequests.some(({ path, fromDate, throughDate }) =>
+      path.endsWith('/reschedule-slots') && fromDate === '2030-01-07' && throughDate === fromDate));
 
-    const options = page.locator('.appointment-booking-form select').first().locator('option');
-    await options.nth(1).waitFor({ state: 'attached' });
-    const repeatedLabels = (await options.allTextContents()).filter(text => text.includes('2026-10-25 02:00'));
-    assert.deepEqual(repeatedLabels, [
-      '2026-10-25 02:00 (UTC+02:00, Europe/Berlin)',
-      '2026-10-25 02:00 (UTC+01:00, Europe/Berlin)'
-    ]);
-
-    await page.getByLabel('From (your local time)').fill('2026-11-01T00:00');
-    await page.getByLabel('Through (your local time)').fill('2026-11-02T00:00');
-    slotServiceUnavailable = true;
-    await page.getByRole('button', { name: 'Find available times', exact: true }).click();
-    await page.getByRole('alert').filter({ hasText: 'Slot service unavailable.' }).waitFor();
-    assert.equal(await page.locator('.appointment-booking-form').count(), 0, 'failed refresh must not leave old slots bookable');
-    slotServiceUnavailable = false;
-
-    await page.getByRole('button', { name: 'Reschedule', exact: true }).click();
-    await page.waitForFunction(() => {
-      const input = document.querySelector('.appointment-search input');
-      const heading = document.querySelector('#appointment-search-title');
-      const headerBottom = document.querySelector('.topbar')?.getBoundingClientRect().bottom || 0;
-      return document.activeElement === input && heading?.textContent === 'Find a replacement time' &&
-        heading.getBoundingClientRect().top >= headerBottom && input.getBoundingClientRect().bottom <= innerHeight;
-    });
-    await page.getByLabel('From (your local time)').fill('2030-01-07T09:00');
-    await page.getByLabel('Through (your local time)').fill('2030-01-07T12:00');
-    await page.getByRole('button', { name: 'Find available times', exact: true }).click();
-    await page.getByText('Original Advisor for this appointment:', { exact: false }).waitFor();
-    await page.getByLabel('Available times').selectOption('2030-01-07T07:30:00.000Z');
-    await page.getByRole('button', { name: 'Confirm reschedule', exact: true }).click();
-    await page.getByText('Rescheduled', { exact: true }).waitFor();
-    const replacementCard = page.locator('.student-appointment-card').filter({ hasText: 'Test Advisor' });
-    await replacementCard.getByText('Booked', { exact: true }).waitFor();
-    await replacementCard.getByRole('button', { name: 'Cancel appointment', exact: true }).click();
-    await replacementCard.getByText('Cancelled', { exact: true }).waitFor();
-    assert.equal(appointments.find(appointment => appointment.id === 'replacement-fixture')?.status, 'Cancelled');
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.ok(await page.locator('.appointment-picker').evaluate(element => element.scrollWidth <= element.clientWidth));
     assert.deepEqual(errors, []);
-    console.log('PASS: appointment DST labels, stale-search clearing, reschedule scrolling/focus, original-Advisor rescheduling UI and cancellation. Mock APIs only.');
+    console.log('PASS: Cairo month navigation, date selection, retry, booking, rescheduling, cancellation, and mobile layout.');
   } finally {
     await browser.close();
   }

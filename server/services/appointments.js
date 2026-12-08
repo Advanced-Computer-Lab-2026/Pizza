@@ -18,6 +18,7 @@ const PURPOSES = APPOINTMENT_PURPOSES;
 const BLOCKING_STATUSES = BLOCKING_APPOINTMENT_STATUSES;
 const SLOT_CADENCE_MINUTES = 15;
 const MAX_SLOT_SEARCH_CALENDAR_DAYS = 31;
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const BOOKING_POLICY_SNAPSHOT = Object.freeze({
   version: appointmentPolicy.version,
   minimumBookingNoticeMinutes: appointmentPolicy.minimumBookingNoticeMinutes
@@ -50,6 +51,36 @@ function validateSlotQuery(fromAt, toAt) {
     fail(`Date range cannot span more than ${MAX_SLOT_SEARCH_CALENDAR_DAYS} UTC calendar days.`, 400);
   }
   return { from, to };
+}
+
+function slotRange(query = {}) {
+  const fields = Object.keys(query || {});
+  if (fields.length === 2 && 'fromDate' in query && 'throughDate' in query) {
+    const { fromDate, throughDate } = query;
+    if (typeof fromDate !== 'string' || typeof throughDate !== 'string' ||
+        !ISO_DATE.test(fromDate) || !ISO_DATE.test(throughDate)) {
+      fail('Choose valid calendar dates in YYYY-MM-DD format.', 400);
+    }
+    let first, last;
+    try {
+      first = Temporal.PlainDate.from(fromDate);
+      last = Temporal.PlainDate.from(throughDate);
+    } catch {
+      fail('Choose valid calendar dates in YYYY-MM-DD format.', 400);
+    }
+    const days = last.since(first).days + 1;
+    if (days < 1 || days > MAX_SLOT_SEARCH_CALENDAR_DAYS) {
+      fail(`Choose an ordered range of up to ${MAX_SLOT_SEARCH_CALENDAR_DAYS} calendar days.`, 400);
+    }
+    return {
+      from: first.toZonedDateTime(ADVISOR_TIME_ZONE).toInstant(),
+      to: last.add({ days: 1 }).toZonedDateTime(ADVISOR_TIME_ZONE).toInstant()
+    };
+  }
+  if (fields.some(key => key !== 'fromAt' && key !== 'toAt')) {
+    fail('Choose either fromDate and throughDate or fromAt and toAt.', 400);
+  }
+  return validateSlotQuery(query?.fromAt, query?.toAt);
 }
 
 function localBoundary(date, time, timeZone) {
@@ -133,8 +164,7 @@ function serializeSlot(slot) {
 }
 
 async function listAvailableSlots(userId, query) {
-  if (!query || Object.keys(query).some(key => !['fromAt', 'toAt'].includes(key))) fail('Only fromAt and toAt are supported.', 400);
-  const { from, to } = validateSlotQuery(query.fromAt, query.toAt);
+  const { from, to } = slotRange(query);
   const { advisor } = await assignedStudent(userId);
   const availability = await AdvisorAvailability.findOne({ advisor: advisor._id }).lean();
   const advisorSummary = { id: idOf(advisor), name: advisor.fullName, timeZone: ADVISOR_TIME_ZONE };
@@ -153,8 +183,7 @@ async function listAvailableSlots(userId, query) {
 
 async function listRescheduleSlots(userId, appointmentId, query) {
   validateAppointmentId(appointmentId);
-  if (!query || Object.keys(query).some(key => !['fromAt', 'toAt'].includes(key))) fail('Only fromAt and toAt are supported.', 400);
-  const { from, to } = validateSlotQuery(query.fromAt, query.toAt);
+  const { from, to } = slotRange(query);
   const student = await studentProfileForUser(userId);
   const appointment = await Appointment.findOne({ _id: appointmentId, student: student._id }).lean();
   if (!appointment) fail('Appointment not found.', 404);
