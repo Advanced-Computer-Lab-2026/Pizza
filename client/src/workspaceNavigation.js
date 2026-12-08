@@ -20,6 +20,11 @@ const pages = [
   { tab: 'academicTerms', label: 'Academic terms', icon: 'calendar', roles: ['Administrator'] },
   { tab: 'advisors', label: 'Advisors', icon: 'people', roles: staff },
   { tab: 'advisingRequests', label: 'Requests', icon: 'inbox', roles: ['Advisor', 'Coordinator'], requestPage: true },
+  // REQ 156-158, 162: private messages between an advising student and their assigned advisor only.
+  { tab: 'messages', label: 'Messages', icon: 'chat', roles: ['Advisor'], messagingPage: true },
+  { tab: 'announcements', label: 'Announcements', icon: 'chat', roles: ['Advisor'] },
+  // REQ 167: aggregate, metadata-only communication metrics (no access to private messages).
+  { tab: 'communicationOversight', label: 'Communication oversight', icon: 'chat', roles: ['Administrator'] },
   { tab: 'notifications', label: 'Notifications', icon: 'bell', roles: ['Student', 'Advisor', ...staff] }
 ];
 
@@ -35,6 +40,7 @@ export function navigationFor(profile) {
     if (page.normalOnly) return normal;
     if (page.excludeNormal && normal) return false;
     if (page.requestPage) return advising || ['Advisor', 'Coordinator'].includes(profile.role);
+    if (page.messagingPage) return advising || profile.role === 'Advisor';
     if (page.advisingOnly) return advising;
     return page.roles.includes(profile.role) || (page.includeAdvising && advising);
   }).map(page => ({ ...page, label: profile.role === 'Student' && page.studentLabel ? page.studentLabel : page.label }));
@@ -52,6 +58,7 @@ const navigationGroups = [
   ['Workspace', ['home']],
   ['Scheduling', ['weeklySchedule', 'registeredCourses', 'swaps', 'schedulingPreferences', 'standardSchedules', 'qualityPolicies', 'scheduleActivity']],
   ['Advising & records', ['students', 'advisingStudents', 'advisingRequests', 'myExitExams', 'myGraduationPlan', 'academicHistory', 'wallet', 'financialRecords']],
+  ['Communication', ['messages', 'announcements', 'communicationOversight']],
   ['Administration', ['academicTerms', 'courses', 'advisors']]
 ];
 

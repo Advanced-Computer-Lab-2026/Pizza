@@ -255,3 +255,20 @@ All five use `PaymentTest123456!`. Each has an approved extra-hours request for 
   - Filter by **Action type** (`Processed` / `Reopened`) and **From / Through date** (Req 124).
   - Search by student ID (e.g. `64-10003`) or staff name/email (Req 125).
   - Click **Export displayed history (CSV)** to download the filtered CSV (Req 126).
+
+
+---
+
+## Sprint 3 — Feature 4 private messaging (REQ 156, 157, 158, 162)
+
+No new accounts were created. These existing accounts cover every role the messaging checks need. Messages and attachments you send are stored in the shared database (`advisingconversations`, `advisingmessages` and the GridFS bucket `advisingChatFiles`).
+
+| Purpose | Account | Password |
+| :--- | :--- | :--- |
+| Advising student | Layla Ahmed `64-10003`, `layla.advising@student.guc.edu.eg` | `LaylaAdvising123456!` |
+| Layla's assigned advisor | Dr. Sarah Smith, `sarah.smith@guc.edu.eg` | `AdvisorPass123456!` |
+| Unrelated advising student | Mariam Adel `64-10005` (advisor: Dr. Hassan Ali), `mariam.advising@student.guc.edu.eg` | `MariamAdvising123456!` |
+| Unassigned advisor (not Layla's) | Dr. Hassan Ali, `hassan.ali@guc.edu.eg` | `HassanPass123456!` |
+| No access (no Messages page) | Coordinator `coordinator@guc.edu.eg` / Administrator `admin@guc.edu.eg` | see table above |
+
+Open **Communication → Messages** in two separate browser sessions (for example a normal window and a private window). Each session cookie belongs to one account. The contract and the integration guide are in `docs/feature-4-messaging.md`.

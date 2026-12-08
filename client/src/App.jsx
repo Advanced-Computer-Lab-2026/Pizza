@@ -17,6 +17,7 @@ import { readWorkspaceLocation, workspaceUrl } from './workspaceLocation';
 import { askToConfirm, showToast } from './ui/feedback';
 import Icon from './ui/Icon';
 import { useLocalDraft } from './ui/useLocalDraft';
+import { useChatSocket, useChatUnread } from './chatSocket';
 import './App.css';
 import './design.css';
 import './workspace.css';
@@ -49,6 +50,9 @@ const AcademicTermsView = lazy(() => import('./AcademicTermsView'));
 const CourseCatalogueView = lazy(() => import('./CourseCatalogueView'));
 const AdvisorsView = lazy(() => import('./AdvisorsView'));
 const AdvisingDraftSchedule = lazy(() => import('./AdvisingDraftSchedule'));
+const AdvisingChat = lazy(() => import('./AdvisingChat'));
+const AdvisingAnnouncements = lazy(() => import('./AdvisingAnnouncements'));
+const CommunicationOversight = lazy(() => import('./CommunicationOversight'));
 
 const pageTitles = {
   qualityPolicies: 'Schedule quality policy',
@@ -64,7 +68,8 @@ const pageTitles = {
   advisingRequests: 'Requests', advisingStudents: 'Advising students', advisingDraft: 'Advising draft schedule',
   notifications: 'Notifications', academicTerms: 'Academic terms', courses: 'Course catalogue',
   createOffering: 'Create course offering', offerings: 'Course offerings',
-  standardSchedules: 'Standard schedules', advisors: 'Advisor management', students: 'Students'
+  standardSchedules: 'Standard schedules', advisors: 'Advisor management', students: 'Students',
+  messages: 'Messages', announcements: 'Targeted announcements', communicationOversight: 'Communication oversight'
 };
 
 const advisingStudentSectionTitles = {
@@ -154,6 +159,8 @@ function App() {
   const [termEditorOpen, setTermEditorOpen] = useState(false);
   const [csvImportOpen, setCsvImportOpen] = useState(false);
   const pageHeading = useRef(null);
+  // REQ 159: request type to show when a chat record card opens the Requests page.
+  const [requestFocus, setRequestFocus] = useState({ type: '', key: 0 });
   const [advisingDraftStudentId, setAdvisingDraftStudentId] = useState(initialLocation.page === 'advisingDraft' ? initialLocation.studentId : '');
   const [offeringsResetKey, setOfferingsResetKey] = useState(0);
   const [notificationFeed, setNotificationFeed] = useState(emptyNotificationFeed);
@@ -342,6 +349,11 @@ function App() {
   }, [handleError]);
 
   const notificationAccountId = profile?.id || profile?._id;
+  // REQ 156/157: one shared private-chat connection for Advisors and advising students (closed on logout).
+  const chatOwner = profile && (profile.role === 'Advisor' || (profile.role === 'Student' && profile.student?.studentType === 'Advising'))
+    ? notificationAccountId : null;
+  const chatSocket = useChatSocket(chatOwner);
+  const chatUnread = useChatUnread(chatSocket, Boolean(chatOwner));
   useEffect(() => {
     if (!notificationAccountId) return;
     return startNotificationPolling({
@@ -1037,10 +1049,25 @@ function App() {
     setAdvisingStudentView(current => current ? { ...current, section } : null);
   }
 
+  // REQ 159/160: "Open record" from a chat card. The destination page re-checks access itself.
+  function openChatRecord(target) {
+    if (!target?.page) return;
+    if (target.page === 'advisingDraft') {
+      if (!canAccessPage(profile, 'advisingDraft') || !target.student) return;
+      setAdvisingDraftStudentId(target.student);
+      setTab('advisingDraft'); setError(''); setNotice('');
+      return;
+    }
+    navigateWorkspace(target.page);
+    // Applied after navigateWorkspace's reset so the card's request type wins.
+    if (target.page === 'advisingRequests') setRequestFocus(current => ({ type: target.requestType || '', key: current.key + 1 }));
+  }
+
   function navigateWorkspace(page) {
     if (!canAccessPage(profile, page)) return;
     setTab(page); setError(''); setNotice('');
     if (page === 'weeklySchedule') setScheduleStudentId('');
+    if (page === 'advisingRequests') setRequestFocus(current => ({ type: '', key: current.key + 1 }));
     if (page === 'students') { setSelectedStudent(null); setStudentHistoryOpen(false); loadStudents(); loadStudentFilterOptions(); }
     if (page === 'advisingStudents') selectAdvisingStudent(null);
     if (page === 'offerings') setOfferingsResetKey(n => n + 1);
@@ -1110,8 +1137,9 @@ function App() {
         <nav className="workspace-nav" aria-label="Workspace pages">
           {navigationGroupsFor(profile).map(group => <div className="workspace-nav-group" role="group" aria-label={group.label} key={group.label}><p>{group.label}</p>{group.pages.map(item => <ActionButton type="button" key={item.tab}
             className={(tab === item.tab || (item.tab === 'courses' && ['createOffering', 'offerings'].includes(tab))) ? 'nav active' : 'nav'}
-            aria-label={item.label} title={item.label} onClick={() => navigateWorkspace(item.tab)}>
+            aria-label={item.tab === 'messages' && chatUnread ? `${item.label}, ${chatUnread} unread` : item.label} title={item.label} onClick={() => navigateWorkspace(item.tab)}>
             <Icon name={item.icon} /><span className="nav-label">{item.label}</span>
+            {item.tab === 'messages' && chatUnread > 0 && <span className="nav-badge" aria-hidden="true">{chatUnread > 99 ? '99+' : chatUnread}</span>}
           </ActionButton>)}</div>)}
         </nav>
         <div className="sidebar-bottom"><span className="sidebar-tricolor" aria-hidden="true" /><span>German University in Cairo</span></div>
@@ -1137,13 +1165,16 @@ function App() {
         <Suspense fallback={<LoadingIndicator label="Loading this page" variant="page" />}>
           {(normalStudent && ['home', 'registeredCourses', 'swaps'].includes(tab)) || (profile.role === 'Student' && ['home', 'registeredCourses'].includes(tab)) ? <NormalStudentWorkspace key={profile.id} page={tab}
             profile={profile} onNavigate={navigateWorkspace} onError={handleError} formatScheduleStatus={displayStatus} /> :
+            tab === 'messages' && canAccessPage(profile, tab) ? <AdvisingChat key={profile.id} profile={profile} socket={chatSocket} onOpenRecord={openChatRecord} /> :
+            tab === 'announcements' && canAccessPage(profile, tab) ? <AdvisingAnnouncements key={profile.id} socket={chatSocket} /> :
+            tab === 'communicationOversight' && canAccessPage(profile, tab) ? <CommunicationOversight key={profile.id} /> :
             tab === 'myExitExams' && canAccessPage(profile, tab) ? <StudentExitExamRequests key={profile.id} onError={handleError} onBack={() => setTab('home')} /> :
               tab === 'qualityPolicies' && canAccessPage(profile, tab) ? <QualityPoliciesView key={profile.id} onError={handleError} /> :
               tab === 'myGraduationPlan' && canAccessPage(profile, tab) ? <MyGraduationPlan key={profile.id} onError={handleError} onBack={() => setTab('home')} /> :
                 tab === 'submittedGraduationPlans' && canAccessPage(profile, tab) ? <SubmittedGraduationPlans key={profile.id} role={profile.role} onError={handleError} /> :
                   tab === 'financialRecords' && canAccessPage(profile, tab) ? (['Coordinator', 'Administrator'].includes(profile.role)
                     ? <RecordsHub key={`${profile.id}-records`} role={profile.role} initialSection="activity" onBack={() => setTab('home')} />
-                    : <FinancialRecords role={profile.role} onBack={() => setTab('home')} />) : tab === 'advisingRequests' ? <AdvisingRequests role={profile.role} draftOwner={profile.id} onError={handleError} onBack={() => setTab('home')} /> : tab === 'wallet' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <WalletView key={profile.id} onError={handleError} /> : tab === 'academicHistory' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <AcademicHistory key={profile.id} path="/academic-history/me" onError={handleError} /> : tab === 'schedulingPreferences' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <SchedulingPreferences draftOwner={profile.id} key={profile.id} onError={handleError} /> : tab === 'advisingStudents' && profile.role === 'Advisor' ? <AdvisingStudentsView
+                    : <FinancialRecords role={profile.role} onBack={() => setTab('home')} />) : tab === 'advisingRequests' ? <AdvisingRequests key={`requests-${requestFocus.key}`} initialRequestType={requestFocus.type} role={profile.role} draftOwner={profile.id} onError={handleError} onBack={() => setTab('home')} /> : tab === 'wallet' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <WalletView key={profile.id} onError={handleError} /> : tab === 'academicHistory' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <AcademicHistory key={profile.id} path="/academic-history/me" onError={handleError} /> : tab === 'schedulingPreferences' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <SchedulingPreferences draftOwner={profile.id} key={profile.id} onError={handleError} /> : tab === 'advisingStudents' && profile.role === 'Advisor' ? <AdvisingStudentsView
                       key={profile.id}
                       advisorId={profile.id}
                       studentView={activeAdvisingStudent}
