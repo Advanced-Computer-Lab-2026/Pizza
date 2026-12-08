@@ -1,6 +1,6 @@
 const { randomUUID } = require('node:crypto');
 const Appointment = require('../models/Appointment');
-const AppointmentPolicy = require('../models/AppointmentPolicy');
+const { reminderLeadTimeMinutes } = require('./appointmentPolicy');
 const AppointmentDelivery = require('../models/AppointmentDelivery');
 const CalendarIntegration = require('../models/CalendarIntegration');
 const StudentProfile = require('../models/StudentProfile');
@@ -14,31 +14,21 @@ const RETRY_MS = 5 * 60_000;
 const LEASE_MS = 10 * 60_000;
 const POLL_MS = 30_000;
 
-function reminderDue(appointment, leadTimeMinutes, now) {
+function reminderDue(appointment, now) {
   const start = new Date(appointment.startAt).getTime();
-  const due = start - leadTimeMinutes * 60_000;
-  // A zero-minute rule is delivered on the first worker tick at the start.
-  // Bookings made inside an earlier reminder window receive confirmation only.
-  return new Date(appointment.bookedAt).getTime() <= due && due <= now.getTime() &&
-    (leadTimeMinutes === 0 ? now.getTime() < start + POLL_MS : now.getTime() < start);
+  const due = start - reminderLeadTimeMinutes * 60_000;
+  return new Date(appointment.bookedAt).getTime() <= due && due <= now.getTime() && now.getTime() < start;
 }
 
 async function enqueueDueReminders(now) {
-  const policy = await AppointmentPolicy.findOne({ scope: 'global' }).lean();
-  const rules = [...new Set((policy?.reminders || []).map(rule => rule.leadTimeMinutes))];
-  if (!rules.length) return;
   const rows = await Appointment.find({ status: 'Booked', startAt: {
-    $gte: new Date(now.getTime() - POLL_MS),
-    $lte: new Date(now.getTime() + Math.max(...rules) * 60_000)
+    $gt: now,
+    $lte: new Date(now.getTime() + reminderLeadTimeMinutes * 60_000)
   } }).populate('student', 'user studentType').lean();
   for (const row of rows) {
-    if (row.student?.studentType !== 'Advising' || !row.student.user) continue;
-    for (const leadTimeMinutes of rules) {
-      if (reminderDue(row, leadTimeMinutes, now)) {
-        try { await queueReminder(row, row.student.user, { leadTimeMinutes }, policy.version); }
-        catch (error) { if (error.code !== 11000) throw error; }
-      }
-    }
+    if (row.student?.studentType !== 'Advising' || !row.student.user || !reminderDue(row, now)) continue;
+    try { await queueReminder(row, row.student.user); }
+    catch (error) { if (error.code !== 11000) throw error; }
   }
 }
 
@@ -90,9 +80,8 @@ async function deliverJob(job, now) {
     return result === 'NotConnected' ? 'Skipped' : 'Sent';
   }
   if (job.kind === 'Reminder') {
-    const policy = await AppointmentPolicy.findOne({ scope: 'global' }).lean();
-    if (appointment.status !== 'Booked' || !reminderDue(appointment, job.leadTimeMinutes, now) ||
-        !policy?.reminders?.some(rule => rule.leadTimeMinutes === job.leadTimeMinutes)) return 'Skipped';
+    if (appointment.status !== 'Booked' || job.leadTimeMinutes !== reminderLeadTimeMinutes ||
+        !reminderDue(appointment, now)) return 'Skipped';
   } else {
     const expectedStatus = job.kind === 'Cancellation' ? 'Cancelled' : 'Booked';
     if (appointment.status !== expectedStatus) return 'Skipped';

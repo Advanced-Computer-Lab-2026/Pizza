@@ -12,7 +12,7 @@ test('coordinators only see the academic tools authorized by the existing backen
 });
 
 test('administrator navigation omits coordinator-only templates and student-only tools', () => {
-  assert.deepEqual(tabs(profile('Administrator')), ['home', 'weeklySchedule', 'consultationOverview', 'students', 'financialRecords', 'scheduleActivity', 'courses', 'academicTerms', 'appointmentPolicies', 'advisors', 'notifications']);
+  assert.deepEqual(tabs(profile('Administrator')), ['home', 'weeklySchedule', 'consultationOverview', 'students', 'financialRecords', 'scheduleActivity', 'courses', 'academicTerms', 'advisors', 'notifications']);
   assert.equal(canAccessPage(profile('Administrator'), 'standardSchedules'), false);
   assert.equal(canAccessPage(profile('Administrator'), 'submittedGraduationPlans'), false);
   assert.equal(canAccessPage(profile('Administrator'), 'advisingDraft'), false);
@@ -81,13 +81,10 @@ test('Advisor availability is available only to Advisors', () => {
   }
 });
 
-test('global appointment policies are available to Coordinators and Administrators only', () => {
-  for (const role of ['Coordinator', 'Administrator']) {
-    assert.equal(canAccessPage(profile(role), 'appointmentPolicies'), true);
-    assert.ok(navigationGroupsFor(profile(role)).flatMap(group => group.pages).some(page => page.tab === 'appointmentPolicies'));
-  }
-  for (const account of [profile('Advisor'), profile('Student', 'Normal'), profile('Student', 'Advising')]) {
+test('the appointment policy editor is unavailable to every role', () => {
+  for (const account of [profile('Coordinator'), profile('Administrator'), profile('Advisor'), profile('Student', 'Normal'), profile('Student', 'Advising')]) {
     assert.equal(canAccessPage(account, 'appointmentPolicies'), false);
+    assert.ok(navigationGroupsFor(account).every(group => group.pages.every(page => page.tab !== 'appointmentPolicies')));
   }
 });
 

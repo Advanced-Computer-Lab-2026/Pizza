@@ -17,9 +17,9 @@ The existing `/api/appointments` router remains behind authenticated-session mid
 
 ## Cancellation policy semantics
 
-Cancellation reads the current global AppointmentPolicy inside the transaction. The configured `cancellationNotice.minimumLeadTimeMinutes` is compared with the time remaining until the appointment. Cancellation is rejected only when remaining time is **less than** the configured notice; exactly at the boundary is allowed. Past appointments are therefore rejected even when the configured value is zero.
+Cancellation and rescheduling require at least 30 minutes before the original appointment starts. The transaction allows the exact 30-minute boundary and rejects changes inside it.
 
-REQ 145’s booking policy snapshot remains unchanged. Cancellation uses the current policy as requested for REQ 146; policy changes can therefore affect existing appointments’ cancellation eligibility.
+The fixed cancellation notice also applies to appointments booked under the earlier policy. Their booking snapshots retain the values recorded at booking.
 
 ## Rescheduling behavior
 

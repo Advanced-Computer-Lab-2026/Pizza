@@ -203,7 +203,7 @@ export default function AdvisorAppointmentBooking() {
       <p>Browse and book an available time with your assigned Advisor. Times are shown in the Advisor’s timezone.</p></header>
 
     <GoogleCalendarConnect appointments />
-    <p className="appointment-delivery-help">Booking confirmations and changes appear in Notifications. Email updates and reminders use your GUC email and the university’s configured reminder policy.</p>
+    <p className="appointment-delivery-help">Booking confirmations, changes and reminders appear in Notifications. Email updates go to your GUC email.</p>
 
     <section className="my-appointments" aria-labelledby="my-appointments-title">
       <div className="appointment-section-heading"><h2 id="my-appointments-title">My appointments</h2>

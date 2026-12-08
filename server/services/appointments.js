@@ -2,7 +2,7 @@ const mongoose = require('mongoose');
 const { Temporal } = require('@js-temporal/polyfill');
 const Appointment = require('../models/Appointment');
 const AdvisorAvailability = require('../models/AdvisorAvailability');
-const AppointmentPolicy = require('../models/AppointmentPolicy');
+const appointmentPolicy = require('./appointmentPolicy');
 const StudentProfile = require('../models/StudentProfile');
 const User = require('../models/User');
 const { APPOINTMENT_STATUSES, APPOINTMENT_PURPOSES, BLOCKING_APPOINTMENT_STATUSES } = require('../models/appointmentContract');
@@ -18,6 +18,10 @@ const PURPOSES = APPOINTMENT_PURPOSES;
 const BLOCKING_STATUSES = BLOCKING_APPOINTMENT_STATUSES;
 const SLOT_CADENCE_MINUTES = 15;
 const MAX_SLOT_SEARCH_CALENDAR_DAYS = 31;
+const BOOKING_POLICY_SNAPSHOT = Object.freeze({
+  version: appointmentPolicy.version,
+  minimumBookingNoticeMinutes: appointmentPolicy.minimumBookingNoticeMinutes
+});
 const UTC_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 const fail = (message, status) => { throw Object.assign(new Error(message), { status }); };
 const idOf = value => String(value?._id || value);
@@ -58,12 +62,12 @@ function intersects(aStart, aEnd, bStart, bEnd) {
   return aStart < bEnd && bStart < aEnd;
 }
 
-function generateCandidates({ availability, from, to, now, policy, durationMinutes = availability?.appointmentDurationMinutes }) {
+function generateCandidates({ availability, from, to, now, durationMinutes = availability?.appointmentDurationMinutes }) {
   if (!availability?.weeklyWindows?.length) return [];
   const timeZone = availability.timeZone;
   const localFrom = from.toZonedDateTimeISO(timeZone).toPlainDate().subtract({ days: 1 });
   const localTo = to.toZonedDateTimeISO(timeZone).toPlainDate().add({ days: 1 });
-  const minimumStart = now.add({ minutes: policy.bookingNotice.minimumLeadTimeMinutes });
+  const minimumStart = now.add({ minutes: appointmentPolicy.minimumBookingNoticeMinutes });
   const candidates = [];
 
   for (let date = localFrom; Temporal.PlainDate.compare(date, localTo) <= 0; date = date.add({ days: 1 })) {
@@ -118,14 +122,6 @@ async function assignedStudent(userId, session = null) {
   return { student, advisor };
 }
 
-async function readPolicy(session = null) {
-  const query = AppointmentPolicy.findOne({ scope: 'global' });
-  if (session) query.session(session);
-  const policy = await query.lean();
-  if (!policy) fail('Appointment actions are unavailable until an Administrator or Coordinator configures the appointment policy.', 409);
-  return policy;
-}
-
 function serializeSlot(slot) {
   return {
     startAt: slot.startAt.toISOString(),
@@ -140,10 +136,7 @@ async function listAvailableSlots(userId, query) {
   if (!query || Object.keys(query).some(key => !['fromAt', 'toAt'].includes(key))) fail('Only fromAt and toAt are supported.', 400);
   const { from, to } = validateSlotQuery(query.fromAt, query.toAt);
   const { advisor } = await assignedStudent(userId);
-  const [availability, policy] = await Promise.all([
-    AdvisorAvailability.findOne({ advisor: advisor._id }).lean(),
-    readPolicy()
-  ]);
+  const availability = await AdvisorAvailability.findOne({ advisor: advisor._id }).lean();
   if (!availability) return { advisor: { id: idOf(advisor), name: advisor.fullName, timeZone: null }, slots: [] };
   if (!availability.weeklyWindows?.length) {
     return { advisor: { id: idOf(advisor), name: advisor.fullName, timeZone: availability.timeZone }, slots: [] };
@@ -154,7 +147,7 @@ async function listAvailableSlots(userId, query) {
     startAt: { $lt: new Date(Number(to.epochMilliseconds)) },
     endAt: { $gt: new Date(Number(from.epochMilliseconds)) }
   }).select('startAt endAt').lean();
-  const slots = generateCandidates({ availability, from, to, now: Temporal.Now.instant(), policy })
+  const slots = generateCandidates({ availability, from, to, now: Temporal.Now.instant() })
     .filter(slot => !appointments.some(appointment => intersects(slot.startAt, slot.endAt, appointment.startAt, appointment.endAt)))
     .map(serializeSlot);
   return { advisor: { id: idOf(advisor), name: advisor.fullName, timeZone: availability.timeZone }, slots };
@@ -169,10 +162,9 @@ async function listRescheduleSlots(userId, appointmentId, query) {
   if (!appointment) fail('Appointment not found.', 404);
   if (appointment.status !== APPOINTMENT_STATUSES.BOOKED) fail('This appointment can no longer be rescheduled.', 409);
 
-  const [advisor, availability, policy] = await Promise.all([
+  const [advisor, availability] = await Promise.all([
     User.findById(appointment.advisor).select('_id fullName').lean(),
-    AdvisorAvailability.findOne({ advisor: appointment.advisor }).lean(),
-    readPolicy()
+    AdvisorAvailability.findOne({ advisor: appointment.advisor }).lean()
   ]);
   const advisorSummary = { id: idOf(appointment.advisor), name: advisor?.fullName || 'Advisor unavailable', timeZone: availability?.timeZone || null };
   if (!availability || !availability.weeklyWindows?.length) return { advisor: advisorSummary, durationMinutes: appointment.durationMinutes, slots: [] };
@@ -184,7 +176,7 @@ async function listRescheduleSlots(userId, appointmentId, query) {
     endAt: { $gt: new Date(Number(from.epochMilliseconds)) }
   }).select('startAt endAt').lean();
   const slots = generateCandidates({
-    availability, from, to, now: Temporal.Now.instant(), policy, durationMinutes: appointment.durationMinutes
+    availability, from, to, now: Temporal.Now.instant(), durationMinutes: appointment.durationMinutes
   }).filter(slot => !appointments.some(item => intersects(slot.startAt, slot.endAt, item.startAt, item.endAt)))
     .map(serializeSlot);
   return { advisor: advisorSummary, durationMinutes: appointment.durationMinutes, slots };
@@ -212,14 +204,13 @@ async function bookingContext(userId, startAt, purpose) {
     if (!locked.matchedCount) fail('The assigned Advisor has not configured availability.', 409);
     // Keep all operations on a MongoDB transaction session sequential.
     const availability = await AdvisorAvailability.findOne({ advisor: advisor._id }).session(session).lean();
-    const policy = await readPolicy(session);
     const start = Temporal.Instant.from(startAt);
     const end = start.add({ minutes: availability.appointmentDurationMinutes });
     const startDate = new Date(Number(start.epochMilliseconds));
     const endDate = new Date(Number(end.epochMilliseconds));
     const now = Temporal.Now.instant();
-    if (Temporal.Instant.compare(start, now.add({ minutes: policy.bookingNotice.minimumLeadTimeMinutes })) < 0) {
-      fail('This slot is inside the configured minimum booking notice period.', 409);
+    if (Temporal.Instant.compare(start, now.add({ minutes: appointmentPolicy.minimumBookingNoticeMinutes })) < 0) {
+      fail(`Booking requires at least ${appointmentPolicy.minimumBookingNoticeMinutes} minutes’ notice.`, 409);
     }
     const localDate = start.toZonedDateTimeISO(availability.timeZone).toPlainDate();
     const windowFits = availability.weeklyWindows.some(window => {
@@ -246,7 +237,7 @@ async function bookingContext(userId, startAt, purpose) {
       student: student._id, advisor: advisor._id, startAt: startDate, endAt: endDate,
       durationMinutes: availability.appointmentDurationMinutes, timeZoneAtBooking: availability.timeZone,
       purpose, status: APPOINTMENT_STATUSES.BOOKED, bookedAt: new Date(Number(now.epochMilliseconds)),
-      policySnapshot: { version: policy.version, minimumBookingNoticeMinutes: policy.bookingNotice.minimumLeadTimeMinutes }
+      policySnapshot: BOOKING_POLICY_SNAPSHOT
     });
     await appointment.save({ session });
     await queueAppointmentChange(appointment, userId, session, 'Confirmation');
@@ -303,13 +294,13 @@ function validateTransitionBody(body, allowedFields = []) {
   if (Object.keys(body).some(key => !allowedFields.includes(key))) fail('Request contains unsupported fields.', 400);
 }
 
-function enforceCancellationNotice(appointment, policy, now) {
-  const minimumMinutes = policy.cancellationNotice.minimumLeadTimeMinutes;
+function enforceCancellationNotice(appointment, now) {
+  const minimumMinutes = appointmentPolicy.minimumCancellationNoticeMinutes;
   const remainingMilliseconds = appointment.startAt.getTime() - now.getTime();
   // The exact notice boundary is allowed: cancellation is rejected only when
-  // less than the configured number of minutes remain.
+  // less than the required number of minutes remain.
   if (remainingMilliseconds < minimumMinutes * 60_000) {
-    fail('This appointment is inside the configured minimum cancellation notice period.', 409);
+    fail(`The cancellation notice is ${minimumMinutes} minutes. Changes are blocked inside that window.`, 409);
   }
 }
 
@@ -335,9 +326,8 @@ async function cancelAppointment(userId, appointmentId, body = {}) {
     if (!appointment) fail('Appointment not found.', 404);
     if (appointment.status !== APPOINTMENT_STATUSES.BOOKED) fail('This appointment is no longer cancellable.', 409);
     await lockStudentAndAdvisor(student, appointment.advisor, session);
-    const policy = await readPolicy(session);
     const now = new Date();
-    enforceCancellationNotice(appointment, policy, now);
+    enforceCancellationNotice(appointment, now);
     const result = await Appointment.updateOne(
       { _id: appointment._id, student: student._id, status: APPOINTMENT_STATUSES.BOOKED },
       { $set: { status: APPOINTMENT_STATUSES.CANCELLED, cancelledAt: now, cancelledBy: userId,
@@ -358,13 +348,13 @@ function validateRescheduleBody(body) {
   parseInstant(body.startAt, 'startAt');
 }
 
-function validateRescheduleSlot({ startAt, durationMinutes, availability, policy, now }) {
+function validateRescheduleSlot({ startAt, durationMinutes, availability, now }) {
   const start = Temporal.Instant.from(startAt);
   const end = start.add({ minutes: durationMinutes });
   const startDate = new Date(Number(start.epochMilliseconds));
   const endDate = new Date(Number(end.epochMilliseconds));
-  if (Temporal.Instant.compare(start, now.add({ minutes: policy.bookingNotice.minimumLeadTimeMinutes })) < 0) {
-    fail('The replacement slot is inside the configured minimum booking notice period.', 409);
+  if (Temporal.Instant.compare(start, now.add({ minutes: appointmentPolicy.minimumBookingNoticeMinutes })) < 0) {
+    fail(`The replacement slot requires at least ${appointmentPolicy.minimumBookingNoticeMinutes} minutes’ booking notice.`, 409);
   }
   const localDate = start.toZonedDateTimeISO(availability.timeZone).toPlainDate();
   const cadenceNs = BigInt(SLOT_CADENCE_MINUTES) * 60_000_000_000n;
@@ -397,12 +387,11 @@ async function rescheduleAppointment(userId, appointmentId, body) {
 
     const availability = await AdvisorAvailability.findOne({ advisor: appointment.advisor }).session(session).lean();
     if (!availability) fail('The Advisor availability is unavailable. Please contact your Advisor.', 409);
-    const policy = await readPolicy(session);
     const now = new Date();
-    enforceCancellationNotice(appointment, policy, now);
+    enforceCancellationNotice(appointment, now);
     const { startDate, endDate } = validateRescheduleSlot({
       startAt: body.startAt, durationMinutes: appointment.durationMinutes,
-      availability, policy, now: Temporal.Instant.fromEpochMilliseconds(now.getTime())
+      availability, now: Temporal.Instant.fromEpochMilliseconds(now.getTime())
     });
     if (appointment.startAt.getTime() === startDate.getTime()) fail('Choose a different time for rescheduling.', 400);
 
@@ -424,7 +413,7 @@ async function rescheduleAppointment(userId, appointmentId, body) {
       purpose: appointment.purpose,
       status: APPOINTMENT_STATUSES.BOOKED,
       bookedAt: now,
-      policySnapshot: { version: policy.version, minimumBookingNoticeMinutes: policy.bookingNotice.minimumLeadTimeMinutes },
+      policySnapshot: BOOKING_POLICY_SNAPSHOT,
       rescheduledFrom: appointment._id
     });
     await replacement.save({ session });

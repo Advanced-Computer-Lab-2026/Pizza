@@ -4,7 +4,6 @@ const mongoose = require('mongoose');
 const Appointment = require('../models/Appointment');
 const StudentProfile = require('../models/StudentProfile');
 const AdvisorAvailability = require('../models/AdvisorAvailability');
-const AppointmentPolicy = require('../models/AppointmentPolicy');
 const User = require('../models/User');
 const AppointmentDelivery = require('../models/AppointmentDelivery');
 const Notification = require('../models/Notification');
@@ -15,7 +14,7 @@ const studentId = '121212121212121212121212';
 const advisorId = '222222222222222222222222';
 const appointmentId = '333333333333333333333333';
 
-function transactionMocks(t, appointment, { policyMinutes = 60, overlap = false, policyMissing = false } = {}) {
+function transactionMocks(t, appointment, { overlap = false } = {}) {
   t.mock.method(Notification, 'create', async rows => rows);
   t.mock.method(AppointmentDelivery, 'create', async rows => rows);
   const session = {};
@@ -34,10 +33,6 @@ function transactionMocks(t, appointment, { policyMinutes = 60, overlap = false,
       advisor: filter.advisor, timeZone: 'Africa/Cairo', appointmentDurationMinutes: 30,
       weeklyWindows: [{ weekday: 1, startTime: '09:00', endTime: '11:00' }], blockedPeriods: []
     })
-  }));
-  t.mock.method(AppointmentPolicy, 'findOne', () => ({
-    session() { return this; }, lean: async () => policyMissing ? null : ({ scope: 'global', version: 7,
-      bookingNotice: { minimumLeadTimeMinutes: 0 }, cancellationNotice: { minimumLeadTimeMinutes: policyMinutes } })
   }));
   t.mock.method(Appointment, 'findOne', filter => {
     calls.appointmentFilter = filter;
@@ -77,9 +72,9 @@ test('my appointments query is scoped only to the authenticated student profile'
 });
 
 test('cancellation writes only an owned Booked appointment', async t => {
-  const startAt = new Date(Date.now() + 600_000);
+  const startAt = new Date(Date.now() + 60 * 60_000);
   const appointment = { _id: appointmentId, student: studentId, advisor: advisorId, status: 'Booked', startAt };
-  const calls = transactionMocks(t, appointment, { policyMinutes: 2 });
+  const calls = transactionMocks(t, appointment);
   const result = await service.cancelAppointment(userId, appointmentId, {});
   assert.deepEqual(calls.appointmentFilter, { _id: appointmentId, student: studentId });
   assert.deepEqual(calls.writes[0][0], { _id: appointmentId, student: studentId, status: 'Booked' });
@@ -88,19 +83,11 @@ test('cancellation writes only an owned Booked appointment', async t => {
   assert.equal(result.status, 'Cancelled');
 });
 
-test('cancellation allows exactly the configured notice boundary', () => {
+test('cancellation enforces the exact 30-minute cutoff', () => {
   const now = new Date('2030-01-01T00:00:00.000Z');
-  const appointment = { startAt: new Date('2030-01-01T01:00:00.000Z') };
-  assert.doesNotThrow(() => service.enforceCancellationNotice(appointment,
-    { cancellationNotice: { minimumLeadTimeMinutes: 60 } }, now));
-});
-
-test('cancellation cutoff is inclusive immediately before, at, and after the threshold', () => {
-  const now = new Date('2030-01-01T00:00:00.000Z');
-  const policy = { cancellationNotice: { minimumLeadTimeMinutes: 60 } };
-  assert.throws(() => service.enforceCancellationNotice({ startAt: new Date(now.getTime() + 3_599_999) }, policy, now), /cancellation notice/);
-  assert.doesNotThrow(() => service.enforceCancellationNotice({ startAt: new Date(now.getTime() + 3_600_000) }, policy, now));
-  assert.doesNotThrow(() => service.enforceCancellationNotice({ startAt: new Date(now.getTime() + 3_600_001) }, policy, now));
+  assert.throws(() => service.enforceCancellationNotice({ startAt: new Date(now.getTime() + 1_799_999) }, now), /cancellation notice/);
+  assert.doesNotThrow(() => service.enforceCancellationNotice({ startAt: new Date(now.getTime() + 1_800_000) }, now));
+  assert.doesNotThrow(() => service.enforceCancellationNotice({ startAt: new Date(now.getTime() + 1_800_001) }, now));
 });
 
 function mockRescheduleSlotReads(t, { appointment, studentId: ownerId = studentId, availability, overlaps = [] }) {
@@ -118,9 +105,6 @@ function mockRescheduleSlotReads(t, { appointment, studentId: ownerId = studentI
     assert.equal(String(filter.advisor), String(appointment.advisor));
     return { lean: async () => availability };
   });
-  t.mock.method(AppointmentPolicy, 'findOne', () => ({ lean: async () => ({
-    scope: 'global', version: 4, bookingNotice: { minimumLeadTimeMinutes: 0 }
-  }) }));
   t.mock.method(Appointment, 'find', filter => ({
     select() { this.filter = filter; return this; },
     lean: async () => {
@@ -182,17 +166,10 @@ test('another student cannot browse or book slots using a forged appointment ID'
   assert.throws(() => service.validateBookingBody({ appointmentId, startAt: '2030-01-07T07:00:00.000Z', purpose: 'Other' }), /unsupported fields/);
 });
 
-test('cancellation inside the configured notice period does not update the appointment', async t => {
-  const appointment = { _id: appointmentId, student: studentId, advisor: advisorId, status: 'Booked', startAt: new Date(Date.now() + 30_000) };
-  const calls = transactionMocks(t, appointment, { policyMinutes: 2 });
+test('cancellation inside the fixed notice period does not update the appointment', async t => {
+  const appointment = { _id: appointmentId, student: studentId, advisor: advisorId, status: 'Booked', startAt: new Date(Date.now() + 15 * 60_000) };
+  const calls = transactionMocks(t, appointment);
   await assert.rejects(service.cancelAppointment(userId, appointmentId, {}), error => error.status === 409 && /cancellation notice/.test(error.message));
-  assert.equal(calls.writes.length, 0);
-});
-
-test('cancellation requires a configured global policy', async t => {
-  const appointment = { _id: appointmentId, student: studentId, advisor: advisorId, status: 'Booked', startAt: new Date(Date.now() + 600_000) };
-  const calls = transactionMocks(t, appointment, { policyMissing: true });
-  await assert.rejects(service.cancelAppointment(userId, appointmentId, {}), error => error.status === 409 && /policy/.test(error.message));
   assert.equal(calls.writes.length, 0);
 });
 
@@ -243,12 +220,13 @@ test('reschedule rejects an overlapping replacement and does not update the orig
 });
 
 test('rescheduling enforces cancellation notice and blocks advisor blocked periods', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2030-01-07T06:45:00.000Z') });
   const appointment = {
     _id: appointmentId, student: studentId, advisor: advisorId, status: 'Booked',
     startAt: new Date('2030-01-07T07:00:00.000Z'), endAt: new Date('2030-01-07T07:30:00.000Z'),
     durationMinutes: 30, timeZoneAtBooking: 'Africa/Cairo', purpose: 'Other'
   };
-  const calls = transactionMocks(t, appointment, { policyMinutes: 2_000_000 });
+  const calls = transactionMocks(t, appointment);
   await assert.rejects(service.rescheduleAppointment(userId, appointmentId, { startAt: '2030-01-07T07:30:00.000Z' }), /cancellation notice/);
   assert.equal(calls.writes.length, 0);
 
@@ -257,8 +235,11 @@ test('rescheduling enforces cancellation notice and blocks advisor blocked perio
     blockedPeriods: [{ startAt: new Date('2030-01-07T07:30:00.000Z'), endAt: new Date('2030-01-07T08:00:00.000Z') }]
   };
   assert.throws(() => service.validateRescheduleSlot({
+    startAt: '2030-01-07T07:00:00.000Z', durationMinutes: 30, availability,
+    now: require('@js-temporal/polyfill').Temporal.Instant.from('2030-01-07T06:30:00.001Z')
+  }), /30 minutes’ booking notice/);
+  assert.throws(() => service.validateRescheduleSlot({
     startAt: '2030-01-07T07:30:00.000Z', durationMinutes: 30, availability,
-    policy: { bookingNotice: { minimumLeadTimeMinutes: 0 } },
     now: require('@js-temporal/polyfill').Temporal.Instant.from('2029-01-01T00:00:00.000Z')
   }), /blocked by the Advisor/);
 });

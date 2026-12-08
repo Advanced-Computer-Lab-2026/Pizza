@@ -285,17 +285,15 @@ backend can process an email into its own inbox instead of yours.
 - Select **Reschedule**, choose a replacement slot and select **Confirm reschedule**.
   Check for **GUC Advising — Appointment rescheduled**, containing the new time.
   Selecting the first Reschedule button only opens the replacement form.
-- Cancel a future appointment and check for its cancellation notification/email.
-- To test timed reminders quickly, note the original policy settings, then use
-  Coordinator → **Appointment policies** to temporarily set booking/cancellation
-  notice to zero and one reminder to five minutes. Have the Advisor provide a
-  suitable availability window. Book a slot more than five minutes ahead and
-  keep the backend running. At five minutes before the appointment, check the
-  notification bell and inbox; allow up to 60 seconds for processing and UI polling.
-- A booking made after a reminder's due time receives confirmation but skips that
-  already-passed reminder. Cancelled/rescheduled old bookings must not generate new
-  reminders; active replacement bookings follow their own reminder times. Historical
-  notifications remain visible. Restore the original policy after testing.
+- Cancel or reschedule a booking at least 30 minutes before it starts and check
+  the corresponding in-app notification and email. Any replacement slot also
+  requires at least 30 minutes of booking notice.
+- To test a reminder, have the Advisor open a window and book a slot at least
+  30 minutes ahead. Keep the backend running until five minutes before the
+  appointment. Check the notification bell and inbox, allowing up to 60 seconds
+  for processing and UI polling.
+- Cancelled and rescheduled original bookings stop generating reminders.
+  A replacement booking has its own reminder time.
 
 ### Health check, stopping and troubleshooting
 

@@ -1781,7 +1781,6 @@ app.post(
   app.use('/api/schedule-templates', authenticated, authorize(['Coordinator']), scheduleTemplateRoutes);
   app.use('/api/scheduling-preferences', authenticated, authorize(['Student']), schedulingPreferenceRoutes);
   app.use('/api/advisor-availability', authenticated, authorize(['Advisor']), require('./routes/advisorAvailability'));
-  app.use('/api/appointment-policies', authenticated, authorize(['Coordinator', 'Administrator']), require('./routes/appointmentPolicies'));
   app.use('/api/appointments',authenticated,authorize(['Student', 'Advisor']),require('./routes/appointments'));
   // REQ 153–155: participant follow-up and aggregate staff oversight have
   // separate permissions; staff never gain access to private appointment APIs.

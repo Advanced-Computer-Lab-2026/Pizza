@@ -5,7 +5,6 @@ const nodemailer = require('nodemailer');
 const googleCalendar = require('@googleapis/calendar');
 const googleOAuth = require('@googleapis/oauth2');
 const Appointment = require('../models/Appointment');
-const AppointmentPolicy = require('../models/AppointmentPolicy');
 const AppointmentDelivery = require('../models/AppointmentDelivery');
 const Notification = require('../models/Notification');
 const StudentProfile = require('../models/StudentProfile');
@@ -16,7 +15,7 @@ const notifications = require('../services/appointmentNotifications');
 const calendar = require('../services/appointmentCalendar');
 const deliveries = require('../services/appointmentDeliveries');
 
-const now = new Date('2030-01-07T06:00:00.000Z');
+const now = new Date('2030-01-07T06:55:00.000Z');
 const appointment = {
   _id: '333333333333333333333333', student: '121212121212121212121212',
   advisor: '222222222222222222222222', status: 'Booked', purpose: 'Schedule Review',
@@ -37,10 +36,10 @@ const query = result => ({ select() { return this; }, populate() { return this; 
   then(resolve, reject) { return Promise.resolve(result).then(resolve, reject); } });
 const job = (values = {}) => ({
   _id: '444444444444444444444444', appointment: appointment._id, recipient,
-  channel: 'Email', kind: 'Reminder', leadTimeMinutes: 60, dedupeKey: 'appointment:Reminder:60:Email', ...values
+  channel: 'Email', kind: 'Reminder', leadTimeMinutes: 5, dedupeKey: 'appointment:Reminder:5:Email', ...values
 });
 
-function deliveryMocks(t, { row = appointment, policy = { reminders: [{ leadTimeMinutes: 60 }] } } = {}) {
+function deliveryMocks(t, { row = appointment } = {}) {
   const sent = [], receipts = [];
   t.mock.method(Appointment, 'findById', () => query(row));
   t.mock.method(StudentProfile, 'findOne', filter => {
@@ -48,7 +47,6 @@ function deliveryMocks(t, { row = appointment, policy = { reminders: [{ leadTime
     assert.equal(String(filter._id), appointment.student);
     return query({ _id: appointment.student, user: recipient });
   });
-  t.mock.method(AppointmentPolicy, 'findOne', () => query(policy));
   t.mock.method(User, 'findOne', () => query({ email: 'student@student.guc.edu.eg' }));
   t.mock.method(Notification, 'updateOne', async (...args) => { receipts.push(args); return {}; });
   t.mock.method(nodemailer, 'createTransport', () => ({ sendMail: async value => {
@@ -84,13 +82,11 @@ test('REQ149 durable queue failure propagates to abort the booking transaction',
   await assert.rejects(notifications.queueAppointmentChange(appointment, recipient, {}, 'Confirmation'), /outbox unavailable/);
 });
 
-test('REQ149 reminder boundaries honor configured lead time, booking time and zero-minute rules', () => {
-  assert.equal(deliveries.reminderDue(appointment, 60, now), true);
-  assert.equal(deliveries.reminderDue(appointment, 60, new Date(now.getTime() - 1)), false);
-  assert.equal(deliveries.reminderDue({ ...appointment, bookedAt: new Date(now.getTime() + 1) }, 60, now), false);
-  assert.equal(deliveries.reminderDue(appointment, 60, appointment.startAt), false);
-  assert.equal(deliveries.reminderDue(appointment, 0, appointment.startAt), true);
-  assert.equal(deliveries.reminderDue(appointment, 0, new Date(appointment.startAt.getTime() + 30_000)), false);
+test('REQ149 reminders become due five minutes before the appointment', () => {
+  assert.equal(deliveries.reminderDue(appointment, now), true);
+  assert.equal(deliveries.reminderDue(appointment, new Date(now.getTime() - 1)), false);
+  assert.equal(deliveries.reminderDue({ ...appointment, bookedAt: new Date(now.getTime() + 1) }, now), false);
+  assert.equal(deliveries.reminderDue(appointment, appointment.startAt), false);
 });
 
 test('REQ149 repeated reminder runs use stable dedupe keys without resetting read state', async t => {
@@ -106,8 +102,8 @@ test('REQ149 repeated reminder runs use stable dedupe keys without resetting rea
       writes.push(filter.dedupeKey); return {};
     });
   }
-  await notifications.queueReminder(appointment, recipient, { leadTimeMinutes: 60 }, 1);
-  await notifications.queueReminder(appointment, recipient, { leadTimeMinutes: 60 }, 2);
+  await notifications.queueReminder(appointment, recipient);
+  await notifications.queueReminder(appointment, recipient);
   assert.deepEqual(writes.slice(0, 2), writes.slice(2));
 });
 
@@ -115,15 +111,12 @@ test('REQ149 a reminder scan racing with a cancelled booking creates no notifica
   t.mock.method(mongoose, 'startSession', async () => ({ withTransaction: work => work({}), endSession: async () => {} }));
   t.mock.method(Appointment, 'updateOne', async () => ({ matchedCount: 0 }));
   t.mock.method(Notification, 'updateOne', () => assert.fail('Cancelled appointment must not generate a reminder'));
-  await notifications.queueReminder(appointment, recipient, { leadTimeMinutes: 60 }, 1);
+  await notifications.queueReminder(appointment, recipient);
 });
 
-test('REQ149 scheduler uses the current policy and generates only due reminders', async t => {
-  t.mock.method(AppointmentPolicy, 'findOne', () => query({ version: 3, reminders: [
-    { leadTimeMinutes: 60 }, { leadTimeMinutes: 60 }, { leadTimeMinutes: 15 }
-  ] }));
+test('REQ149 scheduler scans booked appointments in the next five minutes', async t => {
   t.mock.method(Appointment, 'find', filter => {
-    assert.equal(filter.status, 'Booked');
+    assert.deepEqual(filter, { status: 'Booked', startAt: { $gt: now, $lte: appointment.startAt } });
     return query([{ ...appointment, student: { user: recipient, studentType: 'Advising' } }]);
   });
   t.mock.method(mongoose, 'startSession', async () => ({ withTransaction: work => work({}), endSession: async () => {} }));
@@ -133,7 +126,7 @@ test('REQ149 scheduler uses the current policy and generates only due reminders'
   t.mock.method(AppointmentDelivery, 'updateOne', async () => ({}));
   await deliveries.enqueueDueReminders(now);
   assert.equal(writes.length, 1);
-  assert.match(writes[0][0].dedupeKey, /Reminder:60:InApp$/);
+  assert.match(writes[0][0].dedupeKey, /Reminder:5:InApp$/);
 });
 
 test('REQ149 sends a due email to the live student email and records its delivery', async t => {
@@ -159,13 +152,13 @@ test('REQ149 successful rescheduling emails the replacement time and identifies 
   assert.equal(sent[0].to, 'student@student.guc.edu.eg');
 });
 
-test('REQ149 suppresses stale confirmation/reminder emails and removed policy rules', async t => {
+test('REQ149 suppresses stale confirmation/reminder emails and reminders with obsolete lead times', async t => {
   const { sent } = deliveryMocks(t, { row: { ...appointment, status: 'Rescheduled' } });
   assert.equal(await deliveries.deliverJob(job(), now), 'Skipped');
   assert.equal(await deliveries.deliverJob(job({ kind: 'Confirmation' }), now), 'Skipped');
   assert.equal(sent.length, 0);
-  deliveryMocks(t, { policy: { reminders: [] } });
-  assert.equal(await deliveries.deliverJob(job(), now), 'Skipped');
+  deliveryMocks(t);
+  assert.equal(await deliveries.deliverJob(job({ leadTimeMinutes: 60 }), now), 'Skipped');
 });
 
 test('REQ149 recipient ownership is rechecked before any external delivery', async t => {

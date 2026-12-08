@@ -5,7 +5,6 @@ const { test } = require('node:test');
 const mongoose = require('mongoose');
 const Appointment = require('../models/Appointment');
 const AdvisorAvailability = require('../models/AdvisorAvailability');
-const AppointmentPolicy = require('../models/AppointmentPolicy');
 const StudentProfile = require('../models/StudentProfile');
 const { bookAppointment } = require('../services/appointments');
 const { saveAvailability } = require('../services/advisorAvailability');
@@ -39,13 +38,11 @@ test('REQ 145 serializes same-slot, overlapping-slot, and booking-versus-block w
     const advisorId = new mongoose.Types.ObjectId();
     const studentUserId = new mongoose.Types.ObjectId();
     const studentId = new mongoose.Types.ObjectId();
-    const staffId = new mongoose.Types.ObjectId();
     await db.collection('users').insertMany([
       { _id: advisorId, fullName: 'Test Advisor', email: `${advisorId}@guc.edu.eg`, password: 'test', role: 'Advisor', accountStatus: 'Active', inAdvisingSystem: true },
       { _id: studentUserId, fullName: 'Test Student', email: `${studentUserId}@student.guc.edu.eg`, password: 'test', role: 'Student', accountStatus: 'Active' }
     ]);
     await db.collection('studentprofiles').insertOne({ _id: studentId, user: studentUserId, studentId: '27-00001', studentType: 'Advising', faculty: 'Engineering', major: 'CS', currentSemester: 1, assignedAdvisor: advisorId });
-    await AppointmentPolicy.create({ scope: 'global', bookingNotice: { minimumLeadTimeMinutes: 0 }, cancellationNotice: { minimumLeadTimeMinutes: 0 }, reminders: [], version: 1, updatedBy: staffId });
     const availabilityValues = {
       advisor: advisorId, timeZone: 'Africa/Cairo', appointmentDurationMinutes: 30,
       weeklyWindows: [{ weekday: 1, startTime: '09:00', endTime: '10:00' }], blockedPeriods: [], version: 1, bookingRevision: 0
@@ -114,7 +111,6 @@ test('REQ 145 booking racing with advisor reassignment cannot commit against the
     const newAdvisorId = new mongoose.Types.ObjectId();
     const studentUserId = new mongoose.Types.ObjectId();
     const studentId = new mongoose.Types.ObjectId();
-    const staffId = new mongoose.Types.ObjectId();
     await db.collection('users').insertMany([
       { _id: oldAdvisorId, fullName: 'Old Advisor', email: `${oldAdvisorId}@guc.edu.eg`, password: 'test', role: 'Advisor', accountStatus: 'Active', inAdvisingSystem: true },
       { _id: newAdvisorId, fullName: 'New Advisor', email: `${newAdvisorId}@guc.edu.eg`, password: 'test', role: 'Advisor', accountStatus: 'Active', inAdvisingSystem: true },
@@ -123,10 +119,6 @@ test('REQ 145 booking racing with advisor reassignment cannot commit against the
     await db.collection('studentprofiles').insertOne({
       _id: studentId, user: studentUserId, studentId: '27-00002', studentType: 'Advising',
       faculty: 'Engineering', major: 'CS', currentSemester: 1, assignedAdvisor: oldAdvisorId
-    });
-    await AppointmentPolicy.create({
-      scope: 'global', bookingNotice: { minimumLeadTimeMinutes: 0 }, cancellationNotice: { minimumLeadTimeMinutes: 0 },
-      reminders: [], version: 1, updatedBy: staffId
     });
     await AdvisorAvailability.create([
       { advisor: oldAdvisorId, timeZone: 'Africa/Cairo', appointmentDurationMinutes: 30, weeklyWindows: [{ weekday: 1, startTime: '09:00', endTime: '10:00' }], blockedPeriods: [], version: 1, bookingRevision: 0 },

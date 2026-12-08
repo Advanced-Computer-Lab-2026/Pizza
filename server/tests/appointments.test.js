@@ -7,7 +7,6 @@ const AuthSession = require('../models/AuthSession');
 const User = require('../models/User');
 const StudentProfile = require('../models/StudentProfile');
 const AdvisorAvailability = require('../models/AdvisorAvailability');
-const AppointmentPolicy = require('../models/AppointmentPolicy');
 const Appointment = require('../models/Appointment');
 const AppointmentDelivery = require('../models/AppointmentDelivery');
 const Notification = require('../models/Notification');
@@ -22,14 +21,13 @@ const availability = {
   _id: 'aaaaaaaaaaaaaaaaaaaaaaaa', advisor: advisorId, timeZone: 'Africa/Cairo', appointmentDurationMinutes: 30,
   weeklyWindows: [{ weekday: 1, startTime: '09:00', endTime: '10:00' }], blockedPeriods: []
 };
-const policy = { scope: 'global', version: 1, bookingNotice: { minimumLeadTimeMinutes: 0 } };
 
 function makeAvailability({ date, timeZone, weekday, startTime, endTime, duration = 30, blockedPeriods = [] }) {
   return { timeZone, appointmentDurationMinutes: duration, weeklyWindows: [{ weekday, startTime, endTime }], blockedPeriods };
 }
 
 function endpoint(t, { role = 'Student', loggedIn = true, studentType = 'Advising', profile = true, assigned = advisorId,
-  slotsAvailability = availability, currentPolicy = policy, bookings = [], accountAdvisor = null, appointmentRecord = null,
+  slotsAvailability = availability, bookings = [], accountAdvisor = null, appointmentRecord = null,
   calendarIntegration = { providerAccountId: 'test-account' } } = {}) {
   let savedAppointment = null;
   t.mock.method(Notification, 'create', async rows => rows);
@@ -58,7 +56,6 @@ function endpoint(t, { role = 'Student', loggedIn = true, studentType = 'Advisin
     return { session() { return this; }, async lean() { return slotsAvailability; } };
   });
   t.mock.method(AdvisorAvailability, 'updateOne', async () => ({ matchedCount: 1 }));
-  t.mock.method(AppointmentPolicy, 'findOne', () => ({ session() { return this; }, async lean() { return currentPolicy; } }));
   t.mock.method(Appointment, 'find', filter => {
     bookingFilter = filter;
     return { select() { return this; }, populate() { return this; }, sort() { return this; }, async lean() { return bookings; } };
@@ -128,7 +125,7 @@ test('slot generation expands local recurring windows and removes blocked interv
     blockedPeriods: [{ startAt: new Date('2027-01-11T07:15:00.000Z'), endAt: new Date('2027-01-11T07:45:00.000Z') }] });
   const candidates = service.generateCandidates({ availability: windows,
     from: Temporal.Instant.from('2027-01-11T00:00:00.000Z'), to: Temporal.Instant.from('2027-01-12T00:00:00.000Z'),
-    now: Temporal.Instant.from('2027-01-10T00:00:00.000Z'), policy });
+    now: Temporal.Instant.from('2027-01-10T00:00:00.000Z') });
   assert.deepEqual(candidates.map(slot => slot.startAt.toISOString()), ['2027-01-11T07:45:00.000Z', '2027-01-11T08:00:00.000Z']);
   assert.equal(candidates[0].localStart, '2027-01-11T09:45');
   assert.equal(candidates[0].localOffset, '+02:00');
@@ -139,8 +136,7 @@ test('empty availability returns immediately without expanding dates', () => {
     availability: { timeZone: 'not-a-timezone', weeklyWindows: [], blockedPeriods: [] },
     from: Temporal.Instant.from('2027-01-01T00:00:00.000Z'),
     to: Temporal.Instant.from('2027-01-31T00:00:00.000Z'),
-    now: Temporal.Instant.from('2026-12-01T00:00:00.000Z'),
-    policy
+    now: Temporal.Instant.from('2026-12-01T00:00:00.000Z')
   }), []);
 });
 
@@ -164,10 +160,10 @@ test('live slot results remove overlapping Booked appointments while allowing ad
 test('DST gaps and folds skip that recurring window date instead of shifting local boundaries', () => {
   const spring = service.generateCandidates({ availability: makeAvailability({ date: '2027-03-28', timeZone: 'Europe/Berlin', weekday: 7, startTime: '02:00', endTime: '04:00' }),
     from: Temporal.Instant.from('2027-03-27T00:00:00.000Z'), to: Temporal.Instant.from('2027-03-29T00:00:00.000Z'),
-    now: Temporal.Instant.from('2027-03-01T00:00:00.000Z'), policy });
+    now: Temporal.Instant.from('2027-03-01T00:00:00.000Z') });
   const fall = service.generateCandidates({ availability: makeAvailability({ date: '2026-10-25', timeZone: 'Europe/Berlin', weekday: 7, startTime: '02:00', endTime: '04:00' }),
     from: Temporal.Instant.from('2026-10-24T00:00:00.000Z'), to: Temporal.Instant.from('2026-10-26T00:00:00.000Z'),
-    now: Temporal.Instant.from('2026-10-01T00:00:00.000Z'), policy });
+    now: Temporal.Instant.from('2026-10-01T00:00:00.000Z') });
   assert.deepEqual(spring, []);
   assert.deepEqual(fall, []);
 });
@@ -200,11 +196,11 @@ test('slot endpoint returns a clear 400 for a range exceeding 31 UTC calendar da
 test('booking notice filters candidates and adjacent windows produce valid non-overlap boundaries', () => {
   const candidates = service.generateCandidates({ availability: makeAvailability({ date: '2027-01-11', timeZone: 'Africa/Cairo', weekday: 1, startTime: '09:00', endTime: '10:00' }),
     from: Temporal.Instant.from('2027-01-11T00:00:00.000Z'), to: Temporal.Instant.from('2027-01-12T00:00:00.000Z'),
-    now: Temporal.Instant.from('2027-01-11T07:10:00.000Z'), policy: { bookingNotice: { minimumLeadTimeMinutes: 20 } } });
+    now: Temporal.Instant.from('2027-01-11T07:00:00.000Z') });
   assert.deepEqual(candidates.map(slot => slot.startAt.toISOString()), ['2027-01-11T07:30:00.000Z']);
   assert.equal(service.generateCandidates({ availability: makeAvailability({ date: '2027-01-11', timeZone: 'Africa/Cairo', weekday: 1, startTime: '09:00', endTime: '09:30' }),
     from: Temporal.Instant.from('2027-01-11T00:00:00.000Z'), to: Temporal.Instant.from('2027-01-12T00:00:00.000Z'),
-    now: Temporal.Instant.from('2027-01-10T00:00:00.000Z'), policy }).length, 1);
+    now: Temporal.Instant.from('2027-01-10T00:00:00.000Z') }).length, 1);
 });
 
 test('slot and booking payload validation reject malformed or untrusted values', () => {
@@ -274,16 +270,30 @@ test('booking derives student, advisor, duration, end, timezone, status, and pol
   assert.equal(response.body.appointment.durationMinutes, 30);
   assert.equal(response.body.appointment.timeZoneAtBooking, 'Africa/Cairo');
   assert.equal(response.body.appointment.status, 'Booked');
-  assert.deepEqual(response.body.appointment.policySnapshot, { version: 1, minimumBookingNoticeMinutes: 0 });
-  assert.equal(api.saved.policySnapshot.version, policy.version);
-  assert.equal(api.saved.policySnapshot.minimumBookingNoticeMinutes, policy.bookingNotice.minimumLeadTimeMinutes);
+  assert.deepEqual(response.body.appointment.policySnapshot, { version: 1, minimumBookingNoticeMinutes: 30 });
+  assert.equal(api.saved.policySnapshot.minimumBookingNoticeMinutes, 30);
 });
 
-test('missing policy is an explicit booking configuration conflict', async t => {
-  const api = await endpoint(t, { currentPolicy: null });
-  const response = await api.request('/api/appointments/my-advisor/slots?fromAt=2027-01-11T00:00:00.000Z&toAt=2027-01-12T00:00:00.000Z');
+test('booking endpoint refuses a slot inside the fixed 30-minute notice', async t => {
+  t.mock.method(Temporal.Now, 'instant', () => Temporal.Instant.from('2027-01-11T06:30:00.001Z'));
+  const api = await endpoint(t);
+  const response = await api.request('/api/appointments', { method: 'POST', body: {
+    startAt: '2027-01-11T07:00:00.000Z', purpose: 'Schedule Review'
+  } });
   assert.equal(response.status, 409);
-  assert.match(response.body.message, /policy/);
+  assert.match(response.body.message, /30 minutes/);
+  assert.equal(api.saved, null);
+});
+
+test('the former policy endpoint is unavailable to Coordinators and Administrators', async t => {
+  for (const role of ['Coordinator', 'Administrator']) {
+    await t.test(role, async context => {
+      const api = await endpoint(context, { role });
+      const path = '/api/appointment-policies/current';
+      assert.equal((await api.request(path)).status, 404);
+      assert.equal((await api.request(path, { method: 'PUT', body: {} })).status, 404);
+    });
+  }
 });
 
 test('GET my appointments derives the profile from the authenticated user and scopes the query', async t => {

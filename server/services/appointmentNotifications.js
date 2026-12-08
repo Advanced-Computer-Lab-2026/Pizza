@@ -1,6 +1,7 @@
 const Notification = require('../models/Notification');
 const AppointmentDelivery = require('../models/AppointmentDelivery');
 const Appointment = require('../models/Appointment');
+const { reminderLeadTimeMinutes, version: policyVersion } = require('./appointmentPolicy');
 const transaction = require('./transactions');
 const { createInAppNotification } = require('./notificationService');
 
@@ -42,8 +43,8 @@ async function queueCalendarRemoval(appointment, recipient, session) {
   }], { session });
 }
 
-async function queueReminder(appointment, recipient, rule, policyVersion) {
-  const key = `${appointment._id}:Reminder:${rule.leadTimeMinutes}`;
+async function queueReminder(appointment, recipient) {
+  const key = `${appointment._id}:Reminder:${reminderLeadTimeMinutes}`;
   // The unique notification index and delivery index protect overlapping runs.
   // Both channels are recorded atomically and survive a process restart.
   return transaction(async session => {
@@ -59,7 +60,7 @@ async function queueReminder(appointment, recipient, rule, policyVersion) {
     } }, { session, upsert: true, runValidators: true, setDefaultsOnInsert: true });
     await AppointmentDelivery.updateOne({ dedupeKey: `${key}:Email` }, { $setOnInsert: {
       appointment: appointment._id, recipient, channel: 'Email', kind: 'Reminder',
-      leadTimeMinutes: rule.leadTimeMinutes, policyVersion,
+      leadTimeMinutes: reminderLeadTimeMinutes, policyVersion,
       dedupeKey: `${key}:Email`
     } }, { session, upsert: true, runValidators: true, setDefaultsOnInsert: true });
   });

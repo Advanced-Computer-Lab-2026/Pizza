@@ -5,7 +5,6 @@ const { test } = require('node:test');
 const mongoose = require('mongoose');
 const Appointment = require('../models/Appointment');
 const AdvisorAvailability = require('../models/AdvisorAvailability');
-const AppointmentPolicy = require('../models/AppointmentPolicy');
 const StudentProfile = require('../models/StudentProfile');
 const { saveAvailability } = require('../services/advisorAvailability');
 const transaction = require('../services/transactions');
@@ -32,7 +31,6 @@ test('REQ 146 cancellation and rescheduling serialize with booking and preserve 
     const advisorBId = new mongoose.Types.ObjectId();
     const studentUserId = new mongoose.Types.ObjectId();
     const studentId = new mongoose.Types.ObjectId();
-    const staffId = new mongoose.Types.ObjectId();
     await db.collection('users').insertMany([
       { _id: advisorId, fullName: 'REQ 146 Advisor', email: `${advisorId}@guc.edu.eg`, password: 'test', role: 'Advisor', accountStatus: 'Active', inAdvisingSystem: true },
       { _id: advisorBId, fullName: 'REQ 146 Advisor B', email: `${advisorBId}@guc.edu.eg`, password: 'test', role: 'Advisor', accountStatus: 'Active', inAdvisingSystem: true },
@@ -41,10 +39,6 @@ test('REQ 146 cancellation and rescheduling serialize with booking and preserve 
     await db.collection('studentprofiles').insertOne({
       _id: studentId, user: studentUserId, studentId: '27-00003', studentType: 'Advising',
       faculty: 'Engineering', major: 'CS', currentSemester: 1, assignedAdvisor: advisorId
-    });
-    await AppointmentPolicy.create({
-      scope: 'global', bookingNotice: { minimumLeadTimeMinutes: 0 }, cancellationNotice: { minimumLeadTimeMinutes: 0 },
-      reminders: [], version: 1, updatedBy: staffId
     });
     await AdvisorAvailability.create({
       advisor: advisorId, timeZone: 'Africa/Cairo', appointmentDurationMinutes: 30,

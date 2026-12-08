@@ -54,7 +54,6 @@ const CourseCatalogueView = lazy(() => import('./CourseCatalogueView'));
 const AdvisorsView = lazy(() => import('./AdvisorsView'));
 const AdvisingDraftSchedule = lazy(() => import('./AdvisingDraftSchedule'));
 const AdvisorAvailability = lazy(() => import('./AdvisorAvailability'));
-const AppointmentPolicySettings = lazy(() => import('./AppointmentPolicySettings'));
 const AdvisorAppointmentBooking = lazy(() => import('./AdvisorAppointmentBooking'));
 
 const pageTitles = {
@@ -71,7 +70,7 @@ const pageTitles = {
   notifications: 'Notifications', academicTerms: 'Academic terms', courses: 'Course catalogue',
   createOffering: 'Create course offering', offerings: 'Course offerings',
   standardSchedules: 'Standard schedules', advisors: 'Advisor management', students: 'Students',
-  advisorAvailability: 'My availability', appointmentPolicies: 'Appointment policies', appointmentBooking: 'Advisor appointments',
+  advisorAvailability: 'My availability', appointmentBooking: 'Advisor appointments',
   consultationFollowUps: 'Consultation follow-up', consultationOverview: 'Consultation overview'
 };
 
@@ -1175,7 +1174,7 @@ function App() {
                     /> : tab === 'advisingDraft' && ['Advisor', 'Coordinator'].includes(profile.role) ? (<AdvisingDraftSchedule role={profile.role} draftOwner={profile.id} key={`${profile.id}-${advisingDraftStudentId}`} studentId={advisingDraftStudentId} onError={handleError} onBack={() => { setTab(profile.role === 'Advisor' ? 'advisingStudents' : 'students'); setError(''); setNotice(''); }} />
 
                     ) : tab === 'scheduleActivity' && canAccessPage(profile, tab) ? <RecordsHub key={`${profile.id}-activity`} role={profile.role} initialSection="activity" onBack={() => setTab('home')} />
-                    : tab === 'advisorAvailability' && profile.role === 'Advisor' ? <AdvisorAvailability key={profile.id} /> : tab === 'appointmentPolicies' && ['Coordinator', 'Administrator'].includes(profile.role) ? <AppointmentPolicySettings key={profile.id} /> : tab === 'appointmentBooking' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <AdvisorAppointmentBooking key={profile.id} /> :
+                    : tab === 'advisorAvailability' && profile.role === 'Advisor' ? <AdvisorAvailability key={profile.id} /> : tab === 'appointmentBooking' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <AdvisorAppointmentBooking key={profile.id} /> :
 
                     tab === 'consultationFollowUps' && canAccessPage(profile, tab) ? <ConsultationFollowUps key={profile.id} role={profile.role} /> :
                     tab === 'consultationOverview' && canAccessPage(profile, tab) ? <ConsultationOverview key={profile.id} /> :

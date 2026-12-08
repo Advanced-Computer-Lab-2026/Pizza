@@ -25,7 +25,7 @@ To make DST behavior explicit, a local window occurrence with an ambiguous or no
 
 The 15-minute slot cadence and DST gap/fold policy are implementation choices because the available REQ 145 wording does not specify them. They should be confirmed by the Feature 3 team before release.
 
-If the global AppointmentPolicy does not exist, browsing and booking return `409` with a configuration message; no lead-time default is assumed.
+Slot searches and booking requests require at least 30 minutes of notice under the fixed appointment policy.
 
 ## Concurrency and availability edits
 
@@ -42,6 +42,6 @@ Both are mounted behind session authentication and the Student role gate. The se
 
 Slot searches may span at most 31 UTC calendar dates, counting the start date and any non-midnight end date. Larger ranges return `400` before candidate generation. An empty weekly availability configuration returns no slots without iterating through the requested dates.
 
-The policy version and minimum booking notice read inside the booking transaction are snapshotted on the appointment. Later policy changes do not retroactively change an existing appointment's booking snapshot.
+The appointment records the policy version and minimum booking notice that applied when it was booked.
 
 For a window crossing a fall-back DST transition, distinct instants can share the same local wall-clock time. Slot responses include the corresponding UTC offset (`localOffset`) and the student UI displays it with the IANA timezone so those choices remain distinguishable. The existing behavior for ambiguous or nonexistent window boundaries remains to skip that window occurrence for that date.

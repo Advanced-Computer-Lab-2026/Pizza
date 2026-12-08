@@ -6,7 +6,6 @@ const mongoose = require('mongoose');
 const nodemailer = require('nodemailer');
 const Appointment = require('../models/Appointment');
 const AppointmentDelivery = require('../models/AppointmentDelivery');
-const AppointmentPolicy = require('../models/AppointmentPolicy');
 const AdvisorAvailability = require('../models/AdvisorAvailability');
 const Notification = require('../models/Notification');
 const { bookAppointment, cancelAppointment, rescheduleAppointment } = require('../services/appointments');
@@ -40,9 +39,6 @@ test('REQ149–150 persist lifecycle deliveries atomically, suppress obsolete wo
       { _id: advisorId, fullName: 'Delivery Test Advisor', role: 'Advisor', accountStatus: 'Active', inAdvisingSystem: true }
     ]);
     await db.collection('studentprofiles').insertOne({ _id: studentId, user: userId, studentType: 'Advising', assignedAdvisor: advisorId });
-    await AppointmentPolicy.create({ scope: 'global', version: 1, updatedBy: advisorId,
-      bookingNotice: { minimumLeadTimeMinutes: 0 }, cancellationNotice: { minimumLeadTimeMinutes: 0 },
-      reminders: [{ leadTimeMinutes: 60 }] });
     await AdvisorAvailability.create({ advisor: advisorId, timeZone: 'Africa/Cairo', appointmentDurationMinutes: 30,
       weeklyWindows: [{ weekday: 1, startTime: '09:00', endTime: '12:00' }], blockedPeriods: [] });
     for (const model of [Appointment, AdvisorAvailability, Notification, AppointmentDelivery]) await model.createIndexes();
@@ -72,7 +68,7 @@ test('REQ149–150 persist lifecycle deliveries atomically, suppress obsolete wo
     assert.equal((await Appointment.findById(replacement._id)).status, 'Cancelled');
 
     const next = await bookAppointment(userId, { startAt: '2030-01-07T09:00:00.000Z', purpose: 'Extra Hours' });
-    const dueAt = new Date('2030-01-07T08:00:00.000Z');
+    const dueAt = new Date('2030-01-07T08:55:00.000Z');
     await enqueueDueReminders(dueAt);
     await enqueueDueReminders(dueAt);
     assert.equal(await Notification.countDocuments({ type: 'AppointmentReminder', relatedEntityId: next._id }), 1);
