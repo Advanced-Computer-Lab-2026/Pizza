@@ -79,6 +79,9 @@ router.patch('/:id', async (req, res) => {
     if (period.__v !== req.body.expectedVersion) {
       throw fail(409, 'This period was changed by another administrator. Refresh the periods and reopen it before saving.');
     }
+    if (updates.term && updates.term.toLowerCase() !== String(period.term) && (period.examDraft || period.examPublished)) {
+      throw fail(409, 'A period with saved timetable revisions cannot move to another academic term. Create a new period instead.');
+    }
     if (typeof updates.term === 'string' && updates.term.toLowerCase() !== String(period.term) && period.excludedCourses?.length) {
       throw fail(409, 'Clear course exemptions before moving this examination period to another academic term.');
     }
@@ -99,10 +102,10 @@ router.delete('/:id', async (req, res) => {
     if (!Number.isInteger(version) || version < 0) throw fail(400, 'Provide the saved period version before deleting.');
     // Match the reviewed version atomically so a stale card cannot delete a
     // configuration another administrator has updated in the meantime.
-    const period = await ExamPeriod.findOneAndDelete({ _id: req.params.id, __v: version });
+    const period = await ExamPeriod.findOneAndDelete({ _id: req.params.id, __v: version, examPublished: null, examDraft: null });
     if (!period) {
       if (!await ExamPeriod.exists({ _id: req.params.id })) throw fail(404, 'Examination period not found.');
-      throw fail(409, 'This period was changed by another administrator. Refresh the periods before deleting.');
+      throw fail(409, 'This period changed or has saved timetable revisions. Refresh the periods before deleting.');
     }
     res.json({ message: 'Examination period deleted.' });
   } catch (error) { respondError(res, error); }

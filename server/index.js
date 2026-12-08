@@ -11,6 +11,8 @@ const PaymentTransaction = require('./models/PaymentTransaction');
 const DeferredCharge = require('./models/DeferredCharge');
 const WalletTransaction = require('./models/WalletTransaction');
 const Notification = require('./models/Notification');
+const ExamScheduleRevision = require('./models/ExamScheduleRevision');
+const { reviewPublications } = require('./services/examTimetables');
 async function start() {
     const app = createApp();
 
@@ -25,7 +27,8 @@ async function start() {
         PaymentTransaction.init(),
         DeferredCharge.init(),
         WalletTransaction.init(),
-        Notification.init()
+        Notification.init(),
+        ExamScheduleRevision.init()
     ]);
 
     let checkingAdvisingDeadlines = false;
@@ -44,6 +47,9 @@ async function start() {
     // Check immediately and then every hour
     await checkAdvisingDeadlines();
     setInterval(checkAdvisingDeadlines, 60 * 60 * 1000);
+    const checkExaminations = () => reviewPublications().catch(error => console.error('Examination review failed:', error.name));
+    await checkExaminations();
+    setInterval(checkExaminations, 60 * 1000);
 
     const port = Number(process.env.PORT || 5000);
 

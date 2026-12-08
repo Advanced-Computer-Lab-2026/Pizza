@@ -96,4 +96,4 @@ function calculateCandidateMetrics(data, entries) {
     unscheduledCourseIds: unscheduledCourses.map(course => course.courseId), unscheduledCourses };
 }
 
-module.exports = { calculateCandidateMetrics, METRIC_DEFINITIONS: DEFINITIONS, TIME_ZONE };
+module.exports = { calculateCandidateMetrics, interval, METRIC_DEFINITIONS: DEFINITIONS, TIME_ZONE };

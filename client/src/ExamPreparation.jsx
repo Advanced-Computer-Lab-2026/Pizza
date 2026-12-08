@@ -6,6 +6,7 @@ import Icon from './ui/Icon';
 import LoadingIndicator from './ui/LoadingIndicator';
 import ExamSchedulingPriorities from './ExamSchedulingPriorities';
 import ExamCandidates from './ExamCandidates';
+import ExamTimetableReview from './ExamTimetableReview';
 import './AcademicTermsView.css';
 import './ExamPreparation.css';
 
@@ -93,6 +94,10 @@ export default function ExamPreparation({ onError }) {
     </div>}
     {loading && <LoadingIndicator label="Loading examination courses and confirmed registrations" />}
     {error && <p className="alert error" role="alert">{error}</p>}
+    {error && selectedPeriod && <>
+      <ActionButton type="button" className="secondary" onClick={() => selectView('review')}>Review saved timetable</ActionButton>
+      {view === 'review' && <ExamTimetableReview key={periodId} periodId={periodId} onError={onError} onCandidates={() => selectView('candidates')} />}
+    </>}
     {!loading && !error && !periodId && <div className="terms-empty"><h3>No examination periods available</h3><p>An Administrator must configure an examination period for an academic term first.</p></div>}
 
     {data && <>
@@ -118,12 +123,14 @@ export default function ExamPreparation({ onError }) {
             onClick={() => selectView('priorities')}>Scheduling priorities</button>
           <button type="button" role="tab" className="terms-season-pill" id="exam-preparation-candidates" aria-controls="exam-preparation-results" aria-selected={view === 'candidates'}
             onClick={() => selectView('candidates')}>Candidate timetables</button>
+          <button type="button" role="tab" className="terms-season-pill" id="exam-preparation-review" aria-controls="exam-preparation-results" aria-selected={view === 'review'}
+            onClick={() => selectView('review')}>Review and publish</button>
         </div>
         {showingRegistrations && <input type="search" aria-label={view === 'courses' ? 'Search examination courses' : 'Search course pairs'} placeholder="Search by course code or title"
           value={search} onChange={event => { setSearch(event.target.value); setPage(1); }} />}
       </div>
       <div id="exam-preparation-results" role="tabpanel" aria-labelledby={`exam-preparation-${view}`}>
-        {view === 'priorities' ? <ExamSchedulingPriorities key={periodId} periodId={periodId} initialDraft={priorityDrafts[periodId]}
+        {view === 'review' ? <ExamTimetableReview key={periodId} periodId={periodId} onError={onError} onCandidates={() => selectView('candidates')} /> : view === 'priorities' ? <ExamSchedulingPriorities key={periodId} periodId={periodId} initialDraft={priorityDrafts[periodId]}
           onDraftChange={rememberPriorityDraft} onError={onError} onGenerateCandidates={() => selectView('candidates')} /> : view === 'candidates' ?
           <ExamCandidates key={periodId} periodId={periodId} onError={onError} onReviewPriorities={() => selectView('priorities')} /> : <>
         {view === 'pairs' && <p className="exam-preparation-note">Each pair shows how many confirmed students take both courses. These examinations must be placed at different times.</p>}

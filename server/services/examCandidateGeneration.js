@@ -212,4 +212,4 @@ async function selectNonAi(periodId, body, actor) {
     return await persistSelection(periodId, body, actor, snapshot, result, body.mode);
   } finally { inFlight.delete(key); }
 }
-module.exports = { getCandidates, generate, recommend, selectNonAi };
+module.exports = { getCandidates, generate, recommend, selectNonAi, fingerprint };

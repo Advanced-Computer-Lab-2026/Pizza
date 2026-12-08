@@ -99,3 +99,32 @@
   .exam-preparation-page .exam-comparison-select { padding: 7px 3px; font-size: 11px; }
   .exam-preparation-page .exam-priority-result dl, .exam-preparation-page .exam-priority-manual fieldset { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+.exam-review-panel { display: grid; gap: 16px; min-width: 0; }
+.exam-review-selection { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; }
+.exam-review-selection label { display: grid; gap: 6px; flex: 1 1 240px; min-width: 0; }
+.exam-review-selection select { width: 100%; min-width: 0; }
+.exam-review-table-wrap { width: 100%; min-width: 0; }
+.exam-review-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: .9rem; }
+.exam-review-table th, .exam-review-table td { text-align: left; padding: 12px 8px; border-bottom: 1px solid var(--border, #e3ded5); overflow-wrap: anywhere; vertical-align: middle; }
+.exam-review-table th { background: #faf8f3; font-size: .8rem; }
+.exam-review-table th:first-child { width: 26%; }
+.exam-review-table td span { display: block; font-size: .8rem; color: #667085; margin-top: 4px; }
+.exam-review-table button { padding: 8px; min-width: 0; }
+.exam-review-published, .exam-review-editor, .exam-review-validation, .exam-review-confirm { padding: 16px; border: 1px solid #e3ded5; border-radius: 14px; background: #fffdf7; min-width: 0; }
+.exam-review-published summary { cursor: pointer; font-weight: 600; }
+.exam-review-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 12px 0; }
+.exam-review-fields label { display: grid; gap: 6px; font-size: .88rem; font-weight: 600; min-width: 0; }
+.exam-review-fields input, .exam-review-fields select { width: 100%; min-width: 0; box-sizing: border-box; }
+.exam-review-fields input[readonly] { background: #eeeff1; color: #606773; }
+.exam-review-fields input::-webkit-calendar-picker-indicator { cursor: pointer; border: 1px solid #c9c5bc; border-radius: 5px; padding: 5px; }
+.exam-review-flag { display: block; color: #b51d2c; font-size: .8rem; margin-top: 4px; }
+.exam-review-validation ul { padding-left: 20px; }
+.exam-review-confirm { border-color: #c99c00; }
+@media (max-width: 700px) {
+  .exam-review-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .exam-review-table thead { display: none; }
+  .exam-review-table, .exam-review-table tbody { display: block; }
+  .exam-review-table tr { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid #e3ded5; padding: 8px 0; }
+  .exam-review-table td { display: block; border: 0; padding: 6px; }
+  .exam-review-table td:first-child { grid-column: 1 / -1; }
+}
