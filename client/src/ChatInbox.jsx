@@ -9,10 +9,12 @@ export default function ChatInbox({ items, loading, error, search, onSearch, onR
   const searching = Boolean(search.trim());
   return <aside className="chat-inbox" aria-label="Student conversations">
     <div className="chat-inbox-header">
+      <span className="chat-inbox-icon"><Icon name="inbox" size={19} /></span>
       <div>
         <h2>Inbox</h2>
-        <p>{loading && !items.length ? 'Loading…' : `${items.length}${searching ? ` of ${totalAssigned}` : ''} assigned student${items.length === 1 ? '' : 's'}${unreadTotal ? ` · ${unreadTotal} unread` : ''}`}</p>
+        <p>{loading && !items.length ? 'Loading…' : `${items.length}${searching ? ` of ${totalAssigned}` : ''} assigned student${items.length === 1 ? '' : 's'}`}</p>
       </div>
+      {unreadTotal > 0 && <span className="chat-inbox-unread">{unreadTotal > 99 ? '99+' : unreadTotal} unread</span>}
     </div>
     <div className="chat-search">
       <Icon name="search" size={16} />

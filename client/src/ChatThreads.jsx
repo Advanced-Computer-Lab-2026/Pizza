@@ -29,7 +29,7 @@ function ThreadList({ threadsState, viewer, onSelect, onCreate }) {
         {[['open', `Open (${counts.open})`], ['resolved', `Resolved (${counts.resolved})`], ['all', 'All']].map(([value, label]) =>
           <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>)}
       </div>
-      <ActionButton type="button" icon="plus" showLabel onClick={onCreate}>New discussion</ActionButton>
+      <ActionButton type="button" className="primary" icon="plus" showLabel onClick={onCreate}>New discussion</ActionButton>
     </div>
     {threadsState.loading ? <LoadingIndicator label="Loading discussions" />
       : threadsState.error ? <p className="alert error" role="alert">{threadsState.error}</p>
@@ -132,7 +132,7 @@ function NewThreadForm({ conversationId, preset, threads, onCancel, onCreated, o
     <p className="ctx-hint">The other participant is notified immediately. Resolving a discussion later does not approve or reject the record.</p>
     <div className="ctx-form-actions">
       <ActionButton type="button" className="secondary" onClick={onCancel}>Cancel</ActionButton>
-      <ActionButton type="submit" icon="send" showLabel loading={busy} disabled={busy || !body.trim() || Boolean(existing)}>Start discussion</ActionButton>
+      <ActionButton type="submit" className="primary" icon="send" showLabel loading={busy} disabled={busy || !body.trim() || Boolean(existing)}>Start discussion</ActionButton>
     </div>
   </form>;
 }
@@ -285,7 +285,7 @@ function ThreadDetail({ threadId, conversationId, viewer, socket, onBack, onOpen
         <ThreadStatus thread={thread} viewerRole={viewer.role} />
         {resolved
           ? <ActionButton type="button" className="secondary" icon="refresh" showLabel loading={statusBusy} disabled={statusBusy} onClick={() => changeStatus('reopen')}>Reopen</ActionButton>
-          : <ActionButton type="button" icon="check" showLabel loading={statusBusy} disabled={statusBusy} onClick={() => changeStatus('resolve')}>Resolve</ActionButton>}
+          : <ActionButton type="button" className="primary" icon="check" showLabel loading={statusBusy} disabled={statusBusy} onClick={() => changeStatus('resolve')}>Resolve</ActionButton>}
       </div>
     </header>
     {thread.card && <div className="ctx-thread-record">
@@ -353,7 +353,7 @@ export default function ThreadsDrawer({ conversation, viewer, socket, threadsSta
   return <aside className="ctx-drawer" aria-label="Discussions">
     <header className="ctx-drawer-head">
       <div>
-        <h2>Discussions</h2>
+        <h2><Icon name="chat" size={18} />Discussions</h2>
         <p>Request-specific threads with {conversation.counterpart.fullName}</p>
       </div>
       <button ref={closeRef} type="button" className="chat-icon-button" aria-label="Close discussions" onClick={onClose}><Icon name="close" size={18} /></button>

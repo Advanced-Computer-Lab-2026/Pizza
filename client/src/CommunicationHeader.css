@@ -1,0 +1,56 @@
+.communication-header {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 19px clamp(14px, 2.3vw, 28px) 20px;
+  border-radius: 17px;
+  background: var(--flag) bottom / 100% 5px no-repeat,
+    linear-gradient(126deg, transparent 68%, #ffce001b 68% 70%, transparent 70% 78%, #dd000035 78% 81%, transparent 81%),
+    radial-gradient(ellipse at 100% 0%, #603119, transparent 54%), linear-gradient(128deg, #151517, #25201a);
+  color: #fffaf0;
+  box-shadow: var(--shadow-lift);
+}
+.communication-header::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: auto -22px -122px auto;
+  width: 250px;
+  height: 250px;
+  border: 1px solid #ffce004d;
+  border-radius: 50%;
+  box-shadow: 0 0 0 20px #ffce000e, 0 0 0 48px #dd00001c;
+  pointer-events: none;
+}
+.communication-header-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
+  background: linear-gradient(145deg, #ffe57b, var(--de-gold));
+  color: var(--de-black);
+  box-shadow: inset 0 -3px 0 var(--de-gold-deep), 0 5px 18px #ffce0039;
+  animation: communication-icon-in .36s var(--ease) both;
+}
+.communication-header-copy { flex: 1; min-width: 0; }
+.communication-header-copy h1 { margin: 0; color: inherit; font-size: clamp(1.35rem, 2.4vw, 1.85rem); line-height: 1.08; letter-spacing: -.04em; }
+.communication-header-copy p { margin: 5px 0 0; color: #eddfc5; font-size: .83rem; }
+
+@keyframes communication-icon-in { from { transform: scale(.86); opacity: .55; } to { transform: scale(1); opacity: 1; } }
+
+@media (max-width: 540px) {
+  .communication-header { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 7px 11px; padding-block: 13px 16px; }
+  .communication-header-icon { width: 41px; height: 41px; }
+  .communication-header-icon svg { width: 21px; height: 21px; }
+  .communication-header-copy p { font-size: .74rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .communication-header-icon { animation: none; }
+}

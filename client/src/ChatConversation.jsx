@@ -496,17 +496,18 @@ export default function ChatConversation({ conversation, viewer, socket, connect
         <h2>{counterpart.fullName}</h2>
         <p>{counterpartSubtitle} · <a href={`mailto:${counterpart.email}`}>{counterpart.email}</a></p>
       </div>
-      <button type="button" className="ctx-header-button" aria-pressed={Boolean(panel)} disabled={view.unavailable}
-        onClick={() => setPanel(current => current ? null : { view: 'list' })}
-        title={threadsState.counts.unread ? `${threadsState.counts.unread} unread discussion messages` : threadsState.counts.awaitingYou ? `${threadsState.counts.awaitingYou} discussions awaiting your reply` : 'Request-specific discussions'}
-        aria-label={`Discussions${threadsState.counts.unread ? `, ${threadsState.counts.unread} unread` : ''}${threadsState.counts.awaitingYou ? `, ${threadsState.counts.awaitingYou} awaiting your reply` : ''}`}>
-        <Icon name="chat" size={16} /><span>Discussions</span>
-        {/* Unread thread messages first; otherwise how many discussions wait for this user's reply. */}
-        {(threadsState.counts.unread || 0) > 0
-          ? <span className="ctx-badge" data-attention="true">{threadsState.counts.unread}</span>
-          : threadsState.counts.awaitingYou > 0 && <span className="ctx-badge" data-dot="true" aria-hidden="true" />}
-      </button>
-      <span className="chat-connection" data-status={connection} role="status">{connectionLabels[connection] || connection}</span>
+      <div className="chat-conversation-actions">
+        <button type="button" className="ctx-header-button" aria-pressed={Boolean(panel)} disabled={view.unavailable}
+          onClick={() => setPanel(current => current ? null : { view: 'list' })}
+          title={threadsState.counts.unread ? `${threadsState.counts.unread} unread discussion messages` : threadsState.counts.awaitingYou ? `${threadsState.counts.awaitingYou} discussions awaiting your reply` : 'Request-specific discussions'}
+          aria-label={`Discussions${threadsState.counts.unread ? `, ${threadsState.counts.unread} unread` : ''}${threadsState.counts.awaitingYou ? `, ${threadsState.counts.awaitingYou} awaiting your reply` : ''}`}>
+          <Icon name="chat" size={16} /><span>Discussions</span>
+          {(threadsState.counts.unread || 0) > 0
+            ? <span className="ctx-badge" data-attention="true">{threadsState.counts.unread}</span>
+            : threadsState.counts.awaitingYou > 0 && <span className="ctx-badge" data-dot="true" aria-hidden="true" />}
+        </button>
+        <span className="chat-connection" data-status={connection} role="status">{connectionLabels[connection] || connection}</span>
+      </div>
     </header>
 
     {ended && <p className="alert error chat-banner" role="alert">Your session has ended. Log in again to continue messaging.</p>}
@@ -566,31 +567,37 @@ export default function ChatConversation({ conversation, viewer, socket, connect
         <button type="button" className="chat-icon-button" aria-label={fileError ? 'Dismiss file error' : 'Remove selected file'}
           onClick={() => { setFile(null); setFileError(''); }}><Icon name="close" size={14} /></button>
       </div>}
-      <div className="chat-composer-row">
+      <div className="chat-composer-box">
         <input ref={fileInputRef} type="file" accept={ATTACHMENT_ACCEPT} hidden onChange={chooseFile} />
-        <button type="button" className="chat-icon-button chat-attach" disabled={composerDisabled}
-          onClick={() => fileInputRef.current?.click()} aria-label="Attach a document" title="Attach a PDF, Word, Excel, PowerPoint, text or image file (max 10 MB)">
-          <Icon name="paperclip" size={19} />
-        </button>
-        <button type="button" className="chat-icon-button" disabled={composerDisabled}
-          onClick={() => setPicker({ group: 'all' })} aria-label="Share an academic record" title="Share a request, payment or graduation-plan card">
-          <Icon name="inbox" size={19} />
-        </button>
-        <button type="button" className="chat-icon-button" disabled={composerDisabled}
-          onClick={() => setPicker({ group: 'Schedule' })} aria-label="Share a draft schedule" title="Share a draft schedule card">
-          <Icon name="calendar" size={19} />
-        </button>
-        {viewer.role === 'Advisor' && <button type="button" className="chat-icon-button chat-template-button" disabled={composerDisabled}
-          onClick={openTemplates} aria-label="Use a saved response template" title="Use a saved response template">T</button>}
         <label className="chat-sr-only" htmlFor={`chat-input-${conversationId}`}>Message</label>
         <textarea id={`chat-input-${conversationId}`} ref={composerRef} value={draft} rows={1} disabled={composerDisabled}
           maxLength={file ? CAPTION_MAX : MESSAGE_MAX_LENGTH}
           placeholder={file ? 'Add an optional caption…' : `Message ${counterpart.fullName}…`}
           onChange={event => { setDraft(event.target.value); if (event.target.value) noteTyping(); else stopTypingSignal(); }}
           onKeyDown={onComposerKeyDown} onBlur={stopTypingSignal} />
-        <button type="submit" className="chat-send" disabled={composerDisabled || (!draft.trim() && !file)} aria-label="Send message" title="Send (Enter)">
-          <Icon name="send" size={18} />
-        </button>
+        <div className="chat-composer-actions">
+          <div className="chat-tools" role="group" aria-label="Message tools">
+            <button type="button" className="chat-tool" data-tool="attach" disabled={composerDisabled}
+              onClick={() => fileInputRef.current?.click()} aria-label="Attach a document" title="Attach a PDF, Word, Excel, PowerPoint, text or image file (max 10 MB)">
+              <Icon name="paperclip" size={17} /><span>Attach</span>
+            </button>
+            <button type="button" className="chat-tool" data-tool="record" disabled={composerDisabled}
+              onClick={() => setPicker({ group: 'all' })} aria-label="Share an academic record" title="Share a request, payment or graduation-plan card">
+              <Icon name="inbox" size={17} /><span>Record</span>
+            </button>
+            <button type="button" className="chat-tool" data-tool="schedule" disabled={composerDisabled}
+              onClick={() => setPicker({ group: 'Schedule' })} aria-label="Share a draft schedule" title="Share a draft schedule card">
+              <Icon name="calendar" size={17} /><span>Schedule</span>
+            </button>
+            {viewer.role === 'Advisor' && <button type="button" className="chat-tool" data-tool="template" disabled={composerDisabled}
+              onClick={openTemplates} aria-label="Use a saved response template" title="Use a saved response template">
+              <Icon name="book" size={17} /><span>Templates</span>
+            </button>}
+          </div>
+          <button type="submit" className="chat-send chat-send-main" disabled={composerDisabled || (!draft.trim() && !file)} aria-label="Send message" title="Send (Enter)">
+            <Icon name="send" size={17} /><span>Send</span>
+          </button>
+        </div>
       </div>
       <p className="chat-composer-hint">
         <span>Enter to send · Shift+Enter for a new line</span>
@@ -599,9 +606,9 @@ export default function ChatConversation({ conversation, viewer, socket, connect
     </form>
 
     {templatesOpen && <div className="chat-template-panel" role="dialog" aria-label="Saved response templates" aria-busy={templatesLoading || templateSaving || Boolean(templateDeleting)}>
-      <div className="chat-template-header"><strong>Saved responses</strong>
+      <div className="chat-template-header"><strong><Icon name="book" size={16} />Saved responses</strong>
         <button type="button" className="chat-link-button" disabled={templatesLoading || templateSaving || Boolean(templateDeleting)} onClick={() => { setTemplateForm({ title: '', body: '' }); setTemplateError(''); }}>New template</button>
-        <button type="button" className="chat-icon-button" aria-label="Close templates" onClick={() => { setTemplatesOpen(false); setTemplateForm(null); }}>×</button>
+        <button type="button" className="chat-icon-button" aria-label="Close templates" onClick={() => { setTemplatesOpen(false); setTemplateForm(null); }}><Icon name="close" size={16} /></button>
       </div>
       {templateError && <p className="alert error" role="alert">{templateError}</p>}
       {templateForm ? <div className="chat-template-form">

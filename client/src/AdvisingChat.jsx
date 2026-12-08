@@ -4,6 +4,7 @@ import { useChatConnection } from './chatSocket';
 import { applyConversationUpdate, sortInbox } from './chatState';
 import ChatConversation from './ChatConversation';
 import ChatInbox from './ChatInbox';
+import CommunicationHeader from './CommunicationHeader';
 import ActionButton from './ui/ActionButton';
 import Icon from './ui/Icon';
 import LoadingIndicator from './ui/LoadingIndicator';
@@ -14,9 +15,15 @@ import './AdvisingChat.css';
 export default function AdvisingChat({ profile, socket, onOpenRecord }) {
   const connection = useChatConnection(socket);
   const viewer = { id: profile.id, role: profile.role };
-  return profile.role === 'Advisor'
-    ? <AdvisorMessages viewer={viewer} socket={socket} connection={connection} onOpenRecord={onOpenRecord} />
-    : <StudentMessages viewer={viewer} socket={socket} connection={connection} onOpenRecord={onOpenRecord} />;
+  const advisor = profile.role === 'Advisor';
+  return <section className="chat-workspace" aria-labelledby="chat-workspace-title">
+    <CommunicationHeader title="Messages" titleId="chat-workspace-title" icon="chat"
+      description={advisor ? 'Conversations with your assigned students' : 'Conversation with your assigned advisor'}>
+      <span className="chat-privacy"><Icon name="shield" size={15} />Private advising</span>
+    </CommunicationHeader>
+    {advisor ? <AdvisorMessages viewer={viewer} socket={socket} connection={connection} onOpenRecord={onOpenRecord} />
+      : <StudentMessages viewer={viewer} socket={socket} connection={connection} onOpenRecord={onOpenRecord} />}
+  </section>;
 }
 
 function StudentMessages({ viewer, socket, connection, onOpenRecord }) {

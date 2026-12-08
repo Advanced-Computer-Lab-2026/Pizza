@@ -1,32 +1,94 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
+import CommunicationHeader from './CommunicationHeader';
 import ActionButton from './ui/ActionButton';
+import Icon from './ui/Icon';
 import LoadingIndicator from './ui/LoadingIndicator';
 import './AdvisingAnnouncements.css';
 
 const initialCriteria = { incompleteSchedule: false, pendingPayment: false, match: 'any' };
-const timeLabel = value => value ? new Date(value).toLocaleString() : '—';
+const initialForm = { title: '', body: '', delivery: 'now', scheduledAt: '' };
+const maxMessageLength = 4000;
+const timeLabel = value => value ? new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '—';
+
+const audienceFilters = [
+  { key: 'incompleteSchedule', icon: 'calendar', title: 'Incomplete schedules', description: 'Students without a processed schedule for the current term' },
+  { key: 'pendingPayment', icon: 'wallet', title: 'Pending payments', description: 'Students with an outstanding extra-hours payment' }
+];
+const deliveryOptions = [
+  { value: 'now', icon: 'send', title: 'Send now' },
+  { value: 'scheduled', icon: 'clock', title: 'Schedule for later' }
+];
+const receiptStates = [
+  ['read', 'Read', 'readCount'], ['unread', 'Unread', 'unreadCount'], ['pending', 'Pending', 'pendingCount'],
+  ['skipped', 'Skipped', 'skippedCount'], ['failed', 'Failed', 'failedCount']
+];
+
+function AnnouncementCard({ item, cancelling, onCancel }) {
+  const scheduled = item.status === 'Scheduled';
+  const targeted = item.criteria?.incompleteSchedule || item.criteria?.pendingPayment;
+  const status = item.status === 'CompletedWithFailures' ? 'Completed with failures' : item.status;
+  return <li>
+    <article className="announcement-card" data-status={item.status}>
+      <header className="announcement-item-head">
+        <div>
+          <h3>{item.title}</h3>
+          <p>{targeted ? 'Targeted audience' : 'All assigned advising students'}</p>
+        </div>
+        <span className="announcement-status">{status}</span>
+      </header>
+      <p className="announcement-item-body">{item.body}</p>
+      <p className="announcement-delivery-date"><Icon name={scheduled ? 'calendar' : 'clock'} size={15} />
+        <span>{scheduled ? 'Scheduled for' : 'Delivery time'} <time dateTime={item.scheduledAt}>{timeLabel(item.scheduledAt)}</time></span>
+      </p>
+      <div className="announcement-delivery-progress">
+        <p><strong>{item.deliveredCount} of {item.recipientCount}</strong> delivered</p>
+        {item.recipientCount > 0 && <div className="announcement-progress-bar" aria-hidden="true">
+          {receiptStates.map(([tone, , key]) => item[key] > 0 &&
+            <span key={key} data-receipt={tone} style={{ width: `${item[key] / item.recipientCount * 100}%` }} />)}
+        </div>}
+        <dl className="announcement-receipts">
+          {receiptStates.map(([tone, label, key]) => <div data-receipt={tone} key={key}>
+            <dt>{label}</dt><dd>{item[key]}</dd>
+          </div>)}
+        </dl>
+      </div>
+      {scheduled && <ActionButton type="button" className="secondary danger announcement-cancel" icon="close" loading={cancelling}
+        disabled={cancelling} onClick={() => onCancel(item)}>Cancel scheduled announcement</ActionButton>}
+    </article>
+  </li>;
+}
 
 export default function AdvisingAnnouncements({ socket }) {
   const [criteria, setCriteria] = useState(initialCriteria);
-  const [preview, setPreview] = useState(null);
-  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewResult, setPreviewResult] = useState(null);
   const [announcements, setAnnouncements] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [historyError, setHistoryError] = useState('');
   const [saving, setSaving] = useState(false);
   const [cancelling, setCancelling] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [form, setForm] = useState({ title: '', body: '', scheduledAt: '' });
+  const [form, setForm] = useState(initialForm);
+  const audienceQuery = new URLSearchParams(criteria).toString();
+  const currentPreview = previewResult?.query === audienceQuery ? previewResult : null;
+  const preview = currentPreview?.data;
+  const targeted = criteria.incompleteSchedule || criteria.pendingPayment;
+  const scheduled = form.delivery === 'scheduled';
+  const titleLength = form.title.trim().length;
+  const bodyLength = form.body.trim().length;
+  const messageLength = titleLength + bodyLength + (titleLength || bodyLength ? 2 : 0);
+  const canSend = !saving && preview?.eligibleCount > 0 && titleLength > 0 && bodyLength > 0 &&
+    messageLength <= maxMessageLength && (!scheduled || Boolean(form.scheduledAt));
 
   const loadAnnouncements = useCallback(async (background = false) => {
     if (!background) setLoading(true);
     try {
       const data = await api('/advising-announcements', { readOnly: true });
       setAnnouncements(data.announcements || []);
-      setError('');
-    } catch (err) { setError(err.message); }
-    finally { setLoading(false); }
+      setHistoryError('');
+    } catch (err) { setHistoryError(err.message); }
+    finally { if (!background) setLoading(false); }
   }, []);
 
   useEffect(() => { Promise.resolve().then(() => loadAnnouncements()); }, [loadAnnouncements]);
@@ -39,26 +101,24 @@ export default function AdvisingAnnouncements({ socket }) {
 
   useEffect(() => {
     let active = true;
-    const query = new URLSearchParams({ ...Object.fromEntries(Object.entries(criteria).map(([key, value]) => [key, String(value)])) });
-    Promise.resolve().then(() => {
-      if (active) setPreviewLoading(true);
-      return api(`/advising-announcements/audience-preview?${query}`, { readOnly: true });
-    })
-      .then(data => { if (active) { setPreview(data); setError(''); } })
-      .catch(err => { if (active) setError(err.message); })
-      .finally(() => { if (active) setPreviewLoading(false); });
+    api(`/advising-announcements/audience-preview?${audienceQuery}`, { readOnly: true })
+      .then(data => { if (active) setPreviewResult({ query: audienceQuery, data }); })
+      .catch(err => { if (active) setPreviewResult({ query: audienceQuery, error: err.message }); });
     return () => { active = false; };
-  }, [criteria]);
+  }, [audienceQuery]);
 
   const setCondition = (key, value) => setCriteria(current => ({ ...current, [key]: value }));
+  const updateForm = (key, value) => setForm(current => ({ ...current, [key]: value }));
   async function submit(event) {
-    event.preventDefault(); setSaving(true); setError(''); setNotice('');
+    event.preventDefault();
+    if (!canSend) return;
+    setSaving(true); setError(''); setNotice('');
     try {
       const data = await api('/advising-announcements', { method: 'POST', body: {
         title: form.title, body: form.body, criteria,
-        ...(form.scheduledAt ? { scheduledAt: new Date(form.scheduledAt).toISOString() } : {})
+        ...(scheduled ? { scheduledAt: new Date(form.scheduledAt).toISOString() } : {})
       } });
-      setNotice(data.message || 'Announcement created.'); setForm({ title: '', body: '', scheduledAt: '' });
+      setNotice(data.message || 'Announcement created.'); setForm(initialForm);
       await loadAnnouncements(true);
     } catch (err) { setError(err.message); }
     finally { setSaving(false); }
@@ -71,33 +131,88 @@ export default function AdvisingAnnouncements({ socket }) {
     finally { setCancelling(''); }
   }
 
-  return <div className="announcement-page">
-    <header className="announcement-heading"><div><h2>Targeted announcements</h2><p>Send a message to eligible advising students assigned to you, now or at a scheduled time.</p></div></header>
+  return <section className="announcement-page" aria-labelledby="announcements-title">
+    <CommunicationHeader title="Targeted announcements" titleId="announcements-title" icon="bell"
+      description="Send updates to your assigned advising students." />
     {error && <p className="announcement-alert" role="alert">{error}</p>}
     {notice && <p className="announcement-notice" role="status">{notice}</p>}
-    <section className="announcement-panel" aria-labelledby="announcement-create-title">
-      <h3 id="announcement-create-title">Create announcement</h3>
-      <form className="announcement-form" onSubmit={submit}>
-        <label className="announcement-field">Title<input required maxLength={120} value={form.title} onChange={event => setForm({ ...form, title: event.target.value })} /></label>
-        <label className="announcement-field">Message<textarea required maxLength={4000} rows={5} value={form.body} onChange={event => setForm({ ...form, body: event.target.value })} /><small>Title and message together may contain up to 4,000 characters.</small></label>
-        <fieldset className="announcement-audience"><legend>Eligible audience conditions</legend>
-          <label><input type="checkbox" checked={criteria.incompleteSchedule} onChange={event => setCondition('incompleteSchedule', event.target.checked)} /> Students without a processed schedule for the current term</label>
-          <label><input type="checkbox" checked={criteria.pendingPayment} onChange={event => setCondition('pendingPayment', event.target.checked)} /> Students with an outstanding extra-hours payment</label>
-          {(criteria.incompleteSchedule && criteria.pendingPayment) && <div className="announcement-match"><span>Match conditions</span><label><input type="radio" name="announcement-match" checked={criteria.match === 'any'} onChange={() => setCondition('match', 'any')} /> Any selected condition</label><label><input type="radio" name="announcement-match" checked={criteria.match === 'all'} onChange={() => setCondition('match', 'all')} /> All selected conditions</label></div>}
-          <p className="announcement-muted">With no conditions selected, the audience is all active advising students currently assigned to you. Recipient identities are not shown here.</p>
-          <p className="announcement-preview" aria-live="polite">{previewLoading ? 'Checking eligible audience…' : preview ? `${preview.eligibleCount} eligible student${preview.eligibleCount === 1 ? '' : 's'}${preview.term?.termCode ? ` · ${preview.term.termCode}` : ''}` : 'Audience count unavailable.'}</p>
-        </fieldset>
-        <label className="announcement-field">Schedule delivery (optional)<input type="datetime-local" value={form.scheduledAt} onChange={event => setForm({ ...form, scheduledAt: event.target.value })} /><small>Leave blank to queue the announcement for delivery now.</small></label>
-        <div className="announcement-actions"><ActionButton type="submit" disabled={saving || previewLoading || !preview?.eligibleCount}>{saving ? 'Creating…' : form.scheduledAt ? 'Schedule announcement' : 'Send announcement'}</ActionButton></div>
-      </form>
-    </section>
-    <section className="announcement-panel" aria-labelledby="announcement-history-title">
-      <div className="announcement-list-heading"><h3 id="announcement-history-title">Your announcements</h3><button type="button" className="announcement-refresh" onClick={() => loadAnnouncements()}>Refresh</button></div>
-      {loading ? <LoadingIndicator label="Loading announcements" /> : announcements.length === 0 ? <div className="announcement-empty"><strong>No announcements yet</strong><p>Created announcements and delivery totals will appear here.</p></div> : <ul className="announcement-list">{announcements.map(item => <li key={item.id}>
-        <div className="announcement-item-head"><div><h4>{item.title}</h4><p>{item.criteria?.incompleteSchedule || item.criteria?.pendingPayment ? 'Targeted audience' : 'All assigned advising students'} · {item.recipientCount} recipients</p></div><span className={`announcement-status status-${item.status.toLowerCase()}`}>{item.status}</span></div>
-        <p className="announcement-item-body">{item.body}</p><dl><div><dt>Delivery</dt><dd>{timeLabel(item.scheduledAt)}</dd></div><div><dt>Recipients</dt><dd>{item.recipientCount}</dd></div><div><dt>Delivered</dt><dd>{item.deliveredCount}</dd></div><div><dt>Read</dt><dd>{item.readCount}</dd></div><div><dt>Unread</dt><dd>{item.unreadCount}</dd></div><div><dt>Skipped</dt><dd>{item.skippedCount}</dd></div><div><dt>Pending</dt><dd>{item.pendingCount}</dd></div><div><dt>Failed</dt><dd>{item.failedCount}</dd></div></dl>
-        {item.status === 'Scheduled' && <button type="button" className="announcement-cancel" disabled={cancelling === item.id} onClick={() => cancel(item)}>{cancelling === item.id ? 'Cancelling…' : 'Cancel scheduled announcement'}</button>}
-      </li>)}</ul>}
-    </section>
-  </div>;
+    <div className="announcement-layout">
+      <section className="announcement-panel" aria-labelledby="announcement-create-title">
+        <header className="announcement-panel-head">
+          <span className="announcement-icon"><Icon name="edit" size={18} /></span>
+          <h2 id="announcement-create-title">New announcement</h2>
+        </header>
+        <form className="announcement-form" onSubmit={submit}>
+          <div className="announcement-fields">
+            <label className="announcement-field">Title
+              <input required maxLength={120} placeholder="e.g. Review your draft timetable" value={form.title} onChange={event => updateForm('title', event.target.value)} />
+            </label>
+            <label className="announcement-field">Message
+              <textarea required maxLength={maxMessageLength} rows={4} value={form.body} placeholder="Write your update…"
+                aria-describedby="announcement-length" onChange={event => updateForm('body', event.target.value)} />
+            </label>
+            <p className="announcement-counter" id="announcement-length" data-over-limit={messageLength > maxMessageLength}>
+              <span>{messageLength > maxMessageLength ? 'Shorten the title or message.' : 'Combined character limit'}</span>
+              <strong>{messageLength.toLocaleString()} / {maxMessageLength.toLocaleString()}</strong>
+            </p>
+          </div>
+          <fieldset className="announcement-audience">
+            <legend>Audience</legend>
+            <div className="announcement-options">
+              {audienceFilters.map(({ key, icon, title, description }) => <label className="announcement-choice" key={key} data-choice={key}>
+                <span className="announcement-choice-icon"><Icon name={icon} size={17} /></span>
+                <span><strong>{title}</strong><small>{description}</small></span>
+                <input type="checkbox" checked={criteria[key]} onChange={event => setCondition(key, event.target.checked)} />
+              </label>)}
+            </div>
+            {criteria.incompleteSchedule && criteria.pendingPayment && <fieldset className="announcement-match">
+              <legend>Match conditions</legend>
+              {[['any', 'Any selected condition'], ['all', 'All selected conditions']].map(([value, label]) => <label key={value}>
+                <input type="radio" name="announcement-match" checked={criteria.match === value} onChange={() => setCondition('match', value)} />
+                {label}
+              </label>)}
+            </fieldset>}
+            <div className="announcement-preview" data-error={Boolean(currentPreview?.error)} aria-live="polite">
+              <span className="announcement-choice-icon"><Icon name="people" size={18} /></span>
+              <p>{preview ? <><strong>{preview.eligibleCount} eligible student{preview.eligibleCount === 1 ? '' : 's'}</strong>
+                <small>{targeted ? preview.term?.termCode : 'All active advising students assigned to you'}</small></>
+                : <strong>{currentPreview?.error || 'Checking eligible audience…'}</strong>}</p>
+            </div>
+          </fieldset>
+          <fieldset className="announcement-timing">
+            <legend>Delivery</legend>
+            <div className="announcement-options">
+              {deliveryOptions.map(({ value, icon, title }) => <label className="announcement-choice" data-choice={value} key={value}>
+                <input type="radio" name="announcement-delivery" checked={form.delivery === value} onChange={() => updateForm('delivery', value)} />
+                <span className="announcement-choice-icon"><Icon name={icon} size={17} /></span><strong>{title}</strong>
+              </label>)}
+            </div>
+            {scheduled && <label className="announcement-field announcement-date-field">Delivery date and time
+              <input type="datetime-local" required value={form.scheduledAt} onChange={event => updateForm('scheduledAt', event.target.value)} />
+              <small>Uses your browser’s time zone.</small>
+            </label>}
+          </fieldset>
+          <div className="announcement-actions">
+            <ActionButton type="submit" className="primary" icon={scheduled ? 'calendar' : 'send'} loading={saving} disabled={!canSend}>
+              {scheduled ? 'Schedule announcement' : 'Send announcement'}
+            </ActionButton>
+          </div>
+        </form>
+      </section>
+      <section className="announcement-panel announcement-history" aria-labelledby="announcement-history-title">
+        <header className="announcement-panel-head">
+          <span className="announcement-icon"><Icon name="inbox" size={18} /></span>
+          <h2 id="announcement-history-title">Your announcements</h2>
+          <ActionButton type="button" className="secondary announcement-refresh" icon="refresh" disabled={loading} onClick={() => loadAnnouncements()}>Refresh</ActionButton>
+        </header>
+        <div className="announcement-history-content" aria-busy={loading}>
+          {historyError && <p className="announcement-alert" role="alert">{historyError}</p>}
+          {announcements.length > 0 ? <ul className="announcement-list" role="list">{announcements.map(item =>
+            <AnnouncementCard key={item.id} item={item} cancelling={cancelling === item.id} onCancel={cancel} />
+          )}</ul> : loading ? <LoadingIndicator label="Loading announcements" /> : !historyError &&
+            <div className="announcement-empty"><Icon name="inbox" size={24} /><strong>No announcements yet</strong><p>Sent and scheduled announcements will appear here.</p></div>}
+        </div>
+      </section>
+    </div>
+  </section>;
 }

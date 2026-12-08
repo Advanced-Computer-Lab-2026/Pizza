@@ -127,7 +127,7 @@ export function SchedulePreviewDialog({ conversationId, scheduleId, onClose, onO
       <p>Discussing a schedule does not change or approve it.</p>
       <div>
         {onOpen && <ActionButton type="button" className="secondary" icon="external" showLabel onClick={onOpen}>Open schedule page</ActionButton>}
-        <ActionButton type="button" onClick={onClose}>Close</ActionButton>
+        <ActionButton type="button" className="primary" onClick={onClose}>Close</ActionButton>
       </div>
     </footer>
   </dialog>;
@@ -255,7 +255,7 @@ export function SharePicker({ conversationId, threadId, initialGroup, threads = 
       <div>
         {!threadId && <ActionButton type="button" className="secondary" icon="chat" showLabel disabled={!reference || Boolean(busy)}
           loading={busy === 'discuss'} onClick={discuss}>{openThread ? 'Go to discussion' : 'Start discussion'}</ActionButton>}
-        <ActionButton type="button" icon="send" showLabel disabled={!reference || Boolean(busy)} loading={busy === 'share'} onClick={share}>
+        <ActionButton type="button" className="primary" icon="send" showLabel disabled={!reference || Boolean(busy)} loading={busy === 'share'} onClick={share}>
           {threadId ? 'Share in discussion' : 'Share card'}
         </ActionButton>
       </div>
