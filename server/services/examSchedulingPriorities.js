@@ -106,4 +106,4 @@ async function saveNonAiPriorities(periodId, body, actor) {
   return persist(periodId, input, data, input.choices, actor);
 }
 
-module.exports = { getPriorityContext, interpretPriorities, saveNonAiPriorities };
+module.exports = { getPriorityContext, interpretPriorities, saveNonAiPriorities, priorityContext: contextSummary };

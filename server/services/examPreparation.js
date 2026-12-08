@@ -105,11 +105,11 @@ function buildRegistrationData(source, schedules) {
   };
 }
 
-async function loadExamRegistrationData(periodId) {
+async function loadExamRegistrationData(periodId, session = null) {
   if (typeof periodId !== 'string' || !validId(periodId)) {
     throw Object.assign(new Error('Invalid examination period ID.'), { status: 400 });
   }
-  return transaction(async session => {
+  const load = async session => {
     const source = await getPeriodCourseSources(periodId, session);
     const schedules = await Schedule.find({ term: source.period.term, $or: [
       { scheduleType: 'Normal', status: { $in: NORMAL_CONFIRMED_STATUSES } },
@@ -117,8 +117,14 @@ async function loadExamRegistrationData(periodId) {
     ] }).select('student term scheduleType status courses.course courses.offering')
       .populate('student', 'studentType').session(session).lean();
     return { ...buildRegistrationData(source, schedules),
+      configuration: { term: String(source.period.term), type: source.period.type, startDate: source.period.startDate,
+        endDate: source.period.endDate, allowedDays: [...source.period.allowedDays],
+        timeSlots: source.period.timeSlots.map(slot => ({ startTime: slot.startTime, endTime: slot.endTime })),
+        defaultDuration: source.period.defaultDuration },
+      generationRevision: source.period.examGenerationRevision || 0,
       prioritySettings: source.period.schedulingPriorities?.toObject() || null };
-  }, { readConcern: { level: 'snapshot' } });
+  };
+  return session ? load(session) : transaction(load, { readConcern: { level: 'snapshot' } });
 }
 
 async function getExamPreparation(periodId) {

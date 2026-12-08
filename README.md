@@ -228,9 +228,19 @@ On a tester's machine where Ollama and this model are already available, `OLLAMA
 
 The server accepts only `balanced`, `max_spacing`, or `compact`, with `low`, `medium`, or `high` spacing, daily-workload and compactness priorities. It assigns fixed soft weights of 1, 3 and 6. Mandatory coverage, zero-clash, exemption and period-slot rules are immutable. Malformed or unsupported output is retried once, then reported as a failure. **Use balanced defaults (non-AI)** and **Set priorities manually (non-AI)** remain explicit alternatives; neither is described as AI generation.
 
-Validated priorities and provenance are saved on the examination period and restored on reload. Concurrent edits are refused, and changed registrations or period configuration mark older priorities for review. This step interprets preferences; timetable construction follows in the next requirement.
+Validated priorities and provenance are saved on the examination period and restored on reload. Concurrent edits are refused, and changed registrations or period configuration mark older priorities for review. Candidate timetable construction uses these saved priorities in the next tab.
 
 The regression test `node --test tests/exam-scheduling-priorities.test.js` (from `server/`) replaces every Ollama request with a mock and never contacts a model. A live-model/dataset check remains for the tester's machine.
+
+### Candidate examination timetables (requirement 133)
+
+Coordinators open **Exam preparation > Candidate timetables** after saving current priorities in requirement 132, then select **Generate candidates**. JavaScript builds up to three distinct alternatives using weighted greedy graph coloring over the period's configured dates and non-overlapping daily slots. All published non-exempt courses are included, including those with no registrations. Friday is always excluded; Midterms use 120 minutes and Finals use 180 minutes.
+
+Courses with high weighted conflict counts are scheduled first. Slot scoring minimizes the number of overlapping student/exam pairs before applying preparation-gap, daily-workload and compactness penalties. Alternatives vary conflict-weight/degree orderings and predefined strategy multipliers; up to three passes of local moves strictly reduce clashes. The bounded heuristic does not prove global optimality. If only one distinct placement is found, the UI says so; unscheduled courses, unresolved course pairs and affected-student counts are exposed without student identities. Average preparation gap is elapsed time from each student's exam ending to their next exam starting, averaged across those successive pairs, in days.
+
+Generation reuses the saved AI-assisted, Manual or Fallback priorities with their original provenance. It performs no additional model call or model installation. Drafts are saved as separate `ExamSchedule` records with a generation revision; older revisions remain intact. The server rechecks the current registrations/configuration before saving all alternatives atomically, refuses stale/concurrent requests, and marks older results for review after changes. Generation does not publish drafts or assign locations.
+
+Interactive generation allows periods up to one year and 1500 configured date/time slots, with an explicit work budget per search. Budget exhaustion is reported along with every unscheduled course. Run `node --test tests/exam-timetable-engine.test.js tests/exam-candidate-generation.test.js` from `server/` for deterministic engine and API checks using persistence doubles and no LLM. The fixture-based browser workflow is `client/tests/exam-candidates-browser.cjs`.
 
 ## How to use
 

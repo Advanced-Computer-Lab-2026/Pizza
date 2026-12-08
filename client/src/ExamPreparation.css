@@ -40,10 +40,35 @@
 .exam-preparation-page .exam-priority-manual fieldset { border: 0; padding: 0; }
 .exam-preparation-page .exam-priority-manual label { min-width: 0; margin: 0; }
 .exam-preparation-page .exam-priority-manual select { margin: 5px 0 12px; }
+.exam-preparation-page .exam-candidate-panel { display: grid; gap: 14px; padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.exam-preparation-page .exam-candidate-panel .action-button { max-width: 100%; white-space: normal; }
+.exam-preparation-page .exam-candidate-panel > .alert { margin: 0; }
+.exam-preparation-page .exam-candidate-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.exam-preparation-page .exam-candidate-card { display: block; min-width: 0; padding: 14px; text-align: left; color: var(--text); background: var(--paper); border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.exam-preparation-page .exam-candidate-card.selected { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); background: var(--gold-soft); }
+.exam-preparation-page .exam-candidate-card-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: space-between; font-weight: 700; font-size: 14px; }
+.exam-preparation-page .exam-candidate-state { font-size: 11px; padding: 4px 7px; border-radius: 999px; font-weight: 600; }
+.exam-preparation-page .exam-candidate-state.clear { color: #175d42; background: #e8f4ec; }
+.exam-preparation-page .exam-candidate-state.review { color: #9b1c27; background: #fce8eb; }
+.exam-preparation-page .exam-candidate-card dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 14px 0 0; }
+.exam-preparation-page .exam-candidate-card dt { font-size: 12px; color: var(--muted); }
+.exam-preparation-page .exam-candidate-card dd { margin: 3px 0 0; font-weight: 700; font-size: 15px; }
+.exam-preparation-page .exam-candidate-card dl > div:last-child { grid-column: 1 / -1; }
+.exam-preparation-page .exam-candidate-preview { border-top: 1px solid var(--line); padding-top: 14px; }
+.exam-preparation-page .exam-candidate-preview h4 { margin: 0 0 8px; }
+.exam-preparation-page .exam-candidate-preview .exam-preparation-pagination { margin-top: 12px; }
+.exam-preparation-page .exam-candidate-issues, .exam-preparation-page .exam-candidate-blocked { padding: 12px; background: var(--gold-soft); border: 1px solid var(--line); border-radius: 8px; font-size: 13px; overflow-wrap: anywhere; }
+.exam-preparation-page .exam-candidate-issues { margin-top: 14px; }
+.exam-preparation-page .exam-candidate-blocked p { margin: 0 0 8px; }
+.exam-preparation-page .exam-candidate-issues ul { padding-left: 18px; margin: 8px 0 0; line-height: 1.6; }
+@media (max-width: 1000px) {
+  .exam-preparation-page .exam-candidate-grid { grid-template-columns: 1fr; }
+}
 @media (max-width: 560px) {
   .exam-preparation-page .exam-preparation-list li { align-items: flex-start; flex-direction: column; gap: 8px; padding: 12px; }
   .exam-preparation-page .exam-preparation-count { text-align: left; }
   .exam-preparation-page .terms-season-pills { flex-wrap: wrap; }
   .exam-preparation-page .exam-priority-panel { padding: 12px; }
+  .exam-preparation-page .exam-candidate-panel { padding: 12px; }
   .exam-preparation-page .exam-priority-result dl, .exam-preparation-page .exam-priority-manual fieldset { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
