@@ -71,6 +71,7 @@ const pageTitles = {
   createOffering: 'Create course offering', offerings: 'Course offerings',
   standardSchedules: 'Standard schedules', advisors: 'Advisor management', students: 'Students',
   advisorAvailability: 'My availability', appointmentBooking: 'Advisor appointments',
+  advisorAppointments: 'Advisor appointments',
   consultationFollowUps: 'Consultation follow-up', consultationOverview: 'Consultation overview'
 };
 
