@@ -53,7 +53,7 @@ test('profiles stay accessible outside the sidebar for every role', () => {
     assert.ok(navigationGroupsFor(account).every(group => group.pages.every(page => page.tab !== 'profile')));
     assert.equal(canAccessPage(account, 'profile'), true);
   }
-  assert.deepEqual(tabs(profile('Advisor')), ['home', 'weeklySchedule', 'advisingStudents', 'submittedGraduationPlans', 'advisingRequests', 'messages', 'announcements', 'outOfOffice', 'notifications']);
+  assert.deepEqual(tabs(profile('Advisor')), ['home', 'weeklySchedule', 'advisingStudents', 'submittedGraduationPlans', 'advisingRequests', 'messages', 'announcements', 'notifications']);
   assert.equal(canAccessPage(profile('Advisor'), 'submittedGraduationPlans'), true);
   assert.equal(canAccessPage(profile('Coordinator'), 'submittedGraduationPlans'), true);
   assert.deepEqual(navigationFor(null), []);
@@ -66,28 +66,25 @@ test('notifications stay available to all accounts through the header without a 
   }
 });
 
-test('REQ156/162 Messages is available only to Advisors and advising students; REQ164/166 pages are Advisor-only', () => {
+test('Messages is available to Advisors and advising students, and Announcements is Advisor-only', () => {
   for (const account of [profile('Advisor'), profile('Student', 'Advising')]) {
     assert.equal(canAccessPage(account, 'messages'), true, account.role);
-    assert.deepEqual(navigationGroupsFor(account).find(group => group.label === 'Communication')?.pages.map(page => page.tab), account.role === 'Advisor' ? ['messages', 'announcements', 'outOfOffice'] : ['messages']);
+    assert.deepEqual(navigationGroupsFor(account).find(group => group.label === 'Communication')?.pages.map(page => page.tab), account.role === 'Advisor' ? ['messages', 'announcements'] : ['messages']);
     assert.equal(canAccessPage(account, 'announcements'), account.role === 'Advisor');
-    assert.equal(canAccessPage(account, 'outOfOffice'), account.role === 'Advisor');
   }
   for (const account of [profile('Student', 'Normal'), profile('Coordinator'), profile('Administrator')]) {
     assert.equal(canAccessPage(account, 'messages'), false, account.role + (account.student?.studentType || ''));
     assert.equal(canAccessPage(account, 'announcements'), false, account.role + (account.student?.studentType || ''));
-    assert.equal(canAccessPage(account, 'outOfOffice'), false, account.role + (account.student?.studentType || ''));
-    // Staff only get aggregate oversight (REQ 167) in the Communication group, never the Messages page.
     assert.equal(navigationGroupsFor(account).some(group => group.pages.some(page => page.tab === 'messages')), false);
   }
 });
 
-test('REQ 167: only coordinators and administrators get communication oversight, never private messages', () => {
-  for (const role of ['Coordinator', 'Administrator']) {
-    assert.equal(canAccessPage(profile(role), 'communicationOversight'), true);
-    assert.equal(canAccessPage(profile(role), 'messages'), false);
-  }
-  for (const account of [profile('Advisor'), profile('Student', 'Advising'), profile('Student', 'Normal')]) {
+test('REQ 167: communication oversight is available only to Administrators', () => {
+  const admin = profile('Administrator');
+  assert.equal(canAccessPage(admin, 'communicationOversight'), true);
+  assert.equal(canAccessPage(admin, 'messages'), false);
+  for (const account of [profile('Coordinator'), profile('Advisor'), profile('Student', 'Advising'), profile('Student', 'Normal')]) {
     assert.equal(canAccessPage(account, 'communicationOversight'), false);
+    assert.ok(!navigationGroupsFor(account).some(group => group.pages.some(page => page.tab === 'communicationOversight')));
   }
 });

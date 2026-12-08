@@ -146,14 +146,21 @@ test('REQ167 staff cannot reach cards, schedules or discussion threads', async t
   }
 });
 
-test('REQ167 only coordinators and administrators get metrics, built from metadata only', async t => {
-  for (const role of ['Student', 'Advisor']) {
+test('retired out-of-office routes return 404 for Advisors', async t => {
+  const { call } = await startApp(t, 'Advisor');
+  assert.equal((await call('/advisor-out-of-office')).status, 404);
+  assert.equal((await call('/advisor-out-of-office', { method: 'PUT', body: {} })).status, 404);
+  assert.equal((await call('/advisor-out-of-office/enabled', { method: 'PATCH', body: { enabled: true } })).status, 404);
+});
+
+test('REQ167 only Administrators get metrics, built from metadata only', async t => {
+  for (const role of ['Student', 'Advisor', 'Coordinator']) {
     await t.test(`${role} is refused`, async t2 => {
       const { call } = await startApp(t2, role);
       assert.equal((await call('/communication-oversight/metrics')).status, 403);
     });
   }
-  await t.test('coordinator gets aggregates; message bodies are never selected', async t2 => {
+  await t.test('Administrator gets aggregates using metadata projections', async t2 => {
     const selections = [];
     const chain = rows => ({ select(fields) { selections.push(fields); return this; }, sort() { return this; }, lean: async () => rows });
     let messageFilter;
@@ -172,7 +179,7 @@ test('REQ167 only coordinators and administrators get metrics, built from metada
       { advisor: 'a1', category: 'SlotChange', status: 'AwaitingAdvisor', createdAt: new Date(), reopenCount: 1 }
     ]));
     t2.mock.method(AdvisingConversation, 'find', () => chain([{ _id: 'c1', advisor: 'a1' }]));
-    const { call } = await startApp(t2, 'Coordinator');
+    const { call } = await startApp(t2, 'Administrator');
     t2.mock.method(User, 'find', () => chain([{ _id: 'a1', fullName: 'Advisor One', email: 'a1@guc.edu.eg' }]));
     const response = await call('/communication-oversight/metrics?range=30d');
     assert.equal(response.status, 200);

@@ -2,7 +2,7 @@
 
 This is the messaging foundation of the Context-Aware Academic Communication Center. It covers real-time private messages between an advising student and their **currently assigned** advisor, message history, unread counts, read receipts, typing indicators, document attachments, and the advisor inbox.
 
-Owner: Adam (REQ 156, 157, 158, 162). It is built so Zeyad (REQ 159–161) and Mohamed Khaled (REQ 163–166) can add to it without changing how messages are stored or broadcast.
+Owner: Adam (REQ 156, 157, 158, 162). It is built so Zeyad (REQ 159–161) and Mohamed Khaled (REQ 163–165) can add to it without changing how messages are stored or broadcast.
 
 ## Who can use it
 
@@ -77,16 +77,16 @@ Each event rechecks the session and the assignment. Acks are `{ ok: true, ... }`
 
 **Error codes:** `UNAUTHENTICATED` (the socket is then disconnected), `FORBIDDEN`, `NOT_FOUND`, `NOT_JOINED`, `INVALID_REQUEST`, `RATE_LIMITED` (more than 30 sends per minute per user), `CONFLICT`.
 
-## Integration guide for Zeyad (REQ 159–161) and Mohamed Khaled (REQ 163–166)
+## Integration guide for Zeyad (REQ 159–161) and Mohamed Khaled (REQ 163–165)
 
 Please reuse the engine instead of creating a second message store.
 
 1. **Authorize first.** `const context = await chat.authorizeConversation(req.user, conversationId);` from `server/services/advisingChat.js`. It throws `ChatError` with `status` 404, 403, and so on. Never trust a user ID sent by the client.
 2. **Send through the pipeline.** `await chat.postMessage({ context, sender: req.user, kind, body, clientMessageId, extraFields })`. It saves the message and updates the inbox order in one transaction, then broadcasts `message:new` and `conversation:updated` to both participants.
-   - Add your new `kind` values (for example `RecordCard`, `ScheduleCard`, `AutoReply`) to `MESSAGE_KINDS` in `AdvisingMessage.js`, and add your fields to that schema.
+   - Add your new `kind` values (for example `RecordCard` and `ScheduleCard`) to `MESSAGE_KINDS` in `AdvisingMessage.js`, and add your fields to that schema.
    - Pass those fields through `extraFields`, for example `{ reference: { entityType, entityId } }` or `{ thread: threadId }`.
    - Store **references** (entity type and ID), not copies of sensitive records. Resolve live status when the card is read.
-3. **React to messages** without editing my code: `chat.advisingChatEvents.on('message:created', ({ message, conversationId, participants, senderId }) => { ... })`. This suits out-of-office auto-replies. Mark automated replies so they never trigger another auto-reply, which prevents loops.
+3. **Subscribe to persisted messages** using `chat.advisingChatEvents.on('message:created', ({ message, conversationId, participants, senderId }) => { ... })`.
 4. **Custom real-time events:** `emitToUser(userId, 'thread:updated', payload)` from `advisingChatRealtime.js` sends to that user's private room. Use your own prefixes (`thread:*`, `announcement:*`) and authorize the recipients first.
 5. **Client:**
    - Reuse the shared socket from `useChatSocket` (App owns it) and `emitWithAck` from `client/src/chatSocket.js`.
@@ -94,7 +94,7 @@ Please reuse the engine instead of creating a second message store.
    - The sidebar has a **Communication** group in `workspaceNavigation.js` for Announcements or Templates pages.
 6. **Reserved names:**
    - Mine: `AdvisingConversation`, `AdvisingMessage`, `/api/advising-chat`, the `/advising-chat` namespace, and the `conversation:*`, `message:*` and `typing*` events.
-   - Free for you, as named in the spec: `DiscussionThread`, `ResponseTemplate`, `Announcement`, `AnnouncementReceipt`, `AdvisorAvailabilityStatus`.
+   - Free for you, as named in the spec: `DiscussionThread`, `ResponseTemplate`, `Announcement`, `AnnouncementReceipt`.
    - Feature 3 already uses `/api/advisor-availability` and `/api/appointments`.
 7. **REQ 167 metadata:** use `createdAt`, `senderRole`, `readAt` and the conversation and thread status fields only. Never read `body` or attachments.
 

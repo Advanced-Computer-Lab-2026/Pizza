@@ -69,6 +69,13 @@ test('REQ156 message bodies are normalised and bounded', () => {
   assert.equal(chat.normalizeClientMessageId('8b7f8a8e-1c2d-4e5f-9a0b-123456789abc'), '8b7f8a8e-1c2d-4e5f-9a0b-123456789abc');
 });
 
+test('historical automatic replies keep their content and message type in chat history', () => {
+  const reply = chat.messageView({ kind: 'AutoReply', body: 'I will reply when I return.', automated: true });
+  assert.equal(reply.kind, 'AutoReply');
+  assert.equal(reply.body, 'I will reply when I return.');
+  assert.equal(reply.automated, true);
+});
+
 test('REQ162 inbox order: most recent activity first, then students without messages by name', () => {
   const item = (fullName, lastMessageAt) => ({ student: { fullName }, lastMessageAt });
   const sorted = [item('Zed', null), item('Old', '2026-12-01T10:00:00Z'), item('Amy', null), item('New', '2026-12-05T10:00:00Z')]

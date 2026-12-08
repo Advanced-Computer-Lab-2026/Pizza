@@ -1,7 +1,7 @@
 const express = require('express');
 const { communicationMetrics } = require('../services/communicationOversight');
 
-// Feature 4 — REQ 167: aggregate communication metrics for Coordinators and Administrators.
+// Feature 4 — REQ 167: aggregate communication metrics for Administrators.
 // There is deliberately no route here that returns messages, attachments or conversation details.
 const router = express.Router();
 

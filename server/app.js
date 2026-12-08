@@ -1787,11 +1787,10 @@ app.post(
   app.use('/api/advising-chat', authenticated, authorize(['Student', 'Advisor']), require('./routes/advisingChat'));
   app.use('/api/advising-chat/templates', authenticated, require('./routes/responseTemplates'));
   app.use('/api/advising-announcements', authenticated, authorize(['Advisor']), require('./routes/advisingAnnouncements'));
-  app.use('/api/advisor-out-of-office', authenticated, authorize(['Advisor']), require('./routes/advisorOutOfOffice'));
   // REQ 159-161: record/schedule cards and discussion threads on top of the same conversations and checks.
   app.use('/api/advising-context', authenticated, authorize(['Student', 'Advisor']), require('./routes/advisingContext'));
-  // REQ 167: aggregate, metadata-only communication oversight. Staff never reach message or attachment routes.
-  app.use('/api/communication-oversight', authenticated, authorize(['Coordinator', 'Administrator']), require('./routes/communicationOversight'));
+  // REQ 167: aggregate, metadata-only communication oversight for Administrators.
+  app.use('/api/communication-oversight', authenticated, authorize(['Administrator']), require('./routes/communicationOversight'));
 
   app.use('/api', (req, res) => res.status(404).json({ message: 'Endpoint not found.' }));
   app.use((error, req, res, next) => {

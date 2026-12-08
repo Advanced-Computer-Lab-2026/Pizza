@@ -6,7 +6,7 @@ const { CATEGORY_LABELS } = require('./advisingDiscussions');
 
 // Feature 4 — privacy-preserving communication oversight (REQ 167). Owner: Zeyad.
 //
-// Coordinators and Administrators get aggregate response-time and resolution metrics only.
+// Administrators get aggregate response-time and resolution metrics only.
 // Every query projects timestamps, roles, statuses and categories. Message bodies, attachments,
 // thread titles and student identities are never selected, and nothing here can open a conversation.
 

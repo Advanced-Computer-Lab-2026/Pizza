@@ -22,9 +22,8 @@ const pages = [
   // REQ 156-158, 162: private messages between an advising student and their assigned advisor only.
   { tab: 'messages', label: 'Messages', icon: 'chat', roles: ['Advisor'], messagingPage: true },
   { tab: 'announcements', label: 'Announcements', icon: 'chat', roles: ['Advisor'] },
-  { tab: 'outOfOffice', label: 'Out of office', icon: 'clock', roles: ['Advisor'] },
   // REQ 167: aggregate, metadata-only communication metrics (no access to private messages).
-  { tab: 'communicationOversight', label: 'Communication oversight', icon: 'chat', roles: staff },
+  { tab: 'communicationOversight', label: 'Communication oversight', icon: 'chat', roles: ['Administrator'] },
   { tab: 'notifications', label: 'Notifications', icon: 'bell', roles: ['Student', 'Advisor', ...staff] }
 ];
 
@@ -58,7 +57,7 @@ const navigationGroups = [
   ['Workspace', ['home']],
   ['Scheduling', ['weeklySchedule', 'registeredCourses', 'swaps', 'schedulingPreferences', 'standardSchedules', 'scheduleActivity']],
   ['Advising & records', ['students', 'advisingStudents', 'advisingRequests', 'myExitExams', 'myGraduationPlan', 'academicHistory', 'wallet', 'financialRecords']],
-  ['Communication', ['messages', 'announcements', 'outOfOffice', 'communicationOversight']],
+  ['Communication', ['messages', 'announcements', 'communicationOversight']],
   ['Administration', ['academicTerms', 'courses', 'advisors']]
 ];
 
