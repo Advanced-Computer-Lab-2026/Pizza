@@ -9,7 +9,7 @@ const Preference = require('../models/SchedulingPreference');
 const transaction = require('./transactions');
 const { OfferingError } = require('./courseOfferings');
 const { resolveCalendar, reviewStatuses } = require('./scheduleView');
-const { currentAssessmentMatches } = require('./aggregateScheduleQuality');
+const { matchesAssessmentInputs } = require('./studentScheduleQuality');
 const assessmentService = require('./scheduleQualityAssessment');
 const { comparisonOf } = require('./qualityAssessmentHistory');
 const { getQualityPolicy } = require('./qualityPolicy');
@@ -17,6 +17,29 @@ const { getQualityPolicy } = require('./qualityPolicy');
 const id = value => String(value?._id || value || '');
 const validId = value => typeof value === 'string' && mongoose.isObjectIdOrHexString(value);
 const fail = (message, status = 400) => { throw new OfferingError(message, status); };
+
+function currentAssessmentMatches(sourceType, source, calendar, record, preferences) {
+  if (!matchesAssessmentInputs(record, source, calendar, preferences)) return false;
+  const snapshot = { events: calendar.events, courses: source.courses.map(entry => ({
+    course: id(entry.course), offering: id(entry.offering), lectureSlotId: entry.lectureSlotId || null,
+    tutorialSlotId: entry.tutorialSlotId || null, labSlotId: entry.labSlotId || null
+  })), bachelorSeason: source.bachelorSeason || null };
+  const { scheduleRevisionFor } = assessmentService;
+  if (record.scheduleRevision === scheduleRevisionFor(source, snapshot) &&
+      (sourceType === 'NormalTemplate' || record.scheduleVersion === source.version) &&
+      new Date(record.sourceUpdatedAt).getTime() === new Date(source.updatedAt).getTime()) return true;
+  // Processing and publication can change a revision without changing teaching inputs.
+  if (sourceType === 'AdvisingDraft' && source.status !== 'Processed') return false;
+  if (sourceType === 'NormalTemplate' && source.status !== 'Published') return false;
+  if (!record.sourceUpdatedAt || !source.updatedAt || !Number.isFinite(new Date(record.sourceUpdatedAt).getTime()) ||
+      new Date(record.sourceUpdatedAt) > new Date(source.updatedAt)) return false;
+  if (sourceType === 'AdvisingDraft' && (!Number.isSafeInteger(record.scheduleVersion) ||
+      record.scheduleVersion < 1 || record.scheduleVersion > source.version)) return false;
+  const statuses = sourceType === 'AdvisingDraft' ? ['Draft', 'Reopened', ...reviewStatuses, 'Processed'] : ['Draft', 'Published'];
+  return statuses.some(status => record.scheduleRevision === scheduleRevisionFor({ ...source, status,
+    version: sourceType === 'AdvisingDraft' ? record.scheduleVersion : source.version,
+    updatedAt: new Date(record.sourceUpdatedAt) }, snapshot));
+}
 
 async function openReview(actor, body) {
   if (actor.role !== 'Coordinator') fail('Only Coordinators may open quality reviews.', 403);

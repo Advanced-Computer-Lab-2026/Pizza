@@ -14,7 +14,7 @@ Backend-only implementation; the client UI is unchanged.
 
 A successful request returns HTTP 201 with `review` and `message`. The review retains its source, term, assessment, reason, owner, opener, timestamps, and an `Assessed` to `Review Open` history entry. Advising schedules must be assigned to the student's current active Advisor in the advising system; normal templates must be assigned to an active Coordinator.
 
-Opening requires an assessment matching the current schedule inputs and published policy, using the same current-assessment matching rules as aggregate quality results. Published templates and processed advising schedules can be reviewed without reopening or modifying them. The service does not alter schedules, capacity, assessments, or processing rules. Reviews are not restricted to scores below the threshold.
+Opening requires an assessment matching the current schedule inputs and shared policy. Published templates and processed advising schedules are eligible when publication or processing preserved the teaching inputs. Schedules can be reviewed at any score.
 
 Only one open review per source is permitted by a unique partial database index, including concurrent submissions. Invalid input or ownership returns 400, unauthorized roles 403, missing records 404, and stale assessments or duplicate open reviews 409. MongoDB transactions require a replica set or Atlas.
 
