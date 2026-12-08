@@ -68,7 +68,7 @@ async function main() {
       const quality = page.getByRole('region', { name: 'My quality assessment', exact: true });
       await quality.getByRole('heading', { name: `Overall quality score: ${calculated.overallScore}/100`, exact: true }).waitFor();
       await page.getByText('Certification status: Unavailable', { exact: true }).waitFor();
-      assert.equal(await quality.getByRole('cell', { name: 'Preference satisfaction', exact: true }).count(), type === 'Advising' ? 1 : 0);
+      assert.equal(await quality.getByRole('heading', { name: 'Preference satisfaction', exact: true }).count(), type === 'Advising' ? 1 : 0);
       assert.equal(await page.getByRole('button', { name: /Generate quality assessment|Publish policy|Compare assessments/ }).count(), 0);
       assert.equal(await page.getByRole('button', { name: 'Schedule quality policy', exact: true }).count(), 0);
       mode = 'HistoricalPolicy';
@@ -92,8 +92,8 @@ async function main() {
       await page.evaluate(() => window.scrollTo(0, 0));
       await page.screenshot({ path: path.join(output, `${type}-desktop.png`), fullPage: true, animations: 'disabled' });
       await page.setViewportSize({ width: 390, height: 844 });
-      const table = quality.getByRole('region', { name: 'Quality metric scores', exact: true });
-      assert.ok(await table.evaluate(element => { element.scrollLeft = element.scrollWidth; return element.scrollLeft > 0; }));
+      const scores = quality.getByRole('region', { name: 'Quality metric scores', exact: true });
+      assert.ok(await scores.evaluate(element => element.scrollWidth <= element.clientWidth));
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await page.screenshot({ path: path.join(output, `${type}-mobile.png`), fullPage: true, animations: 'disabled' });
       if (type === 'Advising') {

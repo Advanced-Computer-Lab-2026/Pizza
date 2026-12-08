@@ -140,7 +140,9 @@ async function main() {
     assert.ok(await advisor.getByRole('button', { name: 'Generate quality assessment', exact: true }).isDisabled());
     await advisor.getByText('Assessment history and comparison', { exact: true }).click();
     await advisor.getByRole('button', { name: /^Inspect assessment/ }).nth(0).click();
-    await advisor.getByRole('region', { name: 'Historical assessment details', exact: true }).getByText('Saved schedule version 1 · Policy version 1', { exact: true }).waitFor();
+    const advisorReport = advisor.getByRole('region', { name: 'Historical assessment details', exact: true });
+    await advisorReport.getByText('Saved schedule version 1', { exact: true }).waitFor();
+    await advisorReport.getByText('Policy version 1', { exact: true }).waitFor();
     assigned = false;
     await advisor.reload();
     await advisor.getByRole('heading', { name: 'Draft courses', exact: true }).waitFor();

@@ -816,7 +816,7 @@ export default function AdvisingDraftSchedule({
       {draft.schedule && (role === 'Coordinator' ||
         (role === 'Advisor' && idOf(student.assignedAdvisor) === String(draftOwner))) &&
         <ScheduleQualityAssessment key={`quality-${draft.schedule._id}-${draft.schedule.version}`}
-          className="ads-card ads-card--emerald" path={`/quality-assessments/advising/${encodeURIComponent(draft.schedule._id)}`}
+          path={`/quality-assessments/advising/${encodeURIComponent(draft.schedule._id)}`}
           body={{ expectedVersion: draft.schedule.version }} onError={onError} disabled={saving || availabilityLoading}
           blockedReason={draft.schedule.status === 'Processed' ? 'This schedule is processed. Recorded assessments remain available in history.'
             : hasUnsavedChanges || aiSelection ? 'Save your draft changes before generating an assessment.' : ''} />}

@@ -54,7 +54,11 @@ async function main() {
     await generate.click();
     await page.getByRole('heading', { name: `Overall quality score: ${score.overallScore}/100`, exact: true }).waitFor();
     assert.deepEqual(writes[0].body, { expectedUpdatedAt: updatedAt });
-    assert.equal(await page.getByRole('cell', { name: 'Excluded', exact: true }).count(), 1);
+    const scores = page.getByRole('region', { name: 'Quality metric scores', exact: true });
+    assert.equal(await scores.getByText('Excluded', { exact: true }).count(), 1);
+    assert.equal(await scores.getByRole('meter').count(), 4);
+    const idle = score.metrics.find(metric => metric.key === 'idleGaps');
+    assert.equal(await scores.getByRole('meter', { name: 'Idle gaps score', exact: true }).getAttribute('aria-valuenow'), String(idle.score));
     await page.getByText('Saved template from', { exact: false }).waitFor();
     await page.getByLabel('Major', { exact: true }).fill('MET');
     assert.ok(await generate.isDisabled());
@@ -67,8 +71,8 @@ async function main() {
     while (await dismiss.count()) await dismiss.first().click();
     await page.screenshot({ path: path.join(output, 'desktop.png'), fullPage: true, animations: 'disabled' });
     await page.setViewportSize({ width: 390, height: 844 });
-    const table = page.getByRole('region', { name: 'Quality metric scores', exact: true });
-    assert.ok(await table.evaluate(element => { element.scrollLeft = element.scrollWidth; return element.scrollLeft > 0; }));
+    assert.ok(await scores.evaluate(element => element.scrollWidth <= element.clientWidth));
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.screenshot({ path: path.join(output, 'mobile.png'), fullPage: true, animations: 'disabled' });
     fail = true;
     await generate.click();
@@ -109,7 +113,9 @@ async function main() {
     await advisorPage.getByRole('button', { name: 'Generate quality assessment', exact: true }).click();
     await advisorPage.getByRole('heading', { name: `Overall quality score: ${advisorScore.overallScore}/100`, exact: true }).waitFor();
     assert.deepEqual(advisorWrites, [{ expectedVersion: 3 }]);
-    await advisorPage.getByText('Saved schedule version 3 · Policy version 2', { exact: true }).waitFor();
+    const advisorReport = advisorPage.getByRole('region', { name: 'Generated quality assessment', exact: true });
+    await advisorReport.getByText('Saved schedule version 3', { exact: true }).waitFor();
+    await advisorReport.getByText('Policy version 2', { exact: true }).waitFor();
     await advisorPage.screenshot({ path: path.join(output, 'advising.png'), fullPage: true, animations: 'disabled' });
     assigned = false;
     await advisorPage.reload();

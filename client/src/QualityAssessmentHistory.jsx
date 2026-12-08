@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
+import { QualityMeter, QualityMetricIcon } from './QualityMetricVisuals';
 import ActionButton from './ui/ActionButton';
+import Icon from './ui/Icon';
 import LoadingIndicator from './ui/LoadingIndicator';
 
 const date = value => value ? new Date(value).toLocaleString() : 'Not recorded';
@@ -12,24 +14,48 @@ const change = row => row.delta === null ? 'Unavailable (excluded in one or both
   : `${row.delta > 0 ? '+' : ''}${row.delta} points · ${row.direction}`;
 
 export function AssessmentDetails({ assessment, regionLabel = 'Assessment details' }) {
-  return <div role="region" aria-label={regionLabel}>
-    <h3>Overall quality score: {assessment.overallScore}/100</h3>
-    <p>{revision(assessment)} · Policy version {assessment.policyVersion}</p>
-    <p>Recorded {date(assessment.createdAt)}. Scores describe this saved revision.</p>
-    {assessment.scheduleRevision && <p>Recorded revision: <code title={assessment.scheduleRevision}>{assessment.scheduleRevision.slice(0, 12)}</code></p>}
-    <div className="table-container" role="region" tabIndex={0} aria-label="Quality metric scores">
-      <table className="student-table"><thead><tr><th scope="col">Metric</th><th scope="col">Score</th><th scope="col">Weight</th><th scope="col">Explanation</th></tr></thead>
-        <tbody>{assessment.metrics.map(metric => <tr key={metric.key}><td>{metric.label}</td>
-          <td>{score(metric.score)}</td><td>{metric.weight} ({(metric.normalizedWeight * 100).toFixed(2)}%)</td><td>{metric.explanation}</td></tr>)}</tbody>
-      </table>
+  const issues = assessment.issues;
+  return <div className="quality-report" role="region" aria-label={regionLabel}>
+    <header className="quality-report-overview">
+      <div>
+        <h3 aria-label={`Overall quality score: ${assessment.overallScore}/100`}>Overall quality score</h3>
+        <p className="quality-overall-score" aria-hidden="true"><strong>{assessment.overallScore}</strong><span>/ 100</span></p>
+      </div>
+      <div className="quality-report-scale">
+        <QualityMeter value={assessment.overallScore} label="Overall quality score" />
+        <div className="quality-scale-labels" aria-hidden="true"><span>0</span><span>50</span><span>100</span></div>
+      </div>
+    </header>
+    <div className="quality-report-meta">
+      <span><Icon name="calendar" size={15} />{revision(assessment)}</span>
+      <span><Icon name="shield" size={15} />Policy version {assessment.policyVersion}</span>
+      <span><Icon name="clock" size={15} />Recorded {date(assessment.createdAt)}</span>
+      {assessment.scheduleRevision && <span>Revision <code title={assessment.scheduleRevision}>{assessment.scheduleRevision.slice(0, 12)}</code></span>}
     </div>
-    <h4>Identified issues</h4>
-    {assessment.issues.length ? <ul>{assessment.issues.map(issue => <li key={issue}>{issue}</li>)}</ul> : <p>No quality issues were identified for the weighted metrics.</p>}
+    <section role="region" aria-label="Quality metric scores">
+      <h4 className="quality-section-title">Metric breakdown</h4>
+      <div className="quality-score-grid">
+        {assessment.metrics.map(metric => <article className="quality-score-card" data-metric={metric.key}
+          data-excluded={!Number.isFinite(metric.score) || undefined} key={metric.key}>
+          <div className="quality-metric-heading"><QualityMetricIcon metric={metric.key} /><h5>{metric.label}</h5></div>
+          {Number.isFinite(metric.score) ? <>
+            <div className="quality-card-score"><strong>{metric.score}</strong><span>/ 100</span></div>
+            <QualityMeter value={metric.score} label={`${metric.label} score`} />
+          </> : <p className="quality-excluded">Excluded</p>}
+          <p className="quality-score-weight">Weight {metric.weight} · {(metric.normalizedWeight * 100).toFixed(2)}% of score</p>
+          <p className="quality-score-explanation">{metric.explanation}</p>
+        </article>)}
+      </div>
+    </section>
+    <section className="quality-issues" data-clear={issues.length === 0}>
+      <h4><Icon name={issues.length ? 'inbox' : 'check'} size={18} />Identified issues{issues.length > 0 && <span>{issues.length}</span>}</h4>
+      {issues.length ? <ul>{issues.map(issue => <li key={issue}>{issue}</li>)}</ul> : <p>No quality issues were identified for the weighted metrics.</p>}
+    </section>
   </div>;
 }
 
 function AssessmentComparison({ comparison }) {
-  return <section aria-label="Assessment comparison">
+  return <section className="quality-comparison" aria-label="Assessment comparison">
     <h3>Before and after comparison</h3>
     <p>Before: {label(comparison.before)}</p>
     <p>After: {label(comparison.after)}</p>
@@ -118,10 +144,10 @@ export default function QualityAssessmentHistory({ path, onError, refreshKey }) 
     } finally { if (attempt === compareAttempt.current) setComparing(false); }
   }
 
-  return <details aria-label="Assessment history and comparison" onToggle={event => {
+  return <details className="quality-history" aria-label="Assessment history and comparison" onToggle={event => {
     if (event.target === event.currentTarget) setOpen(event.currentTarget.open);
   }}>
-    <summary>Assessment history and comparison</summary>
+    <summary><Icon name="clock" size={17} />Assessment history and comparison<Icon name="chevron" size={15} /></summary>
     <p>Inspect recorded results or select assessments before and after saved edits. Historical scores keep their recorded schedule revision and policy version.</p>
     <ActionButton type="button" className="secondary" disabled={loading} onClick={() => { setPage(1); setReload(value => value + 1); }}>Refresh assessment history</ActionButton>
     {loading && <LoadingIndicator label="Loading assessment history" />}

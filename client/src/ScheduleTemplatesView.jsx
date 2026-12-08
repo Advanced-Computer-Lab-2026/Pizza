@@ -595,7 +595,7 @@ export default function ScheduleTemplatesView({ onError }) {
                 {step > 0 && courses.some(course => course.offering) && <details className="schedule-preview std-preview"><summary>Preview weekly timetable</summary><WeeklyCalendar schedule={schedulePreview(courses, offerings)} /></details>}
               </form>
               {savedTemplate && <ScheduleQualityAssessment key={`quality-${savedTemplate._id}-${savedTemplate.updatedAt}`}
-                className="std-preview" path={`/quality-assessments/templates/${encodeURIComponent(savedTemplate._id)}`}
+                path={`/quality-assessments/templates/${encodeURIComponent(savedTemplate._id)}`}
                 body={{ expectedUpdatedAt: savedTemplate.updatedAt }} disabled={busy || termLoading} onError={onError}
                 blockedReason={qualityUnsaved ? 'Save your template changes before generating an assessment.' : ''} />}
             </div>

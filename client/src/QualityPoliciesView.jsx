@@ -1,11 +1,47 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { policyBody, policyForm } from './qualityPolicyForm';
+import { QualityMeter, QualityMetricIcon } from './QualityMetricVisuals';
 import ActionButton from './ui/ActionButton';
 import Icon from './ui/Icon';
 import LoadingIndicator from './ui/LoadingIndicator';
 import { askToConfirm } from './ui/feedback';
 import './ScheduleTemplatesView.css';
+
+const metricDescriptions = {
+  preferenceSatisfaction: 'How much of the student’s scheduling preference list is met.',
+  idleGaps: 'Total time between classes across the week.',
+  dailyWorkloadBalance: 'How evenly teaching time is spread across class days.',
+  campusDays: 'How many days the student needs to come to campus.',
+  compactness: 'The share of time from first to last class spent in class.'
+};
+
+const percentage = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1, style: 'percent' });
+
+function WeightDistribution({ metrics, weights }) {
+  const values = metrics.map(metric => Number(weights[metric.key]));
+  const total = values.reduce((sum, value) => sum + value, 0);
+  const ready = total > 0 && Number.isFinite(total) &&
+    metrics.every((metric, index) => weights[metric.key] !== '' && values[index] >= 0);
+  const shares = ready ? values.map(value => value / total) : null;
+
+  return <section className="quality-policy-panel" aria-label="Weight distribution">
+    <h3>Weight distribution</h3>
+    <p>Relative influence when all metrics apply.</p>
+    {shares ? <>
+      <div className="quality-weight-bar" aria-hidden="true">
+        {metrics.map((metric, index) => shares[index] > 0 &&
+          <span key={metric.key} data-metric={metric.key} style={{ width: `${shares[index] * 100}%` }} />)}
+      </div>
+      <ul className="quality-weight-list" role="list">
+        {metrics.map((metric, index) => <li key={metric.key} data-metric={metric.key}>
+          <span className="quality-weight-dot" aria-hidden="true" /><span>{metric.label}</span>
+          <strong>{percentage.format(shares[index])}</strong>
+        </li>)}
+      </ul>
+    </> : <p className="quality-hint">Enter valid weights to preview their distribution.</p>}
+  </section>;
+}
 
 export default function QualityPoliciesView({ onError }) {
   const [data, setData] = useState(null);
@@ -42,6 +78,8 @@ export default function QualityPoliciesView({ onError }) {
       unchanged = JSON.stringify(body) === JSON.stringify(current);
     } catch (err) { reason = err.message; }
   }
+  const threshold = Number(form?.threshold);
+  const showThreshold = form?.threshold !== '' && Number.isFinite(threshold) && threshold >= 0 && threshold <= 100;
 
   function update(group, key, value) {
     setForm(current => group === 'threshold' ? { ...current, threshold: value }
@@ -70,9 +108,12 @@ export default function QualityPoliciesView({ onError }) {
     } finally { saving.current = false; setBusy(false); }
   }
 
-  return <section className="std-schedules" aria-label="Schedule quality policy" aria-busy={busy}>
-    <header className="std-hero">
-      <div className="std-hero-copy"><span className="std-hero-icon" aria-hidden="true"><Icon name="check" size={24} /></span><h2>Schedule Quality Policy</h2></div>
+  return <section className="std-schedules quality-policy" aria-label="Schedule quality policy" aria-busy={busy}>
+    <header className="std-hero quality-policy-hero">
+      <div className="std-hero-copy"><span className="std-hero-icon" aria-hidden="true"><Icon name="shield" size={25} /></span>
+        <div><h2>Schedule Quality Policy</h2><p>Shared across all academic terms</p></div>
+      </div>
+      {data && <span className="quality-policy-version">Current version {data.version}</span>}
     </header>
     {error && <div className="alert error" role="alert"><p>{error}</p>
       <ActionButton type="button" className="secondary" disabled={busy} onClick={async () => {
@@ -83,39 +124,51 @@ export default function QualityPoliciesView({ onError }) {
     {notice && <p className="alert success" role="status">{notice}</p>}
     {!data && !error && <LoadingIndicator label="Loading schedule quality policy" />}
     {data && form && <>
-      <div className="std-wizard-card">
-        <div className="std-wizard-header"><h2>Scoring settings</h2>
-          <span className="std-mode-pill">Current version {data.version}</span>
-        </div>
-        <div className="std-wizard-body"><form onSubmit={save}>
-          <p>This policy applies automatically across academic terms. You can edit and save these settings at any time.</p>
-          <p id="quality-applicability">Preference satisfaction applies when structured preferences are available. At least one other metric must have a positive weight so the policy also applies without preferences. A zero weight excludes a metric.</p>
-          {data.metrics.map(metric => <div className="std-step-panel" key={metric.key}>
-            <h3>{metric.label}</h3>
-            <div className="std-details-grid">
-              <label>{metric.label} weight
+      <form className="quality-policy-layout" onSubmit={save}>
+        <section className="quality-policy-metrics" aria-label="Scoring metrics">
+          <div className="quality-policy-intro">
+            <h3>Scoring metrics</h3>
+            <p id="quality-applicability">Higher weights give a metric more influence. Use zero to exclude it. Preference satisfaction applies only when structured preferences are available, so keep at least one other weight above zero.</p>
+          </div>
+          {data.metrics.map(metric => <div className="quality-policy-metric" data-metric={metric.key} key={metric.key}>
+            <div className="quality-metric-heading">
+              <QualityMetricIcon metric={metric.key} />
+              <div><h4>{metric.label}</h4><p>{metricDescriptions[metric.key]}</p></div>
+            </div>
+            <div className="quality-policy-fields">
+              <label><span aria-hidden="true">Weight</span>
                 <input type="number" min="0" step="any" required value={form.weights[metric.key]} disabled={busy || stale}
+                  aria-label={`${metric.label} weight`}
                   onChange={event => update('weights', metric.key, event.target.value)} />
               </label>
-              <label>{metric.targetLabel}
+              <label><span>{metric.targetLabel}</span>
                 <input type="number" min={metric.min} max={metric.max} step={metric.integer ? '1' : 'any'}
                   required={Number(form.weights[metric.key]) > 0} value={form.targets[metric.key]} disabled={busy || stale}
                   onChange={event => update('targets', metric.key, event.target.value)} />
               </label>
             </div>
           </div>)}
-          <div className="std-details-grid"><label>Certification threshold (0–100)
-            <input type="number" min="0" max="100" step="any" required value={form.threshold} disabled={busy || stale}
-              onChange={event => update('threshold', '', event.target.value)} />
-          </label></div>
-          {reason && <p id="quality-validation" role="status">{reason}</p>}
-          <div className="std-assign-actions">
+        </section>
+        <aside className="quality-policy-sidebar" aria-label="Scoring policy preview">
+          <WeightDistribution metrics={data.metrics} weights={form.weights} />
+          <section className="quality-policy-panel quality-threshold">
+            <h3>Certification threshold</h3>
+            <p>Minimum overall score for certification.</p>
+            <label className="quality-threshold-field">
+              <input type="number" min="0" max="100" step="any" required aria-label="Certification threshold (0–100)"
+                value={form.threshold} disabled={busy || stale} onChange={event => update('threshold', '', event.target.value)} />
+              <span aria-hidden="true">/ 100</span>
+            </label>
+            {showThreshold && <QualityMeter value={threshold} label="Minimum certification score" />}
+          </section>
+          <div className="quality-policy-save">
+            {reason && <p id="quality-validation" role="status">{reason}</p>}
             <ActionButton type="submit" className="primary" disabled={busy || stale || Boolean(reason) || unchanged}
               aria-describedby={reason ? 'quality-validation' : 'quality-applicability'}
               title={stale ? 'Reload the policy before saving.' : reason || (unchanged ? 'Change a setting to save a new version.' : undefined)} loading={busy}>Save changes</ActionButton>
           </div>
-        </form></div>
-      </div>
+        </aside>
+      </form>
       <div className="std-wizard-card">
         <div className="std-wizard-header"><h2>Policy history</h2></div>
         <div className="std-wizard-body">
