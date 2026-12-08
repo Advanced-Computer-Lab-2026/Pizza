@@ -72,6 +72,7 @@ const pageTitles = {
   standardSchedules: 'Standard schedules', advisors: 'Advisor management', students: 'Students',
   advisorAvailability: 'My availability', appointmentBooking: 'Advisor appointments',
   advisorAppointments: 'Advisor appointments',
+  consultationHistory: 'Consultation history',
   consultationFollowUps: 'Consultation follow-up', consultationOverview: 'Consultation overview'
 };
 
@@ -1179,7 +1180,7 @@ function App() {
 
                     tab === 'consultationFollowUps' && canAccessPage(profile, tab) ? <ConsultationFollowUps key={profile.id} role={profile.role} /> :
                     tab === 'consultationOverview' && canAccessPage(profile, tab) ? <ConsultationOverview key={profile.id} /> :
-                    tab === 'consultationHistory' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <StudentConsultationHistory key={profile.id} /> :
+                    tab === 'consultationHistory' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <StudentConsultationHistory key={profile.id} onNavigate={navigateWorkspace} /> :
 
                     tab === 'advisorAppointments' && profile.role === 'Advisor' ? <AdvisorConsultations key={profile.id} /> :
 
