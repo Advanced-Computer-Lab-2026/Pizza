@@ -26,7 +26,6 @@ import './StudentDirectory.css';
 import './Notifications.css';
 import AdvisorConsultations from './AdvisorConsultations';
 import StudentConsultationHistory from './StudentConsultationHistory';
-const ConsultationFollowUps = lazy(() => import('./ConsultationFollowUps'));
 const ConsultationOverview = lazy(() => import('./ConsultationOverview'));
 
 
@@ -73,7 +72,7 @@ const pageTitles = {
   advisorAvailability: 'My availability', appointmentBooking: 'Advisor appointments',
   advisorAppointments: 'Advisor appointments',
   consultationHistory: 'Consultation history',
-  consultationFollowUps: 'Consultation follow-up', consultationOverview: 'Consultation overview'
+  consultationOverview: 'Consultation overview'
 };
 
 const advisingStudentSectionTitles = {
@@ -1178,7 +1177,6 @@ function App() {
                     ) : tab === 'scheduleActivity' && canAccessPage(profile, tab) ? <RecordsHub key={`${profile.id}-activity`} role={profile.role} initialSection="activity" onBack={() => setTab('home')} />
                     : tab === 'advisorAvailability' && profile.role === 'Advisor' ? <AdvisorAvailability key={profile.id} /> : tab === 'appointmentBooking' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <AdvisorAppointmentBooking key={profile.id} /> :
 
-                    tab === 'consultationFollowUps' && canAccessPage(profile, tab) ? <ConsultationFollowUps key={profile.id} role={profile.role} /> :
                     tab === 'consultationOverview' && canAccessPage(profile, tab) ? <ConsultationOverview key={profile.id} /> :
                     tab === 'consultationHistory' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <StudentConsultationHistory key={profile.id} onNavigate={navigateWorkspace} /> :
 

@@ -1,21 +1,51 @@
-.consultation-overview .consultation-overview-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: 20px; margin: 0; }
-.consultation-overview .consultation-overview-filters label { grid-template-rows: auto 44px; gap: 8px; }
-.consultation-overview .consultation-overview-filters label > :is(input, select) { display: block; height: 44px; margin: 0; }
+.consultation-overview { display: grid; gap: 20px; width: 100%; max-width: 1120px; margin: 0 auto; min-width: 0; }
+.consultation-page-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.consultation-page-heading h1 { margin: 0 0 8px; }
+.consultation-page-heading p:last-child { margin: 0; color: var(--muted); font-size: 14px; }
+.consultation-overview :is(.consultation-empty, .consultation-report-card) {
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: #fffefa;
+}
+.consultation-overview .consultation-overview-filters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: 20px;
+  margin: 0;
+}
+.consultation-overview .consultation-overview-filters label {
+  display: grid;
+  grid-template-rows: auto 44px;
+  align-content: start;
+  min-width: 0;
+  gap: 8px;
+  margin: 0;
+}
+.consultation-overview .consultation-overview-filters label > :is(input, select) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  margin: 0;
+  padding: 10px 12px;
+  background: #fff;
+  font-size: 13px;
+  font-weight: 450;
+}
 .consultation-filter-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; grid-column: 1 / -1; }
 .consultation-report-range { margin: 0; color: var(--muted); font-size: 12px; }
-.consultation-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.consultation-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); gap: 14px; }
 .consultation-metric { display: grid; grid-template-rows: minmax(36px, auto) auto; align-content: start; gap: 10px; padding: 18px; border: 1px solid var(--line); border-radius: 11px; background: #fffefa; }
 .consultation-metric span { color: var(--muted); font-size: 12px; font-weight: 650; }
 .consultation-metric strong { color: var(--ink); font-size: 28px; line-height: 1.2; }
-.consultation-report-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
 .consultation-report-card h2 { margin: 0 0 18px; font-size: 18px; }
 .consultation-outcome-row { margin-top: 14px; }
 .consultation-outcome-row > div { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 5px; font-size: 13px; }
 .consultation-outcome-row progress { width: 100%; height: 10px; accent-color: var(--crimson); }
 .consultation-metric-help { margin: 16px 0 0; font-size: 12px; color: var(--muted); }
-.consultation-follow-up-counts { margin: 0; display: grid; gap: 11px; }
-.consultation-follow-up-counts > div { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
-.consultation-follow-up-counts dd { margin: 0; font-weight: 700; }
 .consultation-report-table { overflow-x: auto; }
 .consultation-report-table table { width: 100%; border-collapse: collapse; font-size: 12px; text-align: left; }
 .consultation-report-table th, .consultation-report-table td { padding: 12px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
@@ -23,6 +53,10 @@
 .consultation-report-definitions h2 { margin: 0 0 8px; font-size: 15px; }
 .consultation-report-definitions p { margin: 6px 0; font-size: 12px; color: var(--muted); }
 @media (max-width: 700px) {
-  .consultation-overview .consultation-overview-filters, .consultation-report-columns { grid-template-columns: minmax(0, 1fr); }
+  .consultation-overview .consultation-overview-filters { grid-template-columns: minmax(0, 1fr); }
   .consultation-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .consultation-page-heading { flex-direction: column; }
+  .consultation-overview .consultation-report-card { padding: 15px; }
 }

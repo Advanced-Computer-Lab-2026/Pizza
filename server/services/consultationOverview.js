@@ -1,25 +1,33 @@
 const { Temporal } = require('@js-temporal/polyfill');
+const { isObjectIdOrHexString } = require('mongoose');
 const Appointment = require('../models/Appointment');
 const AdvisorAvailability = require('../models/AdvisorAvailability');
-const { ADVISOR_TIME_ZONE } = require('../models/appointmentContract');
-const ConsultationAction = require('../models/ConsultationAction');
+const { ADVISOR_TIME_ZONE, APPOINTMENT_STATUSES } = require('../models/appointmentContract');
 const User = require('../models/User');
-const { requireRole, validateDate, validateId, campusDate, idOf } = require('./consultationActions');
 
-const STATUSES = ['Booked', 'Completed', 'Cancelled', 'Rescheduled', 'NoShow'];
-const ACTION_STATUSES = ['Pending', 'InProgress', 'Completed', 'Closed'];
+const STATUSES = Object.values(APPOINTMENT_STATUSES);
 const fail = message => { throw Object.assign(new Error(message), { status: 400 }); };
+const idOf = value => String(value?._id || value || '');
 const percent = (numerator, denominator) => denominator ? Math.round(numerator / denominator * 1000) / 10 : null;
+
+function validateDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) fail('Enter a valid date in YYYY-MM-DD format.');
+  try {
+    return Temporal.PlainDate.from(value, { overflow: 'reject' });
+  } catch {
+    fail('Enter a valid calendar date.');
+  }
+}
 
 function overviewRange(query = {}, now = new Date()) {
   if (Object.keys(query).some(key => !['fromDate', 'toDate', 'advisor'].includes(key))) fail('Unsupported overview filter.');
   if (Boolean(query.fromDate) !== Boolean(query.toDate)) fail('Choose both a start and end date.');
-  const today = validateDate(campusDate(now));
+  const today = Temporal.Instant.fromEpochMilliseconds(now.getTime()).toZonedDateTimeISO(ADVISOR_TIME_ZONE).toPlainDate();
   const first = query.fromDate ? validateDate(query.fromDate) : today.with({ day: 1 });
   const last = query.toDate ? validateDate(query.toDate) : first.with({ day: first.daysInMonth });
   const days = last.since(first).days;
   if (days < 0 || days > 365) fail('Choose an ordered date range of at most 366 days.');
-  if (query.advisor) validateId(query.advisor, 'Advisor');
+  if (query.advisor && !isObjectIdOrHexString(query.advisor)) fail('Invalid Advisor.');
   const from = first.toZonedDateTime(ADVISOR_TIME_ZONE).toInstant();
   const to = last.add({ days: 1 }).toZonedDateTime(ADVISOR_TIME_ZONE).toInstant();
   return { fromDate: first.toString(), toDate: last.toString(),
@@ -77,7 +85,7 @@ function availabilityMinutes(availability, range) {
     .reduce((sum, [start, end]) => sum + (end - start) / 60_000, 0);
 }
 
-function metricsFor(appointments, actionCounts, availableMinutes, range) {
+function metricsFor(appointments, availableMinutes, range) {
   const counts = Object.fromEntries(STATUSES.map(status => [status, 0]));
   const occupied = [];
   for (const row of appointments) {
@@ -88,51 +96,35 @@ function metricsFor(appointments, actionCounts, availableMinutes, range) {
     ]);
   }
   const occupiedMinutes = mergeIntervals(occupied).reduce((sum, [start, end]) => sum + (end - start) / 60_000, 0);
-  const actions = Object.fromEntries(ACTION_STATUSES.map(status => [status, 0]));
-  let overdue = 0;
-  for (const row of actionCounts) {
-    if (Object.hasOwn(actions, row._id.status)) actions[row._id.status] += row.count;
-    overdue += row.overdue || 0;
-  }
-  const actionTotal = Object.values(actions).reduce((sum, count) => sum + count, 0);
   return { bookings: appointments.length, statuses: counts, occupiedMinutes, availableMinutes,
     utilizationPercent: availableMinutes === null ? null : percent(occupiedMinutes, availableMinutes),
-    attendancePercent: percent(counts.Completed, counts.Completed + counts.NoShow),
-    followUps: { total: actionTotal, statuses: actions, overdue,
-      completionPercent: percent(actions.Completed + actions.Closed, actionTotal),
-      closurePercent: percent(actions.Closed, actionTotal) } };
+    attendancePercent: percent(counts.Completed, counts.Completed + counts.NoShow) };
 }
 
 async function consultationOverview(actor, query = {}, now = new Date()) {
-  requireRole(actor, ['Coordinator', 'Administrator']);
+  if (actor?.role !== 'Administrator') {
+    throw Object.assign(new Error('You are not allowed to use this consultation feature.'), { status: 403 });
+  }
   const range = overviewRange(query, now);
   const filter = { startAt: { $gte: range.startAt, $lt: range.endAt }, ...(query.advisor ? { advisor: query.advisor } : {}) };
   const [appointments, availability, advisors] = await Promise.all([
-    // Deliberately never load private notes, summaries, student IDs or action text.
+    // Select only the fields needed for aggregate appointment reporting.
     Appointment.find(filter).select('_id advisor status startAt endAt').lean(),
     AdvisorAvailability.find(query.advisor ? { advisor: query.advisor } : {})
       .select('advisor weeklyWindows blockedPeriods.startAt blockedPeriods.endAt').lean(),
     User.find({ role: 'Advisor' }).select('_id fullName').sort({ fullName: 1 }).lean()
   ]);
-  const actionCounts = appointments.length ? await ConsultationAction.aggregate([
-    { $match: { appointment: { $in: appointments.map(row => row._id) } } },
-    { $group: { _id: { advisor: '$advisor', status: '$status' }, count: { $sum: 1 },
-      overdue: { $sum: { $cond: [{ $and: [
-        { $in: ['$status', ['Pending', 'InProgress']] }, { $lt: ['$dueDate', campusDate(now)] }
-      ] }, 1, 0] } } } }
-  ]) : [];
   const advisorNames = new Map(advisors.map(row => [idOf(row), row.fullName]));
   const availabilityById = new Map(availability.map(row => [idOf(row.advisor), row]));
   const advisorIds = new Set([...appointments.map(row => idOf(row.advisor)), ...availabilityById.keys()]);
   const byAdvisor = [...advisorIds].map(advisorId => {
     const rows = appointments.filter(row => idOf(row.advisor) === advisorId);
     return { advisor: { id: advisorId, name: advisorNames.get(advisorId) || 'Former Advisor' },
-      ...metricsFor(rows, actionCounts.filter(row => idOf(row._id.advisor) === advisorId),
-        availabilityMinutes(availabilityById.get(advisorId), range), range) };
+      ...metricsFor(rows, availabilityMinutes(availabilityById.get(advisorId), range), range) };
   }).sort((a, b) => a.advisor.name.localeCompare(b.advisor.name));
   // Sum occupancy per Advisor; simultaneous bookings for different Advisors
   // consume different capacity and must not be merged into one interval.
-  const totals = metricsFor(appointments, actionCounts, null, range);
+  const totals = metricsFor(appointments, null, range);
   totals.occupiedMinutes = byAdvisor.reduce((sum, row) => sum + row.occupiedMinutes, 0);
   totals.availableMinutes = byAdvisor.some(row => row.availableMinutes === null) ? null
     : byAdvisor.reduce((sum, row) => sum + row.availableMinutes, 0);
@@ -140,8 +132,7 @@ async function consultationOverview(actor, query = {}, now = new Date()) {
   return { range: { fromDate: range.fromDate, toDate: range.toDate, timeZone: 'Africa/Cairo' },
     generatedAt: now, totals, byAdvisor, advisors: advisors.map(row => ({ id: idOf(row), name: row.fullName })),
     definitions: {
-      utilization: 'Occupied consultation minutes (Booked, Completed and No-Show) divided by available minutes, excluding blocked periods. Uses the currently saved availability for the selected dates; historical availability changes are not versioned.',
-      followUps: 'Action items linked to consultations starting in this date range. Completed includes items awaiting Advisor closure and closed items. Overdue excludes completed and closed items.'
+      utilization: 'Occupied consultation minutes (Booked, Completed and No-Show) divided by available minutes, excluding blocked periods. Uses the currently saved availability for the selected dates; historical availability changes are not versioned.'
     } };
 }
 

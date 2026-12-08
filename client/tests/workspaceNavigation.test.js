@@ -20,7 +20,7 @@ test('administrator navigation omits coordinator-only templates and student-only
 
 test('student navigation respects normal versus advising access', () => {
   assert.deepEqual(tabs(profile('Student', 'Normal')), ['home', 'registeredCourses', 'swaps', 'notifications']);
-  assert.deepEqual(tabs(profile('Student', 'Advising')), ['home', 'weeklySchedule', 'registeredCourses', 'wallet', 'academicHistory', 'schedulingPreferences', 'appointmentBooking', 'consultationHistory', 'consultationFollowUps', 'myExitExams', 'myGraduationPlan', 'financialRecords', 'advisingRequests', 'notifications']);
+  assert.deepEqual(tabs(profile('Student', 'Advising')), ['home', 'weeklySchedule', 'registeredCourses', 'wallet', 'academicHistory', 'schedulingPreferences', 'appointmentBooking', 'consultationHistory', 'myExitExams', 'myGraduationPlan', 'financialRecords', 'advisingRequests', 'notifications']);
   assert.equal(canAccessPage(profile('Student', 'Normal'), 'wallet'), false);
   assert.equal(canAccessPage(profile('Student', 'Advising'), 'myGraduationPlan'), true);
   assert.equal(canAccessPage(profile('Student', 'Normal'), 'myGraduationPlan'), false);
@@ -54,24 +54,18 @@ test('profiles stay accessible outside the sidebar for every role', () => {
     assert.ok(navigationGroupsFor(account).every(group => group.pages.every(page => page.tab !== 'profile')));
     assert.equal(canAccessPage(account, 'profile'), true);
   }
-  assert.deepEqual(tabs(profile('Advisor')), ['home', 'weeklySchedule', 'advisorAppointments', 'consultationFollowUps', 'advisingStudents', 'advisorAvailability', 'submittedGraduationPlans', 'advisingRequests', 'notifications']);
+  assert.deepEqual(tabs(profile('Advisor')), ['home', 'weeklySchedule', 'advisorAppointments', 'advisingStudents', 'advisorAvailability', 'submittedGraduationPlans', 'advisingRequests', 'notifications']);
   assert.equal(canAccessPage(profile('Advisor'), 'submittedGraduationPlans'), true);
   assert.equal(canAccessPage(profile('Coordinator'), 'submittedGraduationPlans'), true);
   assert.deepEqual(navigationFor(null), []);
 });
 
-test('REQ153–155 follow-up and oversight have distinct role navigation', () => {
-  for (const account of [profile('Advisor'), profile('Student', 'Advising')]) {
-    assert.equal(canAccessPage(account, 'consultationFollowUps'), true);
-    assert.equal(canAccessPage(account, 'consultationOverview'), false);
-    assert.ok(navigationGroupsFor(account).flatMap(group => group.pages).some(page => page.tab === 'consultationFollowUps'));
+test('consultation follow-up is unavailable and the overview is available only to Administrators', () => {
+  for (const account of [profile('Advisor'), profile('Student', 'Advising'), profile('Student', 'Normal'),
+    profile('Coordinator'), profile('Administrator')]) {
+    assert.equal(canAccessPage(account, 'consultationFollowUps'), false);
+    assert.equal(canAccessPage(account, 'consultationOverview'), account.role === 'Administrator');
   }
-  for (const role of ['Coordinator', 'Administrator']) {
-    assert.equal(canAccessPage(profile(role), 'consultationFollowUps'), false);
-    assert.equal(canAccessPage(profile(role), 'consultationOverview'), true);
-  }
-  assert.equal(canAccessPage(profile('Student', 'Normal'), 'consultationFollowUps'), false);
-  assert.equal(canAccessPage(profile('Student', 'Normal'), 'consultationOverview'), false);
 });
 
 test('Advisor availability is available only to Advisors', () => {

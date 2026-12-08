@@ -1782,9 +1782,7 @@ app.post(
   app.use('/api/scheduling-preferences', authenticated, authorize(['Student']), schedulingPreferenceRoutes);
   app.use('/api/advisor-availability', authenticated, authorize(['Advisor']), require('./routes/advisorAvailability'));
   app.use('/api/appointments',authenticated,authorize(['Student', 'Advisor']),require('./routes/appointments'));
-  // REQ 153–155: participant follow-up and aggregate staff oversight have
-  // separate permissions; staff never gain access to private appointment APIs.
-  app.use('/api/consultations', authenticated, authorize(['Student', 'Advisor', 'Coordinator', 'Administrator']), require('./routes/consultations'));
+  app.get('/api/consultations/overview', authenticated, authorize(['Administrator']), require('./routes/consultations'));
   app.use('/api/graduation-plans', authenticated, authorize(['Advisor']), require('./routes/graduationPlans'));
   // Submitted-plan review is separate so Coordinator access cannot reach private-draft routes.
   app.use('/api/submitted-graduation-plans', authenticated, authorize(['Advisor', 'Coordinator']), require('./routes/submittedGraduationPlans'));

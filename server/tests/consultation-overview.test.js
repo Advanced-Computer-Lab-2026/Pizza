@@ -1,7 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const Appointment = require('../models/Appointment');
-const ConsultationAction = require('../models/ConsultationAction');
 const AdvisorAvailability = require('../models/AdvisorAvailability');
 const User = require('../models/User');
 const { overviewRange, availabilityMinutes, metricsFor, consultationOverview, subtractIntervals } = require('../services/consultationOverview');
@@ -55,29 +54,20 @@ test('REQ155 utilization excludes cancelled/rescheduled bookings and avoids doub
     make('NoShow', '2030-01-07T08:00:00Z', '2030-01-07T08:30:00Z'),
     make('Cancelled', '2030-01-07T09:00:00Z', '2030-01-07T10:00:00Z'),
     make('Rescheduled', '2030-01-07T11:00:00Z', '2030-01-07T12:00:00Z')
-  ], [
-    { _id: { status: 'Pending' }, count: 1, overdue: 1 },
-    { _id: { status: 'Completed' }, count: 1, overdue: 0 },
-    { _id: { status: 'Closed' }, count: 2, overdue: 0 }
   ], 150, range);
   assert.equal(metrics.bookings, 5);
   assert.equal(metrics.occupiedMinutes, 75);
   assert.equal(metrics.utilizationPercent, 50);
   assert.equal(metrics.attendancePercent, 50);
-  assert.equal(metrics.followUps.total, 4);
-  assert.equal(metrics.followUps.completionPercent, 75);
-  assert.equal(metrics.followUps.closurePercent, 50);
-  assert.equal(metrics.followUps.overdue, 1);
 });
 
 test('REQ155 empty denominators show unavailable rates rather than invented percentages', () => {
-  const metrics = metricsFor([], [], 0, overviewRange({}));
+  const metrics = metricsFor([], 0, overviewRange({}));
   assert.equal(metrics.utilizationPercent, null);
   assert.equal(metrics.attendancePercent, null);
-  assert.equal(metrics.followUps.completionPercent, null);
 });
 
-test('REQ155 overview loads aggregate metadata only and never returns notes, student records or action text', async t => {
+test('REQ155 overview returns aggregate appointment metadata', async t => {
   const projections = [];
   t.mock.method(Appointment, 'find', filter => {
     assert.equal(filter.advisor, advisorId);
@@ -90,20 +80,19 @@ test('REQ155 overview loads aggregate metadata only and never returns notes, stu
   t.mock.method(AdvisorAvailability, 'find', () => chain([{ advisor: advisorId, timeZone: 'Africa/Cairo',
     weeklyWindows: [{ weekday: 1, startTime: '09:00', endTime: '10:00' }], blockedPeriods: [] }]));
   t.mock.method(User, 'find', () => chain([{ _id: advisorId, fullName: 'Test Advisor' }]));
-  t.mock.method(ConsultationAction, 'aggregate', async pipeline => {
-    assert.deepEqual(pipeline[0].$match.appointment.$in, ['222222222222222222222222']);
-    assert.equal(JSON.stringify(pipeline).includes('progressNote'), false);
-    return [{ _id: { advisor: advisorId, status: 'Closed' }, count: 1, overdue: 0 }];
+  const result = await consultationOverview({ role: 'Administrator' }, {
+    fromDate: '2030-01-07', toDate: '2030-01-07', advisor: advisorId
   });
-  for (const role of ['Coordinator', 'Administrator']) {
-    const result = await consultationOverview({ role }, { fromDate: '2030-01-07', toDate: '2030-01-07', advisor: advisorId });
-    assert.equal(result.totals.utilizationPercent, 50);
-    assert.equal(result.byAdvisor[0].followUps.closurePercent, 100);
-    assert.equal(JSON.stringify(result).includes('PRIVATE-'), false);
-  }
-  assert.deepEqual(projections, ['_id advisor status startAt endAt', '_id advisor status startAt endAt']);
+  assert.equal(result.totals.utilizationPercent, 50);
+  assert.equal(result.byAdvisor[0].statuses.Completed, 1);
+  assert.equal(Object.hasOwn(result.totals, 'followUps'), false);
+  assert.equal(Object.hasOwn(result.byAdvisor[0], 'followUps'), false);
+  assert.equal(JSON.stringify(result).includes('PRIVATE-'), false);
+  assert.deepEqual(projections, ['_id advisor status startAt endAt']);
 });
 
-test('REQ155 students and Advisors cannot run staff aggregate queries', async () => {
-  for (const role of ['Student', 'Advisor']) await assert.rejects(consultationOverview({ role }), error => error.status === 403);
+test('REQ155 non-Administrator roles cannot load appointment statistics', async () => {
+  for (const role of ['Coordinator', 'Student', 'Advisor']) {
+    await assert.rejects(consultationOverview({ role }), error => error.status === 403);
+  }
 });

@@ -322,6 +322,36 @@ test('the former policy endpoint is unavailable to Coordinators and Administrato
   }
 });
 
+test('the retired consultation follow-up endpoints are unavailable to Advisors and Students', async t => {
+  const path = '/api/consultations/333333333333333333333333/actions';
+  for (const role of ['Advisor', 'Student']) {
+    await t.test(role, async context => {
+      const api = await endpoint(context, { role });
+      assert.equal((await api.request('/api/consultations')).status, 404);
+      assert.equal((await api.request(path)).status, 404);
+      assert.equal((await api.request(path, { method: 'POST', body: {} })).status, 404);
+      assert.equal((await api.request(`${path}/444444444444444444444444`, { method: 'PATCH', body: {} })).status, 404);
+      assert.equal((await api.request('/api/consultations/overview')).status, 403);
+      assert.equal((await api.request(role === 'Advisor' ? '/api/appointments/advisor' : '/api/appointments/history')).status, 200);
+    });
+  }
+});
+
+test('only Administrators can load appointment statistics', async t => {
+  await t.test('Coordinator', async context => {
+    const api = await endpoint(context, { role: 'Coordinator' });
+    assert.equal((await api.request('/api/consultations/overview')).status, 403);
+  });
+  await t.test('Administrator', async context => {
+    const api = await endpoint(context, { role: 'Administrator' });
+    context.mock.method(AdvisorAvailability, 'find', () => ({ select() { return this; }, lean: async () => [] }));
+    context.mock.method(User, 'find', () => ({ select() { return this; }, sort() { return this; }, lean: async () => [] }));
+    const response = await api.request('/api/consultations/overview');
+    assert.equal(response.status, 200);
+    assert.equal(response.body.totals.bookings, 0);
+  });
+});
+
 test('GET my appointments derives the profile from the authenticated user and scopes the query', async t => {
   const record = {
     _id: '333333333333333333333333', advisor: { _id: advisorId, fullName: 'Assigned Advisor' },
