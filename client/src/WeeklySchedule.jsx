@@ -11,6 +11,7 @@ import './WeeklySchedule.css';
 
 import WeeklyCalendar from './WeeklyCalendar';
 import ScheduleExportActions from './ScheduleExportActions';
+import StudentScheduleQuality from './StudentScheduleQuality';
 const statusNames = {
   ScheduleAssigned: 'Schedule assigned',
   SwapRequestOpen: 'Swap request open',
@@ -77,6 +78,7 @@ export default function WeeklySchedule({ role, studentId = '', onError }) {
         {role === 'Student' && <GoogleCalendarConnect />}
         <WeeklyCalendar schedule={schedule} title={advisor ? 'Weekly timetable' : undefined} />
         <RegisteredCourses registration={schedule.registeredCourses} />
+        {role === 'Student' && schedule.isFinal && <StudentScheduleQuality key={request.requestKey} schedule={schedule} onRefresh={refresh} onError={onError} />}
       </>}
     </>}
   </section>;

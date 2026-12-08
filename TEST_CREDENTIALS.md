@@ -13,7 +13,7 @@ This document records the **current Sprint 2 test data**, **verified test creden
 - Preserved the existing users, students, academic histories, requests, schedules, wallets and payment records. No existing account or record was deleted.
 - Added five isolated Advising Student payment fixtures (`64-10901`–`64-10905`) using `server/scripts/add-payment-test-data.js`. The script uses existing catalogue/course data and checks for collisions before it writes.
 - Added the `61-10906` Normal Student with a processed group-2 schedule that has a different course set from the swap pool. Its used slot counts were incremented, so the fixture meets both the group and seat rules.
-- Added tagged baseline examples using `server/scripts/add-sprint2-baseline-states.js`: a Pending whole-schedule swap (`64-10002`), a Pending MATH103 lecture change (`64-10008`), a Pending exit-exam request (`64-10014`), and an Accepted graduation plan for Farah linked to her already approved exit exam. The plan, existing Omar Submitted plan, and Layla private Draft show all three plan states.
+- Added tagged baseline examples using `server/scripts/add-sprint2-baseline-states.js`: a Pending whole-schedule swap (`64-10002`), a Pending MATH103 lecture change (`64-10008`), a Pending exit-exam request (`64-10014`), and an Accepted graduation plan for Farah with `CSEN1003` marked as an exit-exam course. Removed Farah's older Approved exit-exam request so Req 108 can be tested by submitting a fresh request. The plan, existing Omar Submitted plan, and Layla private Draft show all three plan states.
 - Added three labeled MATH103 lecture examples in W2026: a free alternative group for Yasmine, a zero-capacity full group, and a group that overlaps the room/time used by `CSEN1001`. Existing slots, enrollments and schedules were retained.
 - Settled one payment-test request through the production settlement service as Wallet/Paid (`64-10901`, EGP 3,200), and one as Deferred (`64-10903`, EGP 3,200). This created the payment, wallet and installment records through the same application flow used by the UI.
 - Added one explicitly tagged synthetic Failed Stripe-test attempt to `64-10902`; it did not contact Stripe or charge anything. Use the portal's Retry action with Stripe's decline test card to exercise the sandbox callback path.
@@ -35,11 +35,12 @@ All five use `PaymentTest123456!`. Each has an approved extra-hours request for 
 `stripe.payment.test` has insufficient wallet funds for the EGP 3,200 request; `sufficient.payment.test` currently has enough. `wallet.payment.test` demonstrates a successful paid request but its remaining balance is now EGP 1,800.
 
 ### C. Existing workflow examples verified in the database
-- Normal students have processed schedules; the swap set includes Pending, Completed and Withdrawn examples. Six existing students have no W2026 schedule; advising drafts, Ready for Student Review and Processed schedules are also present.
+- Normal students have processed schedules; the current swap-request examples include Pending and Withdrawn. Nour's earlier completed request was removed to allow a fresh Req 35 submission; completing her new request will create a current Completed example. Six existing students have no W2026 schedule; advising drafts, Ready for Student Review and Processed schedules are also present.
 - Requests include Pending and resolved SlotChange, WholeSwap, MandatoryRemoval, ExtraHour and ExitExam examples. Extra-hours include Approved-awaiting-payment, Paid, Deferred, Withdrawn, Refunded and Cancelled states.
 - Graduation plans include Layla's private Draft, Omar's Submitted plan, and Farah's Accepted plan. Schedule activity history includes both Processed and Reopened actions across multiple students and staff.
 - The catalogue, published course offerings and multiple academic terms already exist. The W2026 MATH103 offering includes the free, full and intentionally conflicting groups above for inspecting remaining capacity and conflict handling.
-- Final audit snapshot after adding Omar: **30 users, 22 student profiles, 10 academic terms, 67 courses, 23 offerings, 16 schedules, 28 requests, 5 graduation plans, 5 payment transactions, 2 deferred charges and 5 schedule-history records**. Omar's two academic-standing history rows are for `S2025` and `W2026`. The current term remains `W2026`.
+- Reset Nour's old completed W2026 swap so she can repeat Req 35: removed the Completed request and reset Nour's and Youssef's paired schedules to Processed, retaining their current groups (Nour Group 1, Youssef Group 2). Nour's Withdrawn request remains as a resolved example; Youssef can complete Nour's fresh request.
+- Final audit snapshot after the Req 118, exit-exam and swap fixture updates: **30 users, 22 student profiles, 10 academic terms, 67 courses, 23 offerings, 16 schedules, 26 requests, 5 graduation plans, 5 payment transactions, 2 deferred charges and 5 schedule-history records**. Omar's two academic-standing history rows are for `S2025` and `W2026`. The current term remains `W2026`.
 
 ---
 
@@ -59,8 +60,8 @@ All five use `PaymentTest123456!`. Each has an approved extra-hours request for 
 ### Normal Student Accounts (`W2026` Processed / Swap-Completed Schedules)
 | Full Name | Student ID | Major / Sem | Current W2026 Group | Email | Password | Sprint 2 Role |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Nour Mohamed** | `61-10000` | CS · Sem 3 | **Group 1** | `nour.sobh@student.guc.edu.eg` | `Nour12345678` | Submit and withdraw swap request (Req 35, 39) |
-| **Youssef Medhat** | `61-10001` | CS · Sem 3 | **Group 2** | `youssif.eissa@student.guc.edu.eg` | `YoussefPass123456!` | Matching course set; sees and completes Omar's request (Req 36–38) |
+| **Nour Mohamed** | `61-10000` | CS · Sem 3 | **Group 1** | `nour.sobh@student.guc.edu.eg` | `Nour12345678` | Schedule reset to Processed; submit a fresh Group 1 → 2 swap request (Req 35, 39) |
+| **Youssef Medhat** | `61-10001` | CS · Sem 3 | **Group 2** | `youssif.eissa@student.guc.edu.eg` | `YoussefPass123456!` | Matching schedule reset to Processed; can complete Nour's fresh request (Req 36–38) |
 | **Omar Ahmed** | `61-10002` | CS · Sem 3 | **Group 1** | `omar.ahmed@student.guc.edu.eg` | `OmarPass123456!` | Has the pre-seeded Pending Group 1 → 2 request |
 | **Swap Mismatch Test** | `61-10906` | CS · Sem 3 | **Group 2** | `mismatch.swap.test@student.guc.edu.eg` | `NormalMismatch123!` | Same destination group as Youssef, but only 2 of his 3 courses; must not see Omar's request |
 
@@ -98,16 +99,16 @@ All five use `PaymentTest123456!`. Each has an approved extra-hours request for 
 
 ### Req 35–39 — Whole-Schedule Swaps (Normal Students)
 - **Users**:
-  - Omar Ahmed (`omar.ahmed@student.guc.edu.eg` / `OmarPass123456!`) — **Group 1**, pre-seeded Pending request to Group 2
+  - Omar Ahmed (`omar.ahmed@stomaudent.guc.edu.eg` / `OmarPass123456!`) — **Group 1**, pre-seeded Pending request to Group 2
   - Youssef (`youssif.eissa@student.guc.edu.eg` / `YoussefPass123456!`) — **Group 2**, matching course set
   - Swap Mismatch Test (`mismatch.swap.test@student.guc.edu.eg` / `NormalMismatch123!`) — **Group 2**, different course set
-  - Nour (`nour.sobh@student.guc.edu.eg` / `Nour12345678`) — **Group 1**, for submitting and withdrawing a separate request
+  - Nour (`nour.sobh@student.guc.edu.eg` / `Nour12345678`) — **Group 1**, for submitting, withdrawing and completing a fresh request
 - **Steps**:
   1. **Req 35 (Submit)**: Log in as **Nour**, open **Swaps**. Verify current Group 1 is auto-populated and read-only, select desired **Group 2**, and submit. Under **My swap requests**, verify the new request is **Open** (Req 38).
   2. **Req 36 (Exact match filter)**: Log in as **Swap Mismatch Test** (Group 2) and open **Swaps → Open swap requests**. Omar's request must not appear: the group matches, but this test schedule has a different subject set.
-  3. Log in as **Youssef** (Group 2) and open **Swaps → Open swap requests**. Omar's Pending request should appear without Omar's identity (Req 36). Click **Complete swap** to complete it (Req 37).
-  4. **Verify**: Youssef moves to Group 1 and Omar to Group 2, including all lecture/tutorial/lab slots; registered subjects are unchanged and the request becomes **Completed**. Check both histories and notifications (Req 38, 117).
-  5. **Req 39 (Withdraw)**: Return to **Nour** and withdraw her separate Open request. Verify status becomes **Withdrawn** and it cannot be withdrawn again.
+  3. **Req 39 (Withdraw)**: Return to **Nour** and withdraw the request. Verify it becomes **Withdrawn** and cannot be withdrawn again.
+  4. To test completion, log in as **Nour** again and submit a second request for **Group 2**. Log in as **Youssef** (Group 2) and open **Swaps → Open swap requests**. Nour's new request should appear without her identity because the schedules match (Req 36). If Omar's other pending request is also listed, leave it open while testing Nour's request. Click **Complete swap** on Nour's request (Req 37).
+  5. **Verify**: Nour moves to Group 2 and Youssef to Group 1, including all lecture/tutorial/lab slots; registered subjects are unchanged and the request becomes **Completed**. Omar remains in Group 1 with his own request still open. Check both swap histories and notifications (Req 38, 117).
 
 ---
 
@@ -218,10 +219,10 @@ All five use `PaymentTest123456!`. Each has an approved extra-hours request for 
 
 - **Req 108, 109 & 115 (Exit Exams — Student `64-10014` Farah Nabil)**:
   1. Log in as **Dr. Sarah Smith** (`sarah.smith@guc.edu.eg`), open **Advising students**, search **`64-10014`**, and select **Farah Nabil**.
-  2. **Req 108 (Request Exit Exam)**: Farah already has a tagged **Pending** `CSEN1003` request and an earlier **Approved** request. Open **Requests → Exit exams** to use the Pending example; verify eligibility says `CSEN1003` cannot be repeated before graduation because prerequisite `CSEN502` is placed in the following Winter. The approved request remains linked to the accepted-plan example.
+  2. **Req 108 (Request Exit Exam)**: Farah's old **Approved** request has been removed. Her earlier request is **Rejected**, so it does not block a fresh request. Log in as **Dr. Sarah Smith**, open **Advising students**, search `64-10014`, then open **Exit exams → Request exit exam**. Verify eligibility identifies `CSEN1003` as the single remaining failed course that cannot be repeated before graduation because prerequisite `CSEN502` is placed in the following Winter; submit a new request with a reason.
   3. **Req 115 (Student View Pending)**: Log in as **Farah Nabil** (`farah.nabil@student.guc.edu.eg` / `FarahNabil123456!`), open **Requests → Exit exams → View details**. Verify `CSEN1003`, **Pending**, and Sarah's explanation.
-  4. **Req 109 (Coordinator Reject & Approve)**: Log in as **Coordinator** (`coordinator@guc.edu.eg`), open **Requests → Exit exams**, and search `64-10014`. Reject the tagged Pending request with a note; verify the rejected status and response as Farah. The existing Approved request remains available to inspect its approval response.
-  5. **Req 115 (Student View) & Plan Integration**: Farah can view Pending/Rejected and Approved examples. Her accepted graduation plan is already seeded with `CSEN502` in `W2027` and `CSEN1003` represented by the approved exit exam.
+  4. **Req 109 (Coordinator Reject & Approve)**: Log in as **Coordinator** (`coordinator@guc.edu.eg`), open **Requests → Exit exams**, and search `64-10014`. A **Rejected** example is already available to inspect. To test approval, first submit a fresh request as Sarah, then approve it with a response note as Coordinator; approval will block another request for the same course.
+  5. **Req 115 (Student View) & Plan Integration**: Farah can view her Rejected request and any new Pending or resolved request as the student. Her Accepted graduation-plan fixture remains seeded with `CSEN502` in `W2027` and `CSEN1003` marked as an exit-exam course.
 
 ---
 

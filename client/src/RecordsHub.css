@@ -7,6 +7,8 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+.records-hub-switch--coordinator { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
 .records-hub-switch .advising-request-choice[data-record-type="activity"] {
   --choice-surface: #ffe7a1;
   --choice-accent: var(--de-black);
@@ -15,6 +17,11 @@
 .records-hub-switch .advising-request-choice[data-record-type="financial"] {
   --choice-surface: #fff2ed;
   --choice-accent: var(--de-red-deep);
+}
+
+.records-hub-switch .advising-request-choice[data-record-type="ai"] {
+  --choice-surface: #ecf5ed;
+  --choice-accent: #2d6741;
 }
 
 .records-hub-panel {

@@ -39,6 +39,7 @@ const RecordsHub = lazy(() => import('./RecordsHub'));
 const CourseOfferingCreate = lazy(() => import('./CourseOfferingCreate'));
 const CourseOfferingsView = lazy(() => import('./CourseOfferingsView'));
 const ScheduleTemplatesView = lazy(() => import('./ScheduleTemplatesView'));
+const QualityPoliciesView = lazy(() => import('./QualityPoliciesView'));
 const WeeklySchedule = lazy(() => import('./WeeklySchedule'));
 const NormalStudentWorkspace = lazy(() => import('./NormalStudentWorkspace'));
 const WalletView = lazy(() => import('./WalletView'));
@@ -54,6 +55,7 @@ const AdvisingAnnouncements = lazy(() => import('./AdvisingAnnouncements'));
 const CommunicationOversight = lazy(() => import('./CommunicationOversight'));
 
 const pageTitles = {
+  qualityPolicies: 'Schedule quality policy',
   myExitExams: 'My exit-exam requests',
   myGraduationPlan: 'My graduation plan',
   submittedGraduationPlans: 'Graduation plans',
@@ -1167,6 +1169,7 @@ function App() {
             tab === 'announcements' && canAccessPage(profile, tab) ? <AdvisingAnnouncements key={profile.id} socket={chatSocket} /> :
             tab === 'communicationOversight' && canAccessPage(profile, tab) ? <CommunicationOversight key={profile.id} /> :
             tab === 'myExitExams' && canAccessPage(profile, tab) ? <StudentExitExamRequests key={profile.id} onError={handleError} onBack={() => setTab('home')} /> :
+              tab === 'qualityPolicies' && canAccessPage(profile, tab) ? <QualityPoliciesView key={profile.id} onError={handleError} /> :
               tab === 'myGraduationPlan' && canAccessPage(profile, tab) ? <MyGraduationPlan key={profile.id} onError={handleError} onBack={() => setTab('home')} /> :
                 tab === 'submittedGraduationPlans' && canAccessPage(profile, tab) ? <SubmittedGraduationPlans key={profile.id} role={profile.role} onError={handleError} /> :
                   tab === 'financialRecords' && canAccessPage(profile, tab) ? (['Coordinator', 'Administrator'].includes(profile.role)

@@ -18,6 +18,7 @@ const AnnouncementReceipt = require('./models/AnnouncementReceipt');
 const http = require('node:http');
 const { attachAdvisingChat } = require('./services/advisingChatRealtime');
 const { runAnnouncementWorker } = require('./services/advisingAnnouncements');
+const { initializeQualityPolicy } = require('./services/qualityPolicy');
 async function start() {
     const app = createApp();
 
@@ -38,6 +39,7 @@ async function start() {
         AdvisingMessage.init(),
         Announcement.init(),
         AnnouncementReceipt.init()
+        initializeQualityPolicy()
     ]);
 
     let checkingAdvisingDeadlines = false;
