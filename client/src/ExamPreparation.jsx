@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
 import { examDate } from './examPeriodForm';
 import ActionButton from './ui/ActionButton';
 import Icon from './ui/Icon';
 import LoadingIndicator from './ui/LoadingIndicator';
+import ExamSchedulingPriorities from './ExamSchedulingPriorities';
 import './AcademicTermsView.css';
 import './ExamPreparation.css';
 
@@ -17,6 +18,8 @@ export default function ExamPreparation({ onError }) {
   const [view, setView] = useState('courses');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [priorityDrafts, setPriorityDrafts] = useState({});
+  const rememberPriorityDraft = useCallback((id, draft) => setPriorityDrafts(previous => ({ ...previous, [id]: draft })), []);
   const key = `${periodId}:${refresh}`;
 
   useEffect(() => {
@@ -91,7 +94,7 @@ export default function ExamPreparation({ onError }) {
     {!loading && !error && !periodId && <div className="terms-empty"><h3>No examination periods available</h3><p>An Administrator must configure an examination period for an academic term first.</p></div>}
 
     {data && <>
-      <div className="terms-stats" aria-label="Examination registration summary">
+      {view !== 'priorities' && <><div className="terms-stats" aria-label="Examination registration summary">
         <article className="terms-stat-card stat-black"><span className="terms-stat-icon" aria-hidden="true"><Icon name="book" size={20} /></span>
           <div><strong>{data.totals.courses}</strong><span>Courses requiring examinations</span></div></article>
         <article className="terms-stat-card stat-red"><span className="terms-stat-icon" aria-hidden="true"><Icon name="people" size={20} /></span>
@@ -102,17 +105,22 @@ export default function ExamPreparation({ onError }) {
       <p className="exam-preparation-note">Normal students: <strong>{data.totals.normalStudents}</strong> · Advising students: <strong>{data.totals.advisingStudents}</strong> · Exempt courses: <strong>{data.totals.exemptCourses}</strong>.
         {' '}Only confirmed registrations are included. Courses with no registrations still require an examination.
       </p>
+      </>}
       <div className="exam-preparation-tools">
         <div className="terms-season-pills" role="tablist" aria-label="Examination preparation details">
           <button type="button" role="tab" className="terms-season-pill" id="exam-preparation-courses" aria-controls="exam-preparation-results" aria-selected={view === 'courses'}
             onClick={() => selectView('courses')}>Courses ({data.totals.courses})</button>
           <button type="button" role="tab" className="terms-season-pill" id="exam-preparation-pairs" aria-controls="exam-preparation-results" aria-selected={view === 'pairs'}
             onClick={() => selectView('pairs')}>Shared students ({data.totals.conflictPairs})</button>
+          <button type="button" role="tab" className="terms-season-pill" id="exam-preparation-priorities" aria-controls="exam-preparation-results" aria-selected={view === 'priorities'}
+            onClick={() => selectView('priorities')}>Scheduling priorities</button>
         </div>
-        <input type="search" aria-label={view === 'courses' ? 'Search examination courses' : 'Search course pairs'} placeholder="Search by course code or title"
-          value={search} onChange={event => { setSearch(event.target.value); setPage(1); }} />
+        {view !== 'priorities' && <input type="search" aria-label={view === 'courses' ? 'Search examination courses' : 'Search course pairs'} placeholder="Search by course code or title"
+          value={search} onChange={event => { setSearch(event.target.value); setPage(1); }} />}
       </div>
-      <div id="exam-preparation-results" role="tabpanel" aria-labelledby={view === 'courses' ? 'exam-preparation-courses' : 'exam-preparation-pairs'}>
+      <div id="exam-preparation-results" role="tabpanel" aria-labelledby={`exam-preparation-${view}`}>
+        {view === 'priorities' ? <ExamSchedulingPriorities key={periodId} periodId={periodId} initialDraft={priorityDrafts[periodId]}
+          onDraftChange={rememberPriorityDraft} onError={onError} /> : <>
         {view === 'pairs' && <p className="exam-preparation-note">Each pair shows how many confirmed students take both courses. These examinations must be placed at different times.</p>}
         {!visible.length ? <div className="terms-empty"><h3>{query ? 'No matching courses' : view === 'pairs' ? 'No courses share students' : 'No courses require examinations'}</h3>
           <p>{query ? 'Try a different course code or title.' : view === 'pairs' ? 'No confirmed student is registered in more than one examination course.' : 'There are no published non-exempt course offerings for this period.'}</p></div>
@@ -125,13 +133,14 @@ export default function ExamPreparation({ onError }) {
               <strong className="exam-shared-count">{row.weight} shared {row.weight === 1 ? 'student' : 'students'}</strong>
             </li>)}
           </ul>}
+        </>}
       </div>
-      {rows.length > 0 && <nav className="exam-preparation-pagination" aria-label="Examination data pages">
+      {view !== 'priorities' && rows.length > 0 && <nav className="exam-preparation-pagination" aria-label="Examination data pages">
         <ActionButton type="button" className="secondary" icon="arrow" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>Previous</ActionButton>
         <span role="status">Page {currentPage} of {pages} · {rows.length} {view === 'courses' ? 'courses' : 'pairs'}</span>
         <ActionButton type="button" className="secondary" icon="chevron" disabled={currentPage === pages} onClick={() => setPage(currentPage + 1)}>Next</ActionButton>
       </nav>}
-      <p className="exam-preparation-updated">Retrieved {new Date(data.retrievedAt).toLocaleString('en-GB', { timeZone: 'Africa/Cairo' })} (Cairo). Refresh to include registration or offering changes.</p>
+      {view !== 'priorities' && <p className="exam-preparation-updated">Retrieved {new Date(data.retrievedAt).toLocaleString('en-GB', { timeZone: 'Africa/Cairo' })} (Cairo). Refresh to include registration or offering changes.</p>}
     </>}
   </section>;
 }

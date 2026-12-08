@@ -15,8 +15,35 @@
 .exam-preparation-page .exam-shared-count { flex: none; border: 1px solid var(--gold); border-radius: 999px; padding: 5px 10px; background: var(--gold-soft); font-size: 12px; }
 .exam-preparation-page .exam-preparation-pagination { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 12px; font-size: 13px; }
 .exam-preparation-page .exam-preparation-updated { margin: 0; color: var(--muted); font-size: 12px; }
+.exam-preparation-page .exam-priority-panel { display: grid; gap: 12px; padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.exam-preparation-page .exam-priority-heading, .exam-preparation-page .exam-priority-result-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+.exam-preparation-page .exam-priority-heading :is(h3, p), .exam-preparation-page .exam-priority-result-heading h4 { margin: 0; }
+.exam-preparation-page .exam-priority-heading p { font-size: 13px; color: var(--muted); margin-top: 4px; }
+.exam-preparation-page .exam-priority-panel > label { margin: 0; }
+.exam-preparation-page .exam-priority-panel > textarea { min-height: 84px; margin: 0; }
+.exam-preparation-page .exam-priority-panel > .alert { margin: 0; }
+.exam-preparation-page .exam-priority-input-note { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; color: var(--muted); }
+.exam-preparation-page .exam-priority-input-note > span:last-child { flex: none; }
+.exam-preparation-page .exam-priority-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.exam-preparation-page .exam-priority-panel .action-button { max-width: 100%; white-space: normal; }
+.exam-preparation-page .exam-priority-constraints { display: flex; gap: 8px; align-items: flex-start; margin: 0; font-size: 12px; color: var(--muted); }
+.exam-preparation-page .exam-priority-constraints > svg { flex: none; }
+.exam-preparation-page .exam-priority-result { padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); }
+.exam-preparation-page .exam-priority-source { padding: 4px 9px; border-radius: 999px; background: var(--gold-soft); font-size: 12px; }
+.exam-preparation-page .exam-priority-result dl, .exam-preparation-page .exam-priority-manual fieldset { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 12px 0 0; }
+.exam-preparation-page .exam-priority-result dt { font-size: 12px; color: var(--muted); }
+.exam-preparation-page .exam-priority-result dd { font-size: 14px; font-weight: 700; margin: 3px 0 0; }
+.exam-preparation-page .exam-priority-stale { background: var(--gold-soft); margin-bottom: 0; }
+.exam-preparation-page .exam-priority-manual { border-top: 1px solid var(--line); padding-top: 12px; }
+.exam-preparation-page .exam-priority-manual summary { cursor: pointer; color: var(--crimson); font-weight: 650; font-size: 13px; }
+.exam-preparation-page .exam-priority-manual > p { margin-top: 10px; }
+.exam-preparation-page .exam-priority-manual fieldset { border: 0; padding: 0; }
+.exam-preparation-page .exam-priority-manual label { min-width: 0; margin: 0; }
+.exam-preparation-page .exam-priority-manual select { margin: 5px 0 12px; }
 @media (max-width: 560px) {
   .exam-preparation-page .exam-preparation-list li { align-items: flex-start; flex-direction: column; gap: 8px; padding: 12px; }
   .exam-preparation-page .exam-preparation-count { text-align: left; }
   .exam-preparation-page .terms-season-pills { flex-wrap: wrap; }
+  .exam-preparation-page .exam-priority-panel { padding: 12px; }
+  .exam-preparation-page .exam-priority-result dl, .exam-preparation-page .exam-priority-manual fieldset { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

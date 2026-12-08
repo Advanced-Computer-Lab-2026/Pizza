@@ -116,7 +116,8 @@ async function loadExamRegistrationData(periodId) {
       { scheduleType: 'Advising', status: 'Processed' }
     ] }).select('student term scheduleType status courses.course courses.offering')
       .populate('student', 'studentType').session(session).lean();
-    return buildRegistrationData(source, schedules);
+    return { ...buildRegistrationData(source, schedules),
+      prioritySettings: source.period.schedulingPriorities?.toObject() || null };
   }, { readConcern: { level: 'snapshot' } });
 }
 

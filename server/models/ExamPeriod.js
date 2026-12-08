@@ -8,6 +8,7 @@ const TimeSlotSchema = new mongoose.Schema({
 
 const ExamPeriodSchema = new mongoose.Schema({
   term: { type: mongoose.Schema.Types.ObjectId, ref: 'AcademicTerm', required: true },
+  schedulingPriorities: { type: require('./shared/examPriorities'), default: undefined },
   excludedCourses: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Course' }], default: [],
     validate: { validator: values => new Set(values.map(String)).size === values.length,
       message: 'Course exemptions must not contain duplicates.' } },

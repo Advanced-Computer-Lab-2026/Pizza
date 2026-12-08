@@ -220,6 +220,18 @@ For automatic server restarts during development, run `npm run dev:watch` from `
 - **Stripe Checkout:** Set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` using Stripe **test-mode** credentials. See [`docs/requirements-90-94.md`](docs/requirements-90-94.md).
 - **Email:** Configure the mail settings expected by the server's email services when using email features.
 
+### Examination scheduling priorities (requirement 132)
+
+Coordinators open **Exam preparation > Scheduling priorities**, enter general scheduling preferences, and select **Interpret with local AI**. The integration calls the local [Ollama Chat API](https://docs.ollama.com/api/chat) with [strict JSON output](https://docs.ollama.com/capabilities/structured-outputs), `think: false`, and the pinned model **`qwen3:1.7b`**. It sends the preference text and numeric aggregate counts only; individual registrations and student identities stay on the server.
+
+On a tester's machine where Ollama and this model are already available, `OLLAMA_BASE_URL` defaults to `http://127.0.0.1:11434`; only local loopback HTTP addresses are accepted. `OLLAMA_TIMEOUT_MS` defaults to 60000 per attempt. Nothing installs, downloads, starts, or probes a model on application startup. A live inference happens only when the Coordinator requests interpretation.
+
+The server accepts only `balanced`, `max_spacing`, or `compact`, with `low`, `medium`, or `high` spacing, daily-workload and compactness priorities. It assigns fixed soft weights of 1, 3 and 6. Mandatory coverage, zero-clash, exemption and period-slot rules are immutable. Malformed or unsupported output is retried once, then reported as a failure. **Use balanced defaults (non-AI)** and **Set priorities manually (non-AI)** remain explicit alternatives; neither is described as AI generation.
+
+Validated priorities and provenance are saved on the examination period and restored on reload. Concurrent edits are refused, and changed registrations or period configuration mark older priorities for review. This step interprets preferences; timetable construction follows in the next requirement.
+
+The regression test `node --test tests/exam-scheduling-priorities.test.js` (from `server/`) replaces every Ollama request with a mock and never contacts a model. A live-model/dataset check remains for the tester's machine.
+
 ## How to use
 
 1. Start MongoDB, then start the server and client as described above.
