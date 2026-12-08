@@ -61,6 +61,21 @@
 .exam-preparation-page .exam-candidate-issues { margin-top: 14px; }
 .exam-preparation-page .exam-candidate-blocked p { margin: 0 0 8px; }
 .exam-preparation-page .exam-candidate-issues ul { padding-left: 18px; margin: 8px 0 0; line-height: 1.6; }
+.exam-preparation-page .exam-candidate-comparison { border-top: 1px solid var(--line); padding-top: 12px; }
+.exam-preparation-page .exam-candidate-comparison summary { cursor: pointer; color: var(--crimson); font-size: 13px; font-weight: 650; }
+.exam-preparation-page .exam-comparison-table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; margin-top: 12px; font-size: 13px; }
+.exam-preparation-page .exam-comparison-table caption { text-align: left; font-weight: 700; padding-bottom: 8px; }
+.exam-preparation-page .exam-comparison-table :is(th, td) { padding: 10px; border-bottom: 1px solid var(--line); text-align: center; vertical-align: middle; overflow-wrap: anywhere; white-space: normal; }
+.exam-preparation-page .exam-comparison-table th { text-transform: none; letter-spacing: normal; }
+.exam-preparation-page .exam-comparison-table th:first-child { text-align: left; width: 29%; font-weight: 600; }
+.exam-preparation-page .exam-comparison-table td.selected { background: var(--gold-soft); }
+.exam-preparation-page .exam-comparison-select { display: grid; gap: 5px; width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 9px; background: var(--paper); color: var(--text); font: inherit; font-weight: 650; cursor: pointer; white-space: normal; }
+.exam-preparation-page .exam-comparison-select[aria-pressed=true] { background: var(--gold-soft); border-color: var(--gold); }
+.exam-preparation-page .exam-comparison-select span { font-size: 11px; font-weight: 400; }
+.exam-preparation-page .exam-metric-definitions { margin-top: 14px; }
+.exam-preparation-page .exam-metric-definitions dl { display: grid; gap: 10px; font-size: 12px; }
+.exam-preparation-page .exam-metric-definitions dt { font-weight: 700; }
+.exam-preparation-page .exam-metric-definitions dd { color: var(--muted); margin: 4px 0 0; line-height: 1.6; }
 @media (max-width: 1000px) {
   .exam-preparation-page .exam-candidate-grid { grid-template-columns: 1fr; }
 }
@@ -70,5 +85,8 @@
   .exam-preparation-page .terms-season-pills { flex-wrap: wrap; }
   .exam-preparation-page .exam-priority-panel { padding: 12px; }
   .exam-preparation-page .exam-candidate-panel { padding: 12px; }
+  .exam-preparation-page .exam-comparison-table { font-size: 11px; }
+  .exam-preparation-page .exam-comparison-table :is(th, td) { padding: 7px 4px; }
+  .exam-preparation-page .exam-comparison-select { padding: 7px 3px; font-size: 11px; }
   .exam-preparation-page .exam-priority-result dl, .exam-preparation-page .exam-priority-manual fieldset { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

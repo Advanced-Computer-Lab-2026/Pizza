@@ -1,5 +1,6 @@
 const { validateExamPeriod } = require('./examPeriodConfiguration');
 const { validateChoices, softWeights } = require('./examPriorityRules');
+const { calculateCandidateMetrics } = require('./examCandidateMetrics');
 
 const DAY_MS = 86400000;
 const WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -8,7 +9,6 @@ const LABELS = { balanced: 'Balanced', max_spacing: 'Preparation gaps', compact:
 const MULTIPLIERS = { balanced: [1, 1, 1], max_spacing: [2, 1, 0.5], compact: [0.5, 1, 2] };
 const fail = message => Object.assign(new Error(message), { status: 409 });
 const minutes = time => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
-const round = number => Math.round(number * 100) / 100;
 
 function fixedSlots(configuration) {
   if (validateExamPeriod(configuration).length) throw fail('The examination period configuration needs administrator review before generation.');
@@ -126,7 +126,7 @@ function construct(data, graph, slots, strategy, choices, alternate) {
   return { placements, weights, localMoves, searchLimitReached: budget.exhausted };
 }
 
-function evaluate(data, slots, students, result, strategy) {
+function evaluate(data, slots, result, strategy) {
   const { placements } = result;
   const courses = new Map(data.courses.map(course => [course.id, course]));
   const entries = [...placements].map(([courseId, index]) => {
@@ -134,39 +134,15 @@ function evaluate(data, slots, students, result, strategy) {
     return { courseId, courseCode: course.courseCode, title: course.title, date: slot.date,
       startTime: slot.startTime, endTime: slot.endTime, duration: data.configuration.defaultDuration, location: '' };
   }).sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime) || a.courseCode.localeCompare(b.courseCode));
-  let studentClashes = 0, affectedStudents = 0, gapMinutes = 0, gapCount = 0;
-  const clashPairs = new Map();
-  for (const ids of students.values()) {
-    const exams = [...ids].filter(id => placements.has(id)).map(id => ({ id, slot: slots[placements.get(id)] }))
-      .sort((a, b) => a.slot.start - b.slot.start || a.id.localeCompare(b.id));
-    let affected = false;
-    for (let a = 0; a < exams.length; a++) {
-      if (a > 0) { gapMinutes += Math.max(0, exams[a].slot.start - exams[a - 1].slot.end); gapCount++; }
-      for (let b = a + 1; b < exams.length && exams[b].slot.start < exams[a].slot.end; b++) {
-        if (exams[a].slot.start >= exams[b].slot.end) continue;
-        studentClashes++; affected = true;
-        const pair = [exams[a].id, exams[b].id].sort(), key = pair.join(':');
-        const row = clashPairs.get(key) || { courseA: pair[0], courseB: pair[1], sharedStudents: 0 };
-        row.sharedStudents++; clashPairs.set(key, row);
-      }
-    }
-    if (affected) affectedStudents++;
-  }
-  const unscheduledCourseIds = data.courses.filter(course => !placements.has(course.id)).map(course => course.id);
   return { candidateId: strategy, label: LABELS[strategy], strategy, entries,
-    metrics: { requiredCourses: data.courses.length, scheduledCourses: entries.length, unscheduledCourses: unscheduledCourseIds.length,
-      studentClashes, affectedStudents, averagePreparationGapDays: gapCount ? round(gapMinutes / gapCount / 1440) : null,
-      examDays: new Set(entries.map(entry => entry.date)).size },
-    validation: { complete: !unscheduledCourseIds.length, zeroStudentClashes: studentClashes === 0, validSlots: true },
-    unresolvedClashes: [...clashPairs.values()], unscheduledCourseIds,
-    unscheduledCourses: unscheduledCourseIds.map(id => ({ courseId: id, courseCode: courses.get(id).courseCode, title: courses.get(id).title })),
+    ...calculateCandidateMetrics(data, entries),
     weights: result.weights, localMoves: result.localMoves, searchLimitReached: result.searchLimitReached };
 }
 
 function generateCandidates(data, priorities) {
   const choices = validateChoices(priorities);
   if (!data.courses.length) throw fail('There are no eligible examination courses to schedule.');
-  const slots = fixedSlots(data.configuration), { graph, students } = graphFor(data);
+  const slots = fixedSlots(data.configuration), { graph } = graphFor(data);
   const strategies = [choices.strategy, ...STRATEGIES.filter(strategy => strategy !== choices.strategy)];
   const candidates = [], signatures = new Set();
   // At most six deterministic attempts; retain up to three genuinely different
@@ -177,7 +153,7 @@ function generateCandidates(data, priorities) {
     const signature = JSON.stringify([...result.placements].sort(([a], [b]) => a.localeCompare(b)));
     if (signatures.has(signature)) continue;
     signatures.add(signature);
-    const candidate = evaluate(data, slots, students, result, strategy);
+    const candidate = evaluate(data, slots, result, strategy);
     if (candidates.some(existing => existing.strategy === strategy)) candidate.label += ' · Alternative';
     candidate.candidateId = 'candidate-' + (candidates.length + 1);
     candidates.push(candidate);

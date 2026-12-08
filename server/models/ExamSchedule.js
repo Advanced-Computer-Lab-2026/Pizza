@@ -24,7 +24,8 @@ const schema = new mongoose.Schema({
     duration: { type: Number, required: true, enum: [120, 180] }, location: { type: String, default: '' }
   }, { _id: false })], default: [] },
   metrics: { requiredCourses: count(), scheduledCourses: count(), unscheduledCourses: count(), studentClashes: count(),
-    affectedStudents: count(), averagePreparationGapDays: { type: Number, min: 0, default: null }, examDays: count() },
+    affectedStudents: count(), preparationGapPairs: { ...count(), default: 0 },
+    averagePreparationGapDays: { type: Number, min: 0, default: null }, examDays: count() },
   validation: { complete: { type: Boolean, required: true }, zeroStudentClashes: { type: Boolean, required: true },
     validSlots: { type: Boolean, required: true } },
   unresolvedClashes: { type: [new mongoose.Schema({ courseA: ref('Course'), courseB: ref('Course'), sharedStudents: count() }, { _id: false })], default: [] },

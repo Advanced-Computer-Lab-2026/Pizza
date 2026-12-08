@@ -5,6 +5,7 @@ const ExamSchedule = require('../models/ExamSchedule');
 const preparation = require('./examPreparation');
 const { priorityContext } = require('./examSchedulingPriorities');
 const engine = require('./examTimetableEngine');
+const { calculateCandidateMetrics, METRIC_DEFINITIONS, TIME_ZONE } = require('./examCandidateMetrics');
 const { FIELDS, MODEL, validateChoices } = require('./examPriorityRules');
 const transaction = require('./transactions');
 const lockTerms = require('./schedulingLock');
@@ -17,16 +18,21 @@ function fingerprint(data) {
     registrations: [...new Set(data.registrations.map(row => row.studentId + ':' + row.courseId))].sort() })).digest('hex');
 }
 
-function candidateSummary(doc) {
+function candidateSummary(doc, data) {
   const candidate = doc.toObject ? doc.toObject() : doc;
+  let calculated;
+  try { calculated = calculateCandidateMetrics(data, candidate.entries); }
+  catch (error) {
+    calculated = { metricsAvailable: false, metrics: null, metricsError: error.message,
+      validation: { complete: false, zeroStudentClashes: false, validSlots: false },
+      unresolvedClashes: [], unscheduledCourseIds: [], unscheduledCourses: [] };
+  }
   return { id: String(candidate._id), candidateId: candidate.candidateId, status: candidate.status, label: candidate.label,
-    strategy: candidate.strategy, entries: candidate.entries.map(entry => ({ courseId: String(entry.courseId),
+    strategy: candidate.strategy, entries: (Array.isArray(candidate.entries) ? candidate.entries : [])
+      .filter(entry => entry && typeof entry === 'object').map(entry => ({ courseId: String(entry.courseId || ''),
       courseCode: entry.courseCode, title: entry.title, date: entry.date, startTime: entry.startTime, endTime: entry.endTime,
       duration: entry.duration, location: entry.location })),
-    metrics: candidate.metrics, validation: candidate.validation,
-    unresolvedClashes: candidate.unresolvedClashes.map(row => ({ courseA: String(row.courseA), courseB: String(row.courseB), sharedStudents: row.sharedStudents })),
-    unscheduledCourseIds: candidate.unscheduledCourseIds.map(String),
-    unscheduledCourses: candidate.unscheduledCourses.map(row => ({ courseId: String(row.courseId), courseCode: row.courseCode, title: row.title })), weights: candidate.weights,
+    ...calculated, weights: candidate.weights,
     localMoves: candidate.localMoves, searchLimitReached: candidate.searchLimitReached };
 }
 
@@ -34,6 +40,7 @@ function response(data, drafts) {
   const priorities = priorityContext(data), first = drafts[0];
   return { periodVersion: data.period.version, priorityRevision: priorities.revision, generationRevision: data.generationRevision,
     priorityMode: priorities.settings?.mode || null, priorityModel: priorities.settings?.model || null,
+    metricsInfo: { calculatedAt: data.retrievedAt || new Date().toISOString(), timeZone: TIME_ZONE, definitions: METRIC_DEFINITIONS },
     courseCount: data.courses.length, canGenerate: priorities.isCurrent && data.courses.length > 0,
     blockedReason: !data.courses.length ? 'No eligible examination courses are available.'
       : !priorities.settings ? 'Save scheduling priorities before generating candidate timetables.'
@@ -41,7 +48,8 @@ function response(data, drafts) {
     generation: first ? { id: String(first.generationId), revision: first.revision, createdAt: first.createdAt,
       isCurrent: first.sourceFingerprint === fingerprint(data), priorities: first.priorities,
       availableSlots: first.availableSlots, method: first.method, notice: first.notice,
-      candidates: drafts.map(candidateSummary).sort((a, b) => a.metrics.unscheduledCourses - b.metrics.unscheduledCourses || a.metrics.studentClashes - b.metrics.studentClashes) } : null };
+      candidates: drafts.map(draft => candidateSummary(draft, data)).sort((a, b) => Number(b.metricsAvailable) - Number(a.metricsAvailable) ||
+        (a.metrics && b.metrics ? a.metrics.unscheduledCourses - b.metrics.unscheduledCourses || a.metrics.studentClashes - b.metrics.studentClashes : 0)) } : null };
 }
 
 async function getCandidates(periodId) {

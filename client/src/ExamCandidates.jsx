@@ -3,6 +3,8 @@ import { api } from './api';
 import { examDate } from './examPeriodForm';
 import ActionButton from './ui/ActionButton';
 import LoadingIndicator from './ui/LoadingIndicator';
+import ExamCandidateComparison from './ExamCandidateComparison';
+import { clearCandidate, metricValue } from './examCandidateMetricView';
 
 const PAGE_SIZE = 5;
 const sourceLabel = (mode, model) => mode === 'AI' ? `Saved AI priorities · ${model}`
@@ -43,6 +45,8 @@ export default function ExamCandidates({ periodId, onError, onReviewPriorities }
   const issuePages = Math.max(1, Math.ceil(issues.length / PAGE_SIZE));
   const currentIssuePage = Math.min(issuePage, issuePages);
 
+  function selectCandidate(id) { setSelected(id); setPage(1); setIssuePage(1); }
+
   useEffect(() => {
     let active = true;
     mounted.current = true;
@@ -80,27 +84,31 @@ export default function ExamCandidates({ periodId, onError, onReviewPriorities }
     {context?.canGenerate && <p className="exam-preparation-note">{context.courseCount} eligible courses · {sourceLabel(context.priorityMode, context.priorityModel)}. Different course orderings and priority weights produce alternatives.</p>}
     {context && !generation && <div className="terms-empty"><h3>No candidate timetables yet</h3><p>Save priorities, then generate drafts for this examination period.</p></div>}
     {generation && <>
-      {!generation.isCurrent && <p className="alert exam-priority-stale" role="status">These drafts use older registrations, period settings or priorities. Review priorities and generate new candidates.</p>}
+      {!generation.isCurrent && <p className="alert exam-priority-stale" role="status">These drafts use older registrations, period settings or priorities. Review priorities and generate new candidates. Metrics below are recalculated using current confirmed registrations.</p>}
       <p className="exam-preparation-note">{generation.notice} {generation.availableSlots} configured date/time slots. Drafts use {sourceLabel(generation.priorities.mode, generation.priorities.model).toLowerCase()}.</p>
-      {!candidates.some(item => item.validation.complete && item.validation.zeroStudentClashes) &&
-        <p className="alert error" role="alert">No complete, clash-free candidate was found. Review the unresolved courses below; an administrator may need to add examination dates or slots.</p>}
+      {!candidates.some(clearCandidate) &&
+        <p className="alert error" role="alert">No complete, clash-free candidate with valid slots is currently available. Review the unresolved courses below; an administrator may need to add examination dates or slots.</p>}
+      {context.metricsInfo && <p className="exam-preparation-updated">Metrics calculated from current confirmed registrations at {new Date(context.metricsInfo.calculatedAt).toLocaleString('en-GB', { timeZone: 'Africa/Cairo' })} (Cairo).</p>}
       <div className="exam-candidate-grid" aria-label="Generated alternatives">
         {candidates.map(item => <button type="button" className={`exam-candidate-card${candidate?.candidateId === item.candidateId ? ' selected' : ''}`}
           key={item.candidateId} aria-pressed={candidate?.candidateId === item.candidateId} disabled={busy}
-          onClick={() => { setSelected(item.candidateId); setPage(1); setIssuePage(1); }}>
-          <span className="exam-candidate-card-title">{item.label}<span className={`exam-candidate-state ${item.validation.complete && item.validation.zeroStudentClashes ? 'clear' : 'review'}`}>
-            {item.validation.complete && item.validation.zeroStudentClashes ? 'Clash-free draft' : 'Needs revision'}</span></span>
-          <dl><div><dt>Scheduled courses</dt><dd>{item.metrics.scheduledCourses}/{item.metrics.requiredCourses}</dd></div>
-            <div><dt>Student clashes</dt><dd>{item.metrics.studentClashes}</dd></div>
-            <div><dt>Affected students</dt><dd>{item.metrics.affectedStudents}</dd></div>
-            <div><dt>Exam days</dt><dd>{item.metrics.examDays}</dd></div>
-            <div><dt>Average preparation gap</dt><dd>{item.metrics.averagePreparationGapDays === null ? '—' : `${item.metrics.averagePreparationGapDays} days`}</dd></div></dl>
+          onClick={() => selectCandidate(item.candidateId)}>
+          <span className="exam-candidate-card-title">{item.label}<span className={`exam-candidate-state ${clearCandidate(item) ? 'clear' : 'review'}`}>
+            {clearCandidate(item) ? 'Clash-free draft' : 'Needs revision'}</span></span>
+          <dl><div><dt>Scheduled courses</dt><dd>{metricValue(item, 'scheduledCourses')}</dd></div>
+            <div><dt>Student clashes</dt><dd>{metricValue(item, 'studentClashes')}</dd></div>
+            <div><dt>Distinct affected students</dt><dd>{metricValue(item, 'affectedStudents')}</dd></div>
+            <div><dt>Exam days</dt><dd>{metricValue(item, 'examDays')}</dd></div>
+            <div><dt>Average preparation gap</dt><dd>{metricValue(item, 'averagePreparationGapDays')}</dd></div></dl>
         </button>)}
       </div>
+      <ExamCandidateComparison candidates={candidates} selected={candidate?.candidateId} busy={busy} onSelect={selectCandidate} metricsInfo={context.metricsInfo} />
       {candidate && <div className="exam-candidate-preview" aria-label="Candidate preview">
         <div className="exam-priority-result-heading"><h4>{candidate.label} · Draft preview</h4><span className="exam-priority-source">Revision {generation.revision} · Draft</span></div>
         <p className="exam-preparation-note">Locations are unassigned. Preparation gaps measure the time from an exam ending to the next exam starting for each student.</p>
+        {candidate.metricsAvailable === false && <p className="alert error" role="alert">Metrics unavailable: {candidate.metricsError} No statistics have been estimated.</p>}
         {candidate.searchLimitReached && <p className="alert" role="status">The bounded search reached its work limit. Review all unresolved courses and clashes.</p>}
+        {candidate.metricsAvailable !== false && <>
         <ul className="exam-preparation-list exam-candidate-entries" aria-label="Scheduled examinations">
           {candidate.entries.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE).map(entry => <li key={entry.courseId}>
             <div className="exam-preparation-course"><strong>{entry.courseCode}</strong><span>{entry.title}</span></div>
@@ -112,6 +120,7 @@ export default function ExamCandidates({ periodId, onError, onReviewPriorities }
           <ul>{issues.slice((currentIssuePage - 1) * PAGE_SIZE, currentIssuePage * PAGE_SIZE).map(issue => <li key={issue.key}>{issue.text}</li>)}</ul>
           <Pages name="Unresolved course pages" page={currentIssuePage} pages={issuePages} total={issues.length} busy={busy} onChange={setIssuePage} />
         </div>}
+        </>}
       </div>}
       <p className="exam-preparation-note">{generation.method} Drafts remain private to Coordinators and require review before publication.</p>
     </>}
