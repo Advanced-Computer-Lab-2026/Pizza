@@ -60,4 +60,20 @@ function publicationStatus(candidate) {
   if (!candidate.entries.length || candidate.entries.some(entry => typeof entry.location !== 'string' || !entry.location.trim())) blockers.push('Examination locations must be assigned.');
   return { status: blockers.length ? 'NotPublishable' : 'RequiresValidation', blockers };
 }
-module.exports = { EVIDENCE_FIELDS, REASONS, METRIC_PROPERTIES, evidenceFor, eligibleIds, outputSchema, validateRecommendation, publicationStatus };
+function nonAiSelection(candidates, priorities, mode, candidateId) {
+  const allowed = eligibleIds(candidates);
+  const options = candidates.filter(candidate => allowed.includes(candidate.candidateId));
+  const gap = candidate => candidate.metrics.averagePreparationGapDays ?? -1;
+  options.sort((a, b) => a.metrics.unscheduledCourses - b.metrics.unscheduledCourses ||
+    (priorities.strategy === 'compact' ? a.metrics.examDays - b.metrics.examDays || gap(b) - gap(a)
+      : priorities.strategy === 'max_spacing' ? gap(b) - gap(a) || a.metrics.affectedStudents - b.metrics.affectedStudents
+        : a.metrics.affectedStudents - b.metrics.affectedStudents || gap(b) - gap(a)) ||
+    a.metrics.examDays - b.metrics.examDays || a.candidateId.localeCompare(b.candidateId));
+  const chosen = mode === 'Fallback' ? options[0] : options.find(candidate => candidate.candidateId === candidateId);
+  if (!chosen) throw Object.assign(new Error('Choose a candidate with the lowest clash count and complete, valid coverage when available.'), { status: 400 });
+  const reasons = ['lowest_clashes'];
+  if (chosen.validation.complete) reasons.push('complete_coverage');
+  if (!chosen.validation.complete || !chosen.validation.validSlots || chosen.metrics.studentClashes > 0) reasons.push('needs_revision');
+  return validateRecommendation({ candidateId: chosen.candidateId, reasons, evidence: evidenceFor(chosen) }, candidates);
+}
+module.exports = { EVIDENCE_FIELDS, REASONS, METRIC_PROPERTIES, evidenceFor, eligibleIds, outputSchema, validateRecommendation, publicationStatus, nonAiSelection };

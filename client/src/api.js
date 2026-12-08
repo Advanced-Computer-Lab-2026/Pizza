@@ -34,7 +34,12 @@ async function readJson(response) {
     throw apiError('The server returned an invalid response. Please try again.', response.status, [], cause);
   }
   if (!response.ok) {
-    throw apiError(typeof data?.message === 'string' && data.message ? data.message : 'Request failed. Please try again.', response.status, data?.errors);
+    const error = apiError(typeof data?.message === 'string' && data.message ? data.message : 'Request failed. Please try again.', response.status, data?.errors);
+    if (data?.canUseNonAi === true && ['priorities', 'recommendation'].includes(data.recovery?.stage) &&
+        Number.isInteger(data.recovery.attempts) && data.recovery.attempts >= 0 && data.recovery.attempts <= 2 && data.recovery.maxAttempts === 2) {
+      error.recovery = { stage: data.recovery.stage, attempts: data.recovery.attempts, maxAttempts: 2 };
+    }
+    throw error;
   }
   return data;
 }

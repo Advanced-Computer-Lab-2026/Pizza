@@ -83,6 +83,8 @@
 .exam-preparation-page .exam-candidate-publication { display: block; margin-top: 12px; font-size: 11px; color: var(--muted); }
 .exam-preparation-page .exam-candidate-ai-badge { display: inline-block; margin-top: 8px; border-radius: 999px; padding: 4px 8px; background: var(--gold); color: var(--de-black); font-size: 11px; font-weight: 700; }
 .exam-preparation-page .exam-manual-review { display: grid; justify-items: start; gap: 8px; }
+.exam-preparation-page .exam-candidate-non-ai-badge { display: inline-block; margin-top: 8px; border: 1px solid var(--line); border-radius: 999px; padding: 4px 8px; background: var(--paper); font-size: 11px; font-weight: 700; }
+.exam-preparation-page .exam-candidate-panel .exam-priority-manual > .exam-priority-actions { margin-top: 10px; }
 @media (max-width: 1000px) {
   .exam-preparation-page .exam-candidate-grid { grid-template-columns: 1fr; }
 }

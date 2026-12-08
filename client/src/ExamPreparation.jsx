@@ -124,7 +124,7 @@ export default function ExamPreparation({ onError }) {
       </div>
       <div id="exam-preparation-results" role="tabpanel" aria-labelledby={`exam-preparation-${view}`}>
         {view === 'priorities' ? <ExamSchedulingPriorities key={periodId} periodId={periodId} initialDraft={priorityDrafts[periodId]}
-          onDraftChange={rememberPriorityDraft} onError={onError} /> : view === 'candidates' ?
+          onDraftChange={rememberPriorityDraft} onError={onError} onGenerateCandidates={() => selectView('candidates')} /> : view === 'candidates' ?
           <ExamCandidates key={periodId} periodId={periodId} onError={onError} onReviewPriorities={() => selectView('priorities')} /> : <>
         {view === 'pairs' && <p className="exam-preparation-note">Each pair shows how many confirmed students take both courses. These examinations must be placed at different times.</p>}
         {!visible.length ? <div className="terms-empty"><h3>{query ? 'No matching courses' : view === 'pairs' ? 'No courses share students' : 'No courses require examinations'}</h3>

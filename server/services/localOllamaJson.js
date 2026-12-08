@@ -38,4 +38,18 @@ async function requestJson({ schema, messages, purpose, numPredict = 128, numCtx
       typeof envelope.message.content !== 'string' || envelope.message.content.length > 4096) throw new Error('Unexpected model response.');
   return JSON.parse(envelope.message.content);
 }
-module.exports = { aiError, configuration, requestJson };
+// REQ136: both AI stages use this one bounded retry and failure contract.
+async function requestValidatedJson({ stage, purpose, schema, messages, validate, invalidMessage, invalidCode, numPredict, numCtx }) {
+  const failure = (error, attempts) => Object.assign(error.canUseNonAi ? error : aiError(invalidMessage, invalidCode),
+    { recovery: { stage, attempts, maxAttempts: 2 } });
+  try { configuration(); } catch (error) { throw failure(error, 0); }
+  let lastError;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const value = await requestJson({ schema, purpose, messages: messages(attempt), numPredict, numCtx });
+      return { value: validate(value), model: MODEL, attempts: attempt };
+    } catch (error) { lastError = failure(error, attempt); }
+  }
+  throw lastError;
+}
+module.exports = { aiError, configuration, requestJson, requestValidatedJson };

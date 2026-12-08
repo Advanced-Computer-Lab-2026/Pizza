@@ -6,7 +6,7 @@ const candidates = require('../services/examCandidateGeneration');
 const router = express.Router();
 function respondError(res, error) {
   if (error.status) return res.status(error.status).json({ message: error.message,
-    ...(error.canUseNonAi ? { code: error.code, canUseNonAi: true } : {}) });
+    ...(error.canUseNonAi ? { code: error.code, canUseNonAi: true, recovery: error.recovery } : {}) });
   console.error('Examination preparation failed:', error.name);
   res.status(500).json({ message: 'The examination preparation request could not be completed. Please try again.' });
 }
@@ -30,6 +30,10 @@ router.post('/:id/candidates', async (req, res) => {
 });
 router.post('/:id/candidates/recommendation', async (req, res) => {
   try { res.json(await candidates.recommend(req.params.id, req.body, req.user)); }
+  catch (error) { respondError(res, error); }
+});
+router.put('/:id/candidates/selection', async (req, res) => {
+  try { res.json(await candidates.selectNonAi(req.params.id, req.body, req.user)); }
   catch (error) { respondError(res, error); }
 });
 router.post('/:id/priorities/interpret', async (req, res) => {
