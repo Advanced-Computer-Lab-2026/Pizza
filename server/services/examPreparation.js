@@ -27,6 +27,13 @@ function confirmedSchedule(schedule) {
     : schedule.scheduleType === 'Advising' && schedule.status === 'Processed';
 }
 
+function confirmedRegistrationFilter(term) {
+  return { term, $or: [
+    { scheduleType: 'Normal', status: { $in: NORMAL_CONFIRMED_STATUSES } },
+    { scheduleType: 'Advising', status: 'Processed' }
+  ] };
+}
+
 // Keep individual student/course pairs internal to the deterministic scheduler.
 // HTTP responses and subsequent LLM prompts use the aggregate projection below.
 function buildRegistrationData(source, schedules) {
@@ -111,10 +118,7 @@ async function loadExamRegistrationData(periodId, session = null) {
   }
   const load = async session => {
     const source = await getPeriodCourseSources(periodId, session);
-    const schedules = await Schedule.find({ term: source.period.term, $or: [
-      { scheduleType: 'Normal', status: { $in: NORMAL_CONFIRMED_STATUSES } },
-      { scheduleType: 'Advising', status: 'Processed' }
-    ] }).select('student term scheduleType status courses.course courses.offering')
+    const schedules = await Schedule.find(confirmedRegistrationFilter(source.period.term)).select('student term scheduleType status courses.course courses.offering')
       .populate('student', 'studentType').session(session).lean();
     return { ...buildRegistrationData(source, schedules),
       configuration: { term: String(source.period.term), type: source.period.type, startDate: source.period.startDate,
@@ -134,4 +138,4 @@ async function getExamPreparation(periodId) {
     totals: data.totals, retrievedAt: data.retrievedAt };
 }
 
-module.exports = { listPreparationPeriods, getExamPreparation, loadExamRegistrationData, buildRegistrationData };
+module.exports = { listPreparationPeriods, getExamPreparation, loadExamRegistrationData, buildRegistrationData, confirmedRegistrationFilter };

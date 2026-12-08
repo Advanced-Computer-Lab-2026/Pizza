@@ -2,12 +2,12 @@ const mongoose = require('mongoose');
 const ExamPeriod = require('../models/ExamPeriod');
 const Candidate = require('../models/ExamSchedule');
 const Revision = require('../models/ExamScheduleRevision');
-const StudentProfile = require('../models/StudentProfile');
 const preparation = require('./examPreparation');
 const generation = require('./examCandidateGeneration');
 const transaction = require('./transactions');
 const lockTerms = require('./schedulingLock');
 const { validateTimetable, registrationFingerprints, configurationFingerprint, publicationReview } = require('./examTimetableValidation');
+const publicationNotifications = require('./examPublicationNotifications');
 const fail = (status, message, errors) => Object.assign(new Error(message), { status, errors });
 const id = value => value ? String(value._id || value) : null;
 const plain = value => value?.toObject ? value.toObject() : value;
@@ -74,7 +74,7 @@ async function createDraft(state, source, actor) {
   const { period, data, session } = state;
   const revision = (period.examTimetableRevision || 0) + 1;
   const entries = entriesOf(source);
-  const [draft] = await Revision.create([{ period: period._id, term: period.term, revision, status: 'Draft',
+  const [draft] = await Revision.create([{ period: period._id, term: period.term, revision, status: 'Draft', examType: period.type,
     basedOnPublicationRevision: period.examPublicationRevision || 0,
     sourceCandidate: source.sourceCandidate || source._id, sourceGeneration: source.sourceGeneration || source.revision,
     label: source.label, priorities: plain(source.priorities), selection: plain(source.selection) || null,
@@ -168,9 +168,11 @@ async function publish(periodId, body, actor) {
     if (!validation.canPublish) throw fail(422, 'Publication blocked. Resolve every validation issue first.', validation.issues);
     const publicationRevision = (period.examPublicationRevision || 0) + 1;
     const snapshot = plain(draft); delete snapshot._id; delete snapshot.__v; delete snapshot.createdAt; delete snapshot.updatedAt;
-    const [published] = await Revision.create([{ ...snapshot, status: 'Published', publicationRevision, validation,
+    const [published] = await Revision.create([{ ...snapshot, status: 'Published', examType: period.type, publicationRevision, validation,
       registrationFingerprints: registrationFingerprints(data), configurationFingerprint: configurationFingerprint(data),
+      registrationAudience: publicationNotifications.registrationAudience(data.registrations),
       publishedAt: new Date(), publishedBy: actor._id, updatedBy: actor._id }], { session });
+    await publicationNotifications.notifyPublication({ period, data, published, previous: state.published, session });
     await ExamPeriod.updateOne({ _id: period._id }, { $set: { examPublished: published._id, examDraft: null,
       examPublicationRevision: publicationRevision, examPublicationReview: null } }, { session });
     period.examPublished = published._id; period.examPublicationRevision = publicationRevision; period.examDraft = null;
@@ -199,21 +201,6 @@ async function reviewPublications() {
 // Requirement 140's student boundary: no draft, old publication or other
 // student's registrations can be selected through this read-only endpoint.
 async function getOwnPublication(periodId, actor) {
-  if (actor?.role !== 'Student') throw fail(403, 'Student access required.');
-  if (!mongoose.isObjectIdOrHexString(periodId)) throw fail(400, 'Invalid examination period ID.');
-  return transaction(async session => {
-    const student = await StudentProfile.findOne({ user: actor._id }).select('_id').session(session).lean();
-    if (!student) throw fail(404, 'Student profile not found.');
-    const period = await ExamPeriod.findById(periodId).session(session).lean();
-    if (!period) throw fail(404, 'Examination period not found.');
-    if (!period.examPublished) return { publication: null };
-    const published = await Revision.findOne({ _id: period.examPublished, period: periodId, status: 'Published' }).session(session).lean();
-    if (!published) throw fail(409, 'The current published timetable is unavailable.');
-    const data = await preparation.loadExamRegistrationData(periodId, session);
-    const courses = new Set(data.registrations.filter(row => row.studentId === id(student)).map(row => row.courseId));
-    return { publication: { revision: published.publicationRevision, type: period.type, term: id(period.term),
-      publishedAt: published.publishedAt, entries: entriesOf(published).filter(entry => courses.has(entry.courseId))
-        .sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime)) } };
-  }, { readConcern: { level: 'snapshot' } });
+  return require('./studentExaminations').getOwnPublication(periodId, actor);
 }
 module.exports = { getTimetable, saveCandidate, revisePublished, editEntry, validateDraft, publish, reviewPublications, getOwnPublication };

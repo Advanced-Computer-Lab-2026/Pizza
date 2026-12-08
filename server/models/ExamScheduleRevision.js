@@ -10,6 +10,7 @@ const ref = name => ({ type: mongoose.Schema.Types.ObjectId, ref: name, required
 const schema = new mongoose.Schema({
   period: ref('ExamPeriod'), term: ref('AcademicTerm'), revision: { type: Number, required: true, min: 1 },
   status: { type: String, enum: ['Draft', 'Published'], required: true },
+  examType: { type: String, enum: ['Midterm', 'Final'], default: undefined },
   publicationRevision: { type: Number, default: 0, min: 0 },
   basedOnPublicationRevision: { type: Number, required: true, min: 0 },
   sourceCandidate: ref('ExamSchedule'), sourceGeneration: { type: Number, required: true },
@@ -19,6 +20,7 @@ const schema = new mongoose.Schema({
   entries: { type: [entries], default: [] },
   validation: { type: mongoose.Schema.Types.Mixed, required: true },
   registrationFingerprints: { type: mongoose.Schema.Types.Mixed, default: {} },
+  registrationAudience: { type: [String], default: undefined },
   configurationFingerprint: { type: String, required: true },
   createdBy: ref('User'), updatedBy: ref('User'),
   publishedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },

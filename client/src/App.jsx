@@ -28,6 +28,7 @@ import './Notifications.css';
 const AdvisingRequests = lazy(() => import('./AdvisingRequests'));
 const SubmittedGraduationPlans = lazy(() => import('./SubmittedGraduationPlans'));
 const StudentExitExamRequests = lazy(() => import('./StudentExitExamRequests'));
+const StudentExaminations = lazy(() => import('./StudentExaminations'));
 const MyGraduationPlan = lazy(() => import('./MyGraduationPlan'));
 const PendingWorkDashboard = lazy(() => import('./PendingWorkDashboard'));
 const AdminHomeDashboard = lazy(() => import('./AdminHomeDashboard'));
@@ -53,6 +54,7 @@ const AdvisingDraftSchedule = lazy(() => import('./AdvisingDraftSchedule'));
 
 const pageTitles = {
   myExitExams: 'My exit-exam requests',
+  myExaminations: 'My examinations',
   myGraduationPlan: 'My graduation plan',
   submittedGraduationPlans: 'Graduation plans',
   financialRecords: 'Records',
@@ -1137,6 +1139,7 @@ function App() {
         <Suspense fallback={<LoadingIndicator label="Loading this page" variant="page" />}>
           {(normalStudent && ['home', 'registeredCourses', 'swaps'].includes(tab)) || (profile.role === 'Student' && ['home', 'registeredCourses'].includes(tab)) ? <NormalStudentWorkspace key={profile.id} page={tab}
             profile={profile} onNavigate={navigateWorkspace} onError={handleError} formatScheduleStatus={displayStatus} /> :
+            tab === 'myExaminations' && canAccessPage(profile, tab) ? <StudentExaminations key={profile.id} profile={profile} onError={handleError} /> :
             tab === 'myExitExams' && canAccessPage(profile, tab) ? <StudentExitExamRequests key={profile.id} onError={handleError} onBack={() => setTab('home')} /> :
               tab === 'myGraduationPlan' && canAccessPage(profile, tab) ? <MyGraduationPlan key={profile.id} onError={handleError} onBack={() => setTab('home')} /> :
                 tab === 'submittedGraduationPlans' && canAccessPage(profile, tab) ? <SubmittedGraduationPlans key={profile.id} role={profile.role} onError={handleError} /> :

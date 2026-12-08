@@ -1,6 +1,6 @@
-# Examination review and publication (requirements 137–141)
+# Examination review and student timetables (requirements 137–145)
 
-The requirements source is `University_Scheduling_System_Requirements_Sprint_3_Feature_1.pdf`, page 7. The existing UI and examination-period controls are retained. Student notification and timetable pages (142–145) are separate requirements.
+The requirements source is `University_Scheduling_System_Requirements_Sprint_3_Feature_1.pdf`, page 7. This guide covers 137–145. Requirements 129–136 are setup prerequisites here, rather than a complete test checklist for those requirements. The existing UI and examination-period controls are retained.
 
 ## Coordinator workflow
 
@@ -20,13 +20,31 @@ The server uses the existing MongoDB transaction infrastructure and needs a repl
 ## Access boundaries
 
 - `/api/exam-preparation/:periodId/timetable` and all of its write routes are Coordinator-only. Neither Administrator nor Advisor can publish.
-- `/api/my-examinations/:periodId` is a read-only Student endpoint for requirement 140's publication boundary. It returns only the current published revision's entries for the authenticated student's confirmed registrations. It accepts no student or revision selectors and never returns drafts, historical publications, validation data or other students' registrations. A student-facing page is left to requirement 143.
+- `/api/my-examinations` is a read-only Student endpoint. Its optional `term` query selects an academic term. `/api/my-examinations/:periodId` provides a single current publication. Both enforce ownership and return only the current published revision's entries for the authenticated student's confirmed registrations. Student and revision selectors are rejected. Drafts, historical publications, validation data and other students' registrations are never returned.
 - Published schedules are immutable snapshots. Draft, period and publication version checks reject stale writes. Final validation and pointer replacement share the scheduling term lock and database transaction.
 
 ## Automated verification
 
-From `server`, run `node --test tests/exam-timetable-lifecycle.test.js`. This covers the real HTTP authorization/routes, real Mongoose schema validation and pure timetable calculations, with database/auth doubles. Every external model/network call is prohibited by the test harness.
+From `server`, run `node --test tests/student-examinations.test.js tests/notification-service.test.js`. This covers real HTTP routes/authorization, Mongoose validation and timing calculations, with database/auth doubles. Publication and notification rollback is simulated; live database concurrency still needs manual testing. The harness prohibits external model/network calls.
 
-From `client`, run `npm test`, `npm run build`, and targeted ESLint on `src/ExamPreparation.jsx` and `src/ExamTimetableReview.jsx`.
+From `client`, run `npm test`, `npm run build`, and targeted ESLint on `src/StudentExaminations.jsx`, `src/studentExamTimeline.js` and `src/workspaceNavigation.js`.
 
 With the built client preview at `http://127.0.0.1:5189`, run `node tests/exam-timetable-review-browser.cjs` with Playwright available. The browser fixtures exercise selection, pagination, editing, automatic end time, manual placement/removal, validation, publication/revision, stale rejection and responsive layout. They contact neither MongoDB nor Ollama. Live database concurrency and local inference remain manual tester checks.
+
+Run `node tests/student-examinations-browser.cjs` against the same preview for student term selection, publication refresh, countdowns, timeline/gaps, empty/elapsed states, notification display, complete print/PDF output, error handling and mobile layout. Its API responses are fixtures; it contacts neither MongoDB nor Ollama.
+
+## Student workflow (142–145)
+
+1. Prepare one Normal and one Advising student with different confirmed course registrations, plus a student whose schedule is still pending. Include a course with no registrations. Normal confirmation statuses are `Processed`, `ScheduleAssigned`, `SwapRequestOpen`, `SwapCompleted`, `SwapWithdrawn` and `SwapExpired`; Advising confirmation requires `Processed`. Pending, draft, reopened and unprocessed schedules do not qualify.
+2. Publish a valid timetable as Coordinator. Each active student with a relevant confirmed registration should receive an in-app notification for each of their published course examinations, including course, date, time, duration and location. The pending student and unrelated students must receive none. Duplicate registrations must not create duplicate notices.
+3. Try a stale or invalid publication. It must create no notices. Publication snapshots, the current publication pointer and notices commit in the same MongoDB transaction. A failed notification insert must roll publication back; retry the publication after fixing the failure.
+4. As each student type, open **My examinations** in Scheduling. Select an academic term. Only the authenticated student's confirmed courses from the current published Midterm/Final revisions should appear. Other students' exams, draft edits and old publications must never appear. A term with no matching publications shows an empty state.
+5. Make a private draft location/time change. The student view and notifications must remain unchanged. Publish the validated replacement, then refresh the student page. The new revision/location/time should appear and affected current registrants should receive a change notice showing previous and updated details. A removed examination should produce a removal notice for students who still have that confirmed course registration, including when the course becomes exam-exempt.
+6. Republish unchanged exams with unchanged registrations: do not send duplicate notices. Add a newly confirmed student, revalidate and republish the same valid entries: that student should receive availability notices for their newly confirmed examinations. Older publications without audience metadata use course registration fingerprints to identify affected courses conservatively.
+7. Verify that current published exams remain visible while an Administrator changes offering publication or exam exemptions and a Coordinator reviews the change. Student ownership comes from the student's confirmed saved schedule. Only publication of a validated replacement changes the published examination entries.
+8. Verify chronological order, next examination and the live countdown. At the exact start, an exam becomes **In progress**; at its end, it becomes **Elapsed**. Remaining includes examinations in progress. Elapsed describes time passing and does not indicate attendance. With no upcoming exam, the page shows an in-progress exam or an all-elapsed message as appropriate.
+9. Check preparation gaps from each previous examination's actual end to the next start, including zero gaps and overlaps. Timings use `Africa/Cairo` offsets, including daylight-saving changes, rather than the browser's local timezone. Test with the browser in a different timezone and with exams on both sides of an offset change.
+10. Navigate to the second timeline page and choose **Print / save PDF**. The print view must include every own published exam in the selected term, including exams outside the visible page, with course name/code, type, date, time, duration and location. Navigation, other records, countdowns and controls must be hidden. Save as PDF through the browser print dialog; verify all pages and long labels.
+11. Check a narrow mobile viewport: controls, course labels and countdown should fit without horizontal page scrolling. Change terms rapidly and confirm late responses cannot replace the currently selected term's timetable. On a server error, stale entries must not remain printable; use Refresh to retry.
+
+Student publications are checked every minute while the page is open, and on manual refresh. Countdowns advance every second from the server clock. Notifications reuse the existing notification inbox and its polling. No local model is needed for student reads, timing calculations, printing or publication notices.
