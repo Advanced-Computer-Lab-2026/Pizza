@@ -28,6 +28,10 @@ router.post('/:id/candidates', async (req, res) => {
   try { res.status(201).json(await candidates.generate(req.params.id, req.body, req.user)); }
   catch (error) { respondError(res, error); }
 });
+router.post('/:id/candidates/recommendation', async (req, res) => {
+  try { res.json(await candidates.recommend(req.params.id, req.body, req.user)); }
+  catch (error) { respondError(res, error); }
+});
 router.post('/:id/priorities/interpret', async (req, res) => {
   try { res.json(await interpretPriorities(req.params.id, req.body, req.user)); }
   catch (error) { respondError(res, error); }

@@ -9,6 +9,7 @@ const TimeSlotSchema = new mongoose.Schema({
 const ExamPeriodSchema = new mongoose.Schema({
   term: { type: mongoose.Schema.Types.ObjectId, ref: 'AcademicTerm', required: true },
   schedulingPriorities: { type: require('./shared/examPriorities'), default: undefined },
+  examRecommendation: { type: require('./shared/examRecommendation'), default: undefined },
   examGenerationRevision: { type: Number, default: 0, min: 0, validate: Number.isSafeInteger },
   excludedCourses: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Course' }], default: [],
     validate: { validator: values => new Set(values.map(String)).size === values.length,

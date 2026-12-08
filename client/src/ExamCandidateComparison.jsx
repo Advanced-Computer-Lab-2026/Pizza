@@ -3,7 +3,7 @@ import { metricValue } from './examCandidateMetricView';
 const ROWS = [
   ['scheduledCourses', 'Scheduled / required courses'], ['unscheduledCourses', 'Unscheduled courses'],
   ['studentClashes', 'Student-course-pair clashes'], ['affectedStudents', 'Distinct affected students'],
-  ['averagePreparationGapDays', 'Average preparation gap'], ['examDays', 'Exam days']
+  ['averagePreparationGapDays', 'Average preparation gap'], ['examDays', 'Exam days'], ['publication', 'Publication status']
 ];
 
 export default function ExamCandidateComparison({ candidates, selected, busy, onSelect, metricsInfo }) {
