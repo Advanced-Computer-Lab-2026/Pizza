@@ -38,7 +38,7 @@ async function start() {
         AdvisingConversation.init(),
         AdvisingMessage.init(),
         Announcement.init(),
-        AnnouncementReceipt.init()
+        AnnouncementReceipt.init(),
         initializeQualityPolicy()
     ]);
 
