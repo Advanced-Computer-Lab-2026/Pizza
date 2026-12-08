@@ -7,12 +7,12 @@ const AcademicTerm = require('../models/AcademicTerm');
 const CourseOffering = require('../models/CourseOffering');
 const Course = require('../models/Course');
 const SchedulingPreference = require('../models/SchedulingPreference');
-const QualityCriteria = require('../models/QualityCriteria');
 const ScheduleAssessment = require('../models/ScheduleAssessment');
 const transaction = require('./transactions');
 const { collectValidation } = require('./advisingDraftSchedule');
 const { resolveCalendar, reviewStatuses } = require('./scheduleView');
 const { scoreSchedule } = require('./qualityScoring');
+const { getQualityPolicy } = require('./qualityPolicy');
 const { OfferingError } = require('./courseOfferings');
 const id = value => String(value?._id || value || '');
 const fields = [['lectureSlotId', 'Lecture', 'lectureHours'], ['tutorialSlotId', 'Tutorial', 'tutorialHours'], ['labSlotId', 'Lab', 'labHours']];
@@ -62,9 +62,7 @@ async function generateAssessmentInSession(sourceType, sourceId, actor, body, se
     }
     const term = await AcademicTerm.findById(source.term).session(session).lean();
     if (!term) fail('Academic term not found.', 404);
-    const policyDocument = await QualityCriteria.findOne({ term: source.term }).session(session).lean();
-    const policy = policyDocument?.versions?.find(version => version.version === policyDocument.version);
-    if (!policy?.publishedAt) fail('Publish a schedule quality policy for this academic term before generating assessments.');
+    const { _id: policyId, current: policy } = await getQualityPolicy(session);
     if (!source.courses?.length) fail('Complete and save the timetable before generating a quality assessment.');
     const offerings = await CourseOffering.find({ _id: { $in: source.courses.map(entry => entry.offering) } }).session(session).lean();
     const courses = await Course.find({ _id: { $in: source.courses.map(entry => entry.course) } }).session(session).lean();
@@ -101,7 +99,7 @@ async function generateAssessmentInSession(sourceType, sourceId, actor, body, se
     const record = {
       sourceType, ...(student ? { schedule: source._id, student: student._id, scheduleVersion: source.version } : { template: source._id }),
       term: source.term, scheduleRevision, sourceUpdatedAt: source.updatedAt,
-      policy: policyDocument._id, policyVersion: policy.version, generatedBy: actor._id,
+      policy: policyId, policyVersion: policy.version, generatedBy: actor._id,
       inputSnapshot, ...result
     };
     // Certification reuses all current hard-rule and scoring checks without

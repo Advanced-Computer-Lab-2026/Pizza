@@ -7,8 +7,9 @@ reused; no stylesheets or navigation changes are required.
 
 Assigned active Advisors may assess their advising students. Coordinators may
 assess all advising drafts and normal-student templates. A saved, complete,
-non-overlapping timetable and a published Requirement 168 policy for its term are
-required. Advising drafts additionally pass the existing academic validator.
+non-overlapping timetable is required. The shared Requirement 168 policy is
+applied automatically across terms. Advising drafts additionally pass the existing
+academic validator.
 Processed schedules are outside this generation endpoint's scope.
 
 ## Deterministic formulas

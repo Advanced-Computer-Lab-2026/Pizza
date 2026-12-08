@@ -10,11 +10,9 @@ async function main() {
   const browser = await chromium.launch({ headless: true, channel: process.env.PLAYWRIGHT_CHANNEL || 'chrome' });
   try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
-    const terms = [
-      { _id: '222222222222222222222222', year: 2026, season: 'Winter', termCode: 'W2026' },
-      { _id: '444444444444444444444444', year: 2027, season: 'Spring', termCode: 'S2027' }
-    ];
-    const policies = new Map(terms.map(term => [term._id, []]));
+    const versions = [{ version: 1, threshold: 80, publishedAt: new Date().toISOString(),
+      weights: { preferenceSatisfaction: 30, idleGaps: 25, dailyWorkloadBalance: 15, campusDays: 15, compactness: 15 },
+      targets: { preferenceSatisfaction: 90, idleGaps: 300, dailyWorkloadBalance: 120, campusDays: 4, compactness: 85 } }];
     const writes = [], errors = [], unexpected = [];
     let conflict = false;
     page.on('pageerror', error => errors.push(error.message));
@@ -23,22 +21,19 @@ async function main() {
       const endpoint = new URL(request.url()).pathname.replace('/api', '');
       let data;
       if (endpoint === '/me') data = { profile: { id: '333333333333333333333333', role: 'Coordinator', fullName: 'Coordinator', email: 'staff@guc.edu.eg' } };
-      else if (endpoint === '/schedule-templates/terms') data = { terms };
       else if (endpoint === '/advisors') data = { advisors: [] };
       else if (endpoint === '/students/filter-options') data = {};
       else if (endpoint === '/notifications') data = { notifications: [], unreadCount: 0 };
-      else if (endpoint.startsWith('/quality-policies/')) {
-        const termId = endpoint.split('/')[2];
-        const versions = policies.get(termId);
+      else if (endpoint === '/quality-policies') {
         if (request.method() === 'POST') {
           const body = request.postDataJSON();
-          writes.push({ termId, body });
-          if (conflict) return route.fulfill({ status: 409, json: { message: 'The policy has changed. Reload the term policy before publishing again.' } });
+          writes.push(body);
+          if (conflict) return route.fulfill({ status: 409, json: { message: 'The policy has changed. Reload it before saving again.' } });
           assert.equal(body.expectedVersion, versions.length);
           const { expectedVersion, ...settings } = body;
           versions.push({ ...settings, version: expectedVersion + 1, publishedBy: '333333333333333333333333', publishedAt: new Date().toISOString() });
-          data = { version: versions.length, versions, message: `Schedule quality policy version ${versions.length} published.` };
-        } else data = { term: terms.find(term => term._id === termId), metrics, version: versions.length, versions };
+          data = { version: versions.length, versions, message: `Schedule quality policy version ${versions.length} saved.` };
+        } else data = { metrics, version: versions.length, versions };
       } else {
         unexpected.push(endpoint);
         return route.fulfill({ status: 404, json: { message: 'Unexpected test request' } });
@@ -47,52 +42,46 @@ async function main() {
     });
     await page.goto((process.env.TEST_BASE_URL || 'http://127.0.0.1:5176') + '/?page=qualityPolicies');
     await page.getByRole('heading', { name: 'Schedule Quality Policy', exact: true }).waitFor();
-    await page.getByLabel('Academic year and term').selectOption(terms[0]._id);
-    const publish = page.getByRole('button', { name: 'Publish policy', exact: true });
-    await publish.waitFor();
-    assert.ok(await publish.isDisabled());
-    await page.getByLabel('Certification threshold (0–100)').fill('80');
-    await page.getByLabel('Preference satisfaction weight', { exact: true }).fill('1');
-    await page.getByLabel('Target satisfaction (%)', { exact: true }).fill('100');
-    assert.ok(await publish.isDisabled());
-    await page.getByLabel('Idle gaps weight', { exact: true }).fill('2');
-    assert.ok(await publish.isDisabled());
-    await page.getByLabel('Idle gap tolerance (minutes)', { exact: true }).fill('120');
-    assert.ok(await publish.isEnabled());
-    await publish.click();
-    await page.getByRole('dialog', { name: 'Publish quality policy' }).getByRole('button', { name: 'Cancel', exact: true }).click();
+    const save = page.getByRole('button', { name: 'Save changes', exact: true });
+    const threshold = page.getByLabel('Certification threshold (0–100)');
+    await save.waitFor();
+    assert.equal(await page.getByLabel('Academic year and term').count(), 0);
+    assert.equal(await threshold.inputValue(), '80');
+    assert.equal(await page.getByLabel('Idle gap tolerance (minutes)', { exact: true }).inputValue(), '300');
+    assert.ok(await save.isDisabled());
+    await threshold.fill('80.0');
+    assert.ok(await save.isDisabled());
+    await threshold.fill('101');
+    assert.ok(await save.isDisabled());
+    await threshold.fill('85');
+    assert.ok(await save.isEnabled());
+    await save.click();
+    await page.getByRole('dialog', { name: 'Save quality policy' }).getByRole('button', { name: 'Cancel', exact: true }).click();
     assert.equal(writes.length, 0);
-    async function confirmPublication() {
-      await publish.click();
-      await page.getByRole('dialog', { name: 'Publish quality policy' }).getByRole('button', { name: 'Publish policy', exact: true }).click();
+    async function confirmSave() {
+      await save.click();
+      await page.getByRole('dialog', { name: 'Save quality policy' }).getByRole('button', { name: 'Save policy', exact: true }).click();
     }
-    await confirmPublication();
-    await page.getByText('Published version 1', { exact: true }).waitFor();
-    assert.equal(writes[0].body.weights.idleGaps, 2);
-    assert.equal(writes[0].body.targets.idleGaps, 120);
-    assert.equal(writes[0].body.threshold, 80);
-    assert.ok(await publish.isDisabled());
-    await page.getByLabel('Certification threshold (0–100)').fill('85');
-    await confirmPublication();
-    await page.getByText('Published version 2', { exact: true }).waitFor();
+    await confirmSave();
+    await page.getByText('Current version 2', { exact: true }).waitFor();
+    assert.equal(writes[0].expectedVersion, 1);
+    assert.equal(writes[0].threshold, 85);
+    assert.ok(await save.isDisabled());
     await page.locator('summary').filter({ hasText: 'Version 1' }).click();
     await page.getByText('Certification threshold: 80/100', { exact: true }).waitFor();
-    await page.getByLabel('Academic year and term').selectOption(terms[1]._id);
-    await page.getByText('No published policy', { exact: true }).waitFor();
-    assert.equal(await page.getByLabel('Certification threshold (0–100)').inputValue(), '');
-    await page.getByLabel('Academic year and term').selectOption(terms[0]._id);
-    await page.getByText('Published version 2', { exact: true }).waitFor();
-    assert.equal(await page.getByLabel('Certification threshold (0–100)').inputValue(), '85');
+    await page.reload();
+    await page.getByText('Current version 2', { exact: true }).waitFor();
+    assert.equal(await threshold.inputValue(), '85');
     conflict = true;
-    await page.getByLabel('Certification threshold (0–100)').fill('90');
-    await confirmPublication();
-    await page.getByRole('button', { name: 'Reload term policy' }).waitFor();
-    assert.ok(await publish.isDisabled());
-    assert.equal(await page.getByLabel('Certification threshold (0–100)').inputValue(), '90');
-    await page.getByRole('button', { name: 'Reload term policy' }).click();
+    await threshold.fill('90');
+    await confirmSave();
+    await page.getByRole('button', { name: 'Reload policy' }).waitFor();
+    assert.ok(await save.isDisabled());
+    assert.equal(await threshold.inputValue(), '90');
+    await page.getByRole('button', { name: 'Reload policy' }).click();
     await page.getByRole('dialog', { name: 'Reload quality policy' }).getByRole('button', { name: 'Reload policy', exact: true }).click();
-    await page.getByText('Published version 2', { exact: true }).waitFor();
-    assert.equal(await page.getByLabel('Certification threshold (0–100)').inputValue(), '85');
+    await page.getByText('Current version 2', { exact: true }).waitFor();
+    assert.equal(await threshold.inputValue(), '85');
     const output = path.resolve('../.cache/requirement-168');
     fs.mkdirSync(output, { recursive: true });
     const dismiss = page.getByRole('button', { name: 'Dismiss message', exact: true });
@@ -113,7 +102,7 @@ async function main() {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     assert.deepEqual(errors, []);
     assert.deepEqual(unexpected, []);
-    console.log('Policy browser checks passed: validation, cancellation, publishing, versions, terms, conflict recovery and mobile overflow.');
+    console.log('Policy browser checks passed: defaults, validation, cancellation, saving, history, conflict recovery and mobile overflow.');
   } finally { await browser.close(); }
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

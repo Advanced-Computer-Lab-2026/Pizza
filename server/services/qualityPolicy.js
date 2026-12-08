@@ -1,5 +1,4 @@
-const mongoose = require('mongoose');
-const AcademicTerm = require('../models/AcademicTerm');
+const { isDeepStrictEqual } = require('node:util');
 const QualityCriteria = require('../models/QualityCriteria');
 
 // Targets describe configuration, not computed schedule scores (REQ 169).
@@ -10,6 +9,12 @@ const metrics = [
   { key: 'campusDays', label: 'Campus days', targetLabel: 'Target campus days', min: 1, max: 7, integer: true },
   { key: 'compactness', label: 'Compactness', targetLabel: 'Target compactness (%)', min: 1, max: 100 }
 ];
+
+const defaultSettings = {
+  weights: { preferenceSatisfaction: 30, idleGaps: 25, dailyWorkloadBalance: 15, campusDays: 15, compactness: 15 },
+  targets: { preferenceSatisfaction: 90, idleGaps: 300, dailyWorkloadBalance: 120, campusDays: 4, compactness: 85 },
+  threshold: 80
+};
 
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -44,7 +49,7 @@ function validatePolicy(body) {
     }
     targets[metric.key] = target;
   }
-  // A term policy also serves templates and schedules without structured preferences.
+  // The shared policy also serves templates and schedules without structured preferences.
   // Preference satisfaction alone cannot provide an applicable positive weight there.
   if (!metrics.some(metric => !metric.requiresPreferences && weights[metric.key] > 0)) {
     fail('At least one timetable metric must have a positive weight, including when preferences are unavailable.');
@@ -55,42 +60,49 @@ function validatePolicy(body) {
   return { weights, targets, threshold: body.threshold, expectedVersion: body.expectedVersion };
 }
 
-async function requireTerm(termId) {
-  if (!mongoose.isObjectIdOrHexString(termId)) fail('Select a valid academic term.');
-  const term = await AcademicTerm.findById(termId).select('year season termCode');
-  if (!term) fail('Academic term not found.', 404);
-  return term;
-}
-
-async function readPolicy(termId) {
-  const term = await requireTerm(termId);
-  const policy = await QualityCriteria.findOne({ term: termId }).lean();
-  return { term, metrics, version: policy?.version || 0, versions: policy?.versions || [] };
-}
-
-async function publishPolicy(termId, body, userId) {
-  const input = validatePolicy(body);
-  await requireTerm(termId);
-  // One atomic append per term: stale editors cannot overwrite a newer publication.
-  // The unique term index also protects simultaneous first publications.
+async function initializeQualityPolicy() {
   await QualityCriteria.init();
+  const now = new Date();
+  try {
+    await QualityCriteria.updateOne({ term: null }, { $setOnInsert: {
+      version: 1, versions: [{ ...defaultSettings, version: 1, publishedAt: now }], createdAt: now, updatedAt: now
+    } }, { upsert: true, runValidators: true, timestamps: false });
+  } catch (error) {
+    // Another server can initialize the same singleton while this server starts.
+    if (error.code !== 11000 || !await QualityCriteria.exists({ term: null })) throw error;
+  }
+}
+
+async function getQualityPolicy(session = null) {
+  const policy = await QualityCriteria.findOne({ term: null }).session(session).lean();
+  const current = policy?.versions?.find(snapshot => snapshot.version === policy.version && snapshot.publishedAt);
+  if (!current) fail('The shared schedule quality policy is unavailable.', 503);
+  return { ...policy, current };
+}
+
+async function readPolicy() {
+  const { version, versions } = await getQualityPolicy();
+  return { metrics, version, versions };
+}
+
+async function savePolicy(body, userId) {
+  const input = validatePolicy(body);
+  const { _id, current } = await getQualityPolicy();
+  const conflict = 'The policy has changed. Reload it before saving again.';
+  if (current.version !== input.expectedVersion) fail(conflict, 409);
+  if (current.threshold === input.threshold && isDeepStrictEqual(current.weights, input.weights) &&
+      isDeepStrictEqual(current.targets, input.targets)) fail('Change a setting to save a new policy version.');
   const snapshot = {
     version: input.expectedVersion + 1, weights: input.weights, targets: input.targets,
     threshold: input.threshold, publishedBy: userId, publishedAt: new Date()
   };
-  let policy;
-  try {
-    policy = await QualityCriteria.findOneAndUpdate(
-      { term: termId, version: input.expectedVersion },
-      { $inc: { version: 1 }, $push: { versions: snapshot } },
-      { upsert: input.expectedVersion === 0, returnDocument: 'after', runValidators: true, setDefaultsOnInsert: false }
-    ).lean();
-  } catch (error) {
-    if (error.code !== 11000) throw error;
-    fail('The policy has changed. Reload the term policy before publishing again.', 409);
-  }
-  if (!policy) fail('The policy has changed. Reload the term policy before publishing again.', 409);
-  return { version: policy.version, versions: policy.versions, message: `Schedule quality policy version ${policy.version} published.` };
+  const policy = await QualityCriteria.findOneAndUpdate(
+    { _id, version: input.expectedVersion },
+    { $inc: { version: 1 }, $push: { versions: snapshot } },
+    { returnDocument: 'after', runValidators: true }
+  ).lean();
+  if (!policy) fail(conflict, 409);
+  return { version: policy.version, versions: policy.versions, message: `Schedule quality policy version ${policy.version} saved.` };
 }
 
-module.exports = { metrics, validatePolicy, readPolicy, publishPolicy };
+module.exports = { metrics, validatePolicy, initializeQualityPolicy, getQualityPolicy, readPolicy, savePolicy };

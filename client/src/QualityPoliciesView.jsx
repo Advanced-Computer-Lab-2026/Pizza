@@ -7,7 +7,7 @@ import LoadingIndicator from './ui/LoadingIndicator';
 import { askToConfirm } from './ui/feedback';
 import './ScheduleTemplatesView.css';
 
-function TermPolicy({ termId, termLabel, onError, onBusy }) {
+export default function QualityPoliciesView({ onError }) {
   const [data, setData] = useState(null);
   const [form, setForm] = useState(null);
   const [error, setError] = useState('');
@@ -15,11 +15,11 @@ function TermPolicy({ termId, termLabel, onError, onBusy }) {
   const [busy, setBusy] = useState(false);
   const [stale, setStale] = useState(false);
   const [reload, setReload] = useState(0);
-  const publishing = useRef(false);
+  const saving = useRef(false);
 
   useEffect(() => {
     let active = true;
-    api('/quality-policies/' + encodeURIComponent(termId)).then(result => {
+    api('/quality-policies').then(result => {
       if (!active) return;
       setData(result);
       setForm(policyForm(result.metrics, result.versions.at(-1)));
@@ -30,13 +30,18 @@ function TermPolicy({ termId, termLabel, onError, onBusy }) {
       if (err.status === 401) onError(err);
     });
     return () => { active = false; };
-  }, [termId, onError, reload]);
+  }, [onError, reload]);
 
   let reason = '';
+  let body;
+  let unchanged = false;
   if (form) {
-    try { policyBody(data.metrics, form, data.version); } catch (err) { reason = err.message; }
+    try {
+      body = policyBody(data.metrics, form, data.version);
+      const current = policyBody(data.metrics, policyForm(data.metrics, data.versions.at(-1)), data.version);
+      unchanged = JSON.stringify(body) === JSON.stringify(current);
+    } catch (err) { reason = err.message; }
   }
-  const unchanged = data?.version > 0 && form && JSON.stringify(form) === JSON.stringify(policyForm(data.metrics, data.versions.at(-1)));
 
   function update(group, key, value) {
     setForm(current => group === 'threshold' ? { ...current, threshold: value }
@@ -44,44 +49,46 @@ function TermPolicy({ termId, termLabel, onError, onBusy }) {
     setNotice('');
   }
 
-  async function publish(event) {
+  async function save(event) {
     event.preventDefault();
-    if (!form || reason || stale || publishing.current || unchanged) return;
-    publishing.current = true; setBusy(true); onBusy(true);
+    if (!body || reason || stale || saving.current || unchanged) return;
+    saving.current = true; setBusy(true);
     try {
-      const body = policyBody(data.metrics, form, data.version);
-      if (!await askToConfirm(`Publish schedule quality policy version ${data.version + 1} for ${termLabel}? Earlier published versions will be retained.`, {
-        title: 'Publish quality policy', confirmLabel: 'Publish policy'
+      if (!await askToConfirm('Save this policy for all academic terms? Certifications under earlier policy versions will expire. Assessment and decision history will stay available.', {
+        title: 'Save quality policy', confirmLabel: 'Save policy'
       })) return;
       setError(''); setNotice('');
-      const result = await api('/quality-policies/' + encodeURIComponent(termId) + '/publish', { method: 'POST', body });
+      const result = await api('/quality-policies', { method: 'POST', body });
       setData(current => ({ ...current, version: result.version, versions: result.versions }));
       setForm(policyForm(data.metrics, result.versions.at(-1)));
       setNotice(result.message);
     } catch (err) {
       setError(err.message);
-      // A disconnected write may have committed; reload before attempting another publication.
+      // A disconnected write may have committed; reload before saving again.
       setStale(true);
       if (err.status === 401) onError(err);
-    } finally { publishing.current = false; setBusy(false); onBusy(false); }
+    } finally { saving.current = false; setBusy(false); }
   }
 
-  return <>
+  return <section className="std-schedules" aria-label="Schedule quality policy" aria-busy={busy}>
+    <header className="std-hero">
+      <div className="std-hero-copy"><span className="std-hero-icon" aria-hidden="true"><Icon name="check" size={24} /></span><h2>Schedule Quality Policy</h2></div>
+    </header>
     {error && <div className="alert error" role="alert"><p>{error}</p>
       <ActionButton type="button" className="secondary" disabled={busy} onClick={async () => {
-        if (form && !unchanged && !await askToConfirm('Reload the published policy and discard unpublished changes?', { title: 'Reload quality policy', confirmLabel: 'Reload policy' })) return;
+        if (form && !unchanged && !await askToConfirm('Reload the current policy and discard unsaved changes?', { title: 'Reload quality policy', confirmLabel: 'Reload policy' })) return;
         setData(null); setForm(null); setError(''); setNotice(''); setReload(value => value + 1);
-      }}>Reload term policy</ActionButton>
+      }}>Reload policy</ActionButton>
     </div>}
     {notice && <p className="alert success" role="status">{notice}</p>}
     {!data && !error && <LoadingIndicator label="Loading schedule quality policy" />}
     {data && form && <>
       <div className="std-wizard-card">
-        <div className="std-wizard-header"><h2>Configure schedule quality policy</h2>
-          <span className="std-mode-pill">{data.version ? `Published version ${data.version}` : 'No published policy'}</span>
+        <div className="std-wizard-header"><h2>Scoring settings</h2>
+          <span className="std-mode-pill">Current version {data.version}</span>
         </div>
-        <div className="std-wizard-body"><form onSubmit={publish}>
-          <p>Publishing creates version {data.version + 1} for {termLabel}. Published versions remain available below.</p>
+        <div className="std-wizard-body"><form onSubmit={save}>
+          <p>This policy applies automatically across academic terms. You can edit and save these settings at any time.</p>
           <p id="quality-applicability">Preference satisfaction applies when structured preferences are available. At least one other metric must have a positive weight so the policy also applies without preferences. A zero weight excludes a metric.</p>
           {data.metrics.map(metric => <div className="std-step-panel" key={metric.key}>
             <h3>{metric.label}</h3>
@@ -105,16 +112,15 @@ function TermPolicy({ termId, termLabel, onError, onBusy }) {
           <div className="std-assign-actions">
             <ActionButton type="submit" className="primary" disabled={busy || stale || Boolean(reason) || unchanged}
               aria-describedby={reason ? 'quality-validation' : 'quality-applicability'}
-              title={stale ? 'Reload the term policy before publishing.' : reason || (unchanged ? 'Change the policy before publishing a new version.' : undefined)} loading={busy}>Publish policy</ActionButton>
+              title={stale ? 'Reload the policy before saving.' : reason || (unchanged ? 'Change a setting to save a new version.' : undefined)} loading={busy}>Save changes</ActionButton>
           </div>
         </form></div>
       </div>
       <div className="std-wizard-card">
-        <div className="std-wizard-header"><h2>Published policy versions</h2></div>
+        <div className="std-wizard-header"><h2>Policy history</h2></div>
         <div className="std-wizard-body">
-          {!data.versions.length && <p>No policy has been published for this term.</p>}
           {[...data.versions].reverse().map(snapshot => <details key={snapshot.version}>
-            <summary>Version {snapshot.version}{snapshot.version === data.version ? ' (current)' : ''} — {new Date(snapshot.publishedAt).toLocaleString()}</summary>
+            <summary>Version {snapshot.version}{snapshot.publishedBy ? '' : ' (default)'}{snapshot.version === data.version ? ' (current)' : ''} — {new Date(snapshot.publishedAt).toLocaleString()}</summary>
             <p>Certification threshold: {snapshot.threshold}/100</p>
             <div className="table-container" role="region" tabIndex={0} aria-label={`Policy version ${snapshot.version} metrics`}>
             <table className="student-table"><thead><tr><th scope="col">Metric</th><th scope="col">Weight</th><th scope="col">Scoring target</th></tr></thead>
@@ -125,40 +131,5 @@ function TermPolicy({ termId, termLabel, onError, onBusy }) {
         </div>
       </div>
     </>}
-  </>;
-}
-
-export default function QualityPoliciesView({ onError }) {
-  const [terms, setTerms] = useState(null);
-  const [termId, setTermId] = useState('');
-  const [error, setError] = useState('');
-  const [reload, setReload] = useState(0);
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    let active = true;
-    api('/schedule-templates/terms').then(result => { if (active) { setTerms(result.terms); setError(''); } }).catch(err => {
-      if (!active) return;
-      setError(err.message);
-      if (err.status === 401) onError(err);
-    });
-    return () => { active = false; };
-  }, [onError, reload]);
-  const term = terms?.find(item => item._id === termId);
-  const termLabel = term ? `${term.year} ${term.season} (${term.termCode})` : '';
-  return <section className="std-schedules" aria-label="Schedule quality policies" aria-busy={busy}>
-    <header className="std-hero">
-      <div className="std-hero-copy"><span className="std-hero-icon" aria-hidden="true"><Icon name="check" size={24} /></span><h2>Schedule Quality Policy</h2></div>
-      <div className="std-hero-term"><label>Academic year and term
-        <select value={termId} disabled={busy || !terms} onChange={event => setTermId(event.target.value)}>
-          <option value="">Select an academic term</option>
-          {terms?.map(item => <option key={item._id} value={item._id}>{item.year} {item.season} ({item.termCode})</option>)}
-        </select>
-      </label></div>
-    </header>
-    {error && <div className="alert error" role="alert"><p>{error}</p><ActionButton type="button" className="secondary" onClick={() => { setError(''); setReload(value => value + 1); }}>Retry loading terms</ActionButton></div>}
-    {!terms && !error && <LoadingIndicator label="Loading academic terms" />}
-    {terms?.length === 0 && <p>No academic terms are available.</p>}
-    {!termId && Boolean(terms?.length) && <div className="std-empty"><h2>Choose an academic term</h2><p>Select a term above to configure and publish its schedule quality policy.</p></div>}
-    {term && <TermPolicy key={termId} termId={termId} termLabel={termLabel} onError={onError} onBusy={setBusy} />}
   </section>;
 }

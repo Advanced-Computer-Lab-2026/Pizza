@@ -5,7 +5,6 @@ const Schedule = require('../models/Schedule');
 const Template = require('../models/ScheduleTemplate');
 const Student = require('../models/StudentProfile');
 const User = require('../models/User');
-const Policy = require('../models/QualityCriteria');
 const Preference = require('../models/SchedulingPreference');
 const transaction = require('./transactions');
 const { OfferingError } = require('./courseOfferings');
@@ -13,6 +12,7 @@ const { resolveCalendar, reviewStatuses } = require('./scheduleView');
 const { currentAssessmentMatches } = require('./aggregateScheduleQuality');
 const assessmentService = require('./scheduleQualityAssessment');
 const { comparisonOf } = require('./qualityAssessmentHistory');
+const { getQualityPolicy } = require('./qualityPolicy');
 
 const id = value => String(value?._id || value || '');
 const validId = value => typeof value === 'string' && mongoose.isObjectIdOrHexString(value);
@@ -56,10 +56,9 @@ async function openReview(actor, body) {
         const preference = await Preference.findOne({ student: student._id, term: source.term }).session(session).lean();
         preferences = preference?.preferences || [];
       } else if (owner.role !== 'Coordinator') fail('Assign normal-template reviews to a Coordinator.');
-      const policy = await Policy.findOne({ term: source.term }).session(session).lean();
-      if (id(policy) !== id(assessment.policy) || policy?.version !== assessment.policyVersion ||
-          !policy?.versions?.some(version => version.version === assessment.policyVersion && version.publishedAt)) {
-        fail('Generate an assessment under the current published quality policy before opening a review.', 409);
+      const policy = await getQualityPolicy(session);
+      if (id(policy) !== id(assessment.policy) || policy.version !== assessment.policyVersion) {
+        fail('Generate an assessment under the current quality policy before opening a review.', 409);
       }
       const calendar = resolveCalendar(source);
       const missingComponent = (source.courses || []).some(entry => [

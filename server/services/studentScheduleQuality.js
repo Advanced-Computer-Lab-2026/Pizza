@@ -8,6 +8,7 @@ const { populateForView, resolveCalendar, studentCanView } = require('./schedule
 const transaction = require('./transactions');
 const { OfferingError } = require('./courseOfferings');
 const { certificationForSource, notCertified, invalidated } = require('./currentCertification');
+const { getQualityPolicy } = require('./qualityPolicy');
 
 const id = value => String(value?._id || value || '');
 const fail = (message, status = 400) => { throw new OfferingError(message, status); };
@@ -87,9 +88,8 @@ async function ownScheduleQuality(user, query = {}) {
       }
     }
     if (calendar.issues.length || !calendar.events.length) return { ...response, ...context, state: 'Unavailable', message: 'The current timetable details cannot be verified for a quality assessment.' };
-    const policy = await QualityCriteria.findOne({ term: term._id }).session(session).lean();
-    const published = policy?.versions?.find(version => version.version === policy.version && version.publishedAt);
-    if (!published) return { ...response, ...context, state: 'Unavailable', message: 'No published quality policy is available for your academic term.' };
+    const policy = await getQualityPolicy(session);
+    const legacyPolicy = await QualityCriteria.findOne({ term: term._id }).session(session).lean();
     const currentPreferences = student.studentType === 'Advising'
       ? (await SchedulingPreference.findOne({ student: student._id, term: term._id }).session(session).lean())?.preferences || [] : [];
     const scope = student.studentType === 'Advising'
@@ -101,18 +101,20 @@ async function ownScheduleQuality(user, query = {}) {
     let historical = null, current = null;
     try {
       for await (const record of cursor) {
-        const recordedPolicy = id(record.policy) === id(policy) && policy.versions.some(version => version.version === record.policyVersion && version.publishedAt);
-        if (!recordedPolicy || !matchesAssessmentInputs(record, schedule, calendar, currentPreferences)) continue;
-        if (record.policyVersion === published.version) { current = record; break; }
+        const shared = id(record.policy) === id(policy);
+        const versions = shared ? policy.versions : id(record.policy) === id(legacyPolicy) ? legacyPolicy?.versions : null;
+        if (!versions?.some(version => version.version === record.policyVersion && version.publishedAt) ||
+            !matchesAssessmentInputs(record, schedule, calendar, currentPreferences)) continue;
+        if (shared && record.policyVersion === policy.version) { current = record; break; }
         historical ??= record;
       }
     } finally { await cursor.close(); }
     const assessment = current || historical;
-    if (!assessment) return { ...response, ...context, state: 'NotAssessed', publishedPolicyVersion: published.version,
+    if (!assessment) return { ...response, ...context, state: 'NotAssessed', publishedPolicyVersion: policy.version,
       message: 'No quality assessment has been recorded for your current final timetable and preferences.' };
-    return { ...response, ...context, state: current ? 'Current' : 'HistoricalPolicy', publishedPolicyVersion: published.version,
-      message: current ? 'The recorded assessment matches your final timetable and the current published quality policy.'
-        : 'This assessment matches your timetable but uses an earlier published policy. A new assessment is needed for the current policy.',
+    return { ...response, ...context, state: current ? 'Current' : 'HistoricalPolicy', publishedPolicyVersion: policy.version,
+      message: current ? 'The recorded assessment matches your final timetable and the current quality policy.'
+        : 'This assessment matches your timetable and was scored under an earlier policy. A new assessment is needed for the current policy.',
       assessment: studentAssessment(assessment) };
   });
 }

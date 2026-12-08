@@ -28,7 +28,7 @@ export default function ScheduleQualityAssessment({ path, body, blockedReason, d
 
   return <details className={className} aria-label="Schedule quality assessment">
     <summary>Schedule quality assessment</summary>
-    <p>Assess the completed, saved timetable using the published quality policy for its academic term.</p>
+    <p>Assess the completed, saved timetable using the current schedule quality policy.</p>
     {blockedReason && <p role="status">{blockedReason}</p>}
     <ActionButton type="button" className="secondary" disabled={disabled || Boolean(blockedReason) || busy}
       loading={busy} title={blockedReason || undefined} onClick={generate}>Generate quality assessment</ActionButton>

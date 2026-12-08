@@ -4,11 +4,10 @@ const Schedule = require('../models/Schedule');
 const ScheduleTemplate = require('../models/ScheduleTemplate');
 const ScheduleAssessment = require('../models/ScheduleAssessment');
 const SchedulingPreference = require('../models/SchedulingPreference');
-const QualityCriteria = require('../models/QualityCriteria');
 const transaction = require('./transactions');
 const { OfferingError } = require('./courseOfferings');
 const { resolveCalendar, reviewStatuses } = require('./scheduleView');
-const { validatePolicy } = require('./qualityPolicy');
+const { getQualityPolicy, validatePolicy } = require('./qualityPolicy');
 const { matchesAssessmentInputs } = require('./studentScheduleQuality');
 const { scheduleRevisionFor } = require('./scheduleQualityAssessment');
 
@@ -79,9 +78,7 @@ async function aggregateScheduleQuality(user, query = {}) {
   return transaction(async session => {
     const term = await AcademicTerm.findById(query.term).session(session).lean();
     if (!term) fail('Academic term not found.', 404);
-    const policy = await QualityCriteria.findOne({ term: term._id }).session(session).lean();
-    const published = policy?.versions?.find(version => version.version === policy.version && version.publishedAt);
-    if (!published) fail('Publish a quality policy for this academic term before viewing aggregate results.', 409);
+    const { _id: policyId, current: published } = await getQualityPolicy(session);
     validatePolicy({ weights: published.weights, targets: published.targets, threshold: published.threshold, expectedVersion: published.version });
     const populations = [
       { path: 'courses.course', select: 'courseCode title credits components', ordered: true },
@@ -115,7 +112,7 @@ async function aggregateScheduleQuality(user, query = {}) {
         majorKey: major.key, major: major.label, advisor, assessment: null });
     }
     if (sources.size) {
-      const cursor = ScheduleAssessment.find({ term: term._id, policy: policy._id, policyVersion: published.version, $or: [
+      const cursor = ScheduleAssessment.find({ term: term._id, policy: policyId, policyVersion: published.version, $or: [
         { sourceType: 'AdvisingDraft', schedule: { $in: schedules.map(source => source._id) } },
         { sourceType: 'NormalTemplate', template: { $in: templates.map(source => source._id) } }
       ] }).session(session).select('_id sourceType schedule template student policy policyVersion scheduleRevision scheduleVersion sourceUpdatedAt createdAt overallScore issues inputSnapshot')

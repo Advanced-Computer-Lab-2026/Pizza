@@ -8,7 +8,7 @@ export function policyForm(metrics, snapshot) {
 
 export function policyBody(metrics, form, expectedVersion) {
   const numeric = value => typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value));
-  if (!metrics.length) throw new Error('Quality metrics are unavailable. Reload the term policy.');
+  if (!metrics.length) throw new Error('Quality metrics are unavailable. Reload the policy.');
   if (!numeric(form.threshold) || Number(form.threshold) < 0 || Number(form.threshold) > 100) {
     throw new Error('The certification threshold must be between 0 and 100.');
   }

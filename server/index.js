@@ -11,6 +11,7 @@ const PaymentTransaction = require('./models/PaymentTransaction');
 const DeferredCharge = require('./models/DeferredCharge');
 const WalletTransaction = require('./models/WalletTransaction');
 const Notification = require('./models/Notification');
+const { initializeQualityPolicy } = require('./services/qualityPolicy');
 async function start() {
     const app = createApp();
 
@@ -25,7 +26,8 @@ async function start() {
         PaymentTransaction.init(),
         DeferredCharge.init(),
         WalletTransaction.init(),
-        Notification.init()
+        Notification.init(),
+        initializeQualityPolicy()
     ]);
 
     let checkingAdvisingDeadlines = false;
