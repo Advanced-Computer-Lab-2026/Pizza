@@ -134,3 +134,9 @@
   .has-workspace .topbar, .has-workspace .account-layout > aside { display: none; }
   .has-workspace .account-content { width: 100%; margin: 0; padding: 0; }
 }
+
+/* REQ 157: unread private-message count on the Messages navigation item. */
+.nav-badge {
+  margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px;
+  display: inline-grid; place-items: center; background: var(--crimson); color: #fff; font-size: .7rem; font-weight: 700;
+}

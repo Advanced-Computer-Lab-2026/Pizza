@@ -24,6 +24,7 @@ const router = express.Router();
 router.use(require('./extraHourSettlement'));
 router.use(require('./advisingWorkflow'));
 router.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
+router.use(require('./aiDrafts'));
 const Course = require('../models/Course');
 const CourseOffering = require('../models/CourseOffering');
 const AcademicHistory = require('../models/AcademicHistory');
@@ -457,6 +458,7 @@ router.get('/students/:id/draft', async (req, res) => {
 
       preferences: {
         items: preferences,
+        note: preferenceDoc?.note || '',
         lastUpdatedAt:
           preferenceDoc?.lastUpdatedAt ||
           preferenceDoc?.updatedAt ||

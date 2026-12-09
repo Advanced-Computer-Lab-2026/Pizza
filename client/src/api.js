@@ -108,6 +108,17 @@ export async function apiDownload(path, { type, filename } = {}) {
   }
 }
 
+// REQ 158: uploads a file as the raw request body (the server validates type, content and size).
+// Like other writes it is never replayed automatically; callers retry with the same idempotency headers.
+export async function apiUpload(path, file, headers = {}) {
+  const response = await request(path, {
+    method: 'POST', credentials: 'include',
+    headers: { 'X-Requested-With': 'GUC-Portal', 'Content-Type': file.type || 'application/octet-stream', ...headers },
+    body: file,
+  });
+  return readJson(response);
+}
+
 // Saves a downloaded file through a temporary link, as the schedule download (REQ 49) does.
 export function saveFile({ blob, filename }) {
   const url = URL.createObjectURL(blob);
