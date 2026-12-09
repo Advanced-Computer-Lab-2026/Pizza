@@ -1,3 +1,4 @@
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { navigationFor, navigationGroupsFor, canAccessPage } from '../src/workspaceNavigation.js';
@@ -11,6 +12,7 @@ test('coordinators only see the academic tools authorized by the existing backen
 });
 
 test('administrator navigation omits coordinator-only templates and student-only tools', () => {
+  assert.deepEqual(tabs(profile('Administrator')), ['home', 'weeklySchedule', 'consultationOverview', 'students', 'financialRecords', 'scheduleActivity', 'courses', 'academicTerms', 'advisors', 'notifications']);
   assert.deepEqual(tabs(profile('Administrator')), ['home', 'weeklySchedule', 'students', 'financialRecords', 'scheduleActivity', 'courses', 'academicTerms', 'advisors', 'communicationOversight', 'notifications']);
   assert.equal(canAccessPage(profile('Administrator'), 'standardSchedules'), false);
   assert.equal(canAccessPage(profile('Administrator'), 'submittedGraduationPlans'), false);
@@ -19,6 +21,7 @@ test('administrator navigation omits coordinator-only templates and student-only
 
 test('student navigation respects normal versus advising access', () => {
   assert.deepEqual(tabs(profile('Student', 'Normal')), ['home', 'registeredCourses', 'swaps', 'notifications']);
+  assert.deepEqual(tabs(profile('Student', 'Advising')), ['home', 'weeklySchedule', 'registeredCourses', 'wallet', 'academicHistory', 'schedulingPreferences', 'appointmentBooking', 'consultationHistory', 'myExitExams', 'myGraduationPlan', 'financialRecords', 'advisingRequests', 'notifications']);
   assert.deepEqual(tabs(profile('Student', 'Advising')), ['home', 'weeklySchedule', 'registeredCourses', 'wallet', 'academicHistory', 'schedulingPreferences', 'myExitExams', 'myGraduationPlan', 'financialRecords', 'advisingRequests', 'messages', 'notifications']);
   assert.equal(canAccessPage(profile('Student', 'Normal'), 'wallet'), false);
   assert.equal(canAccessPage(profile('Student', 'Advising'), 'myGraduationPlan'), true);
@@ -53,10 +56,33 @@ test('profiles stay accessible outside the sidebar for every role', () => {
     assert.ok(navigationGroupsFor(account).every(group => group.pages.every(page => page.tab !== 'profile')));
     assert.equal(canAccessPage(account, 'profile'), true);
   }
+  assert.deepEqual(tabs(profile('Advisor')), ['home', 'weeklySchedule', 'advisorAppointments', 'advisingStudents', 'advisorAvailability', 'submittedGraduationPlans', 'advisingRequests', 'notifications']);
   assert.deepEqual(tabs(profile('Advisor')), ['home', 'weeklySchedule', 'advisingStudents', 'submittedGraduationPlans', 'advisingRequests', 'messages', 'announcements', 'notifications']);
   assert.equal(canAccessPage(profile('Advisor'), 'submittedGraduationPlans'), true);
   assert.equal(canAccessPage(profile('Coordinator'), 'submittedGraduationPlans'), true);
   assert.deepEqual(navigationFor(null), []);
+});
+
+test('consultation follow-up is unavailable and the overview is available only to Administrators', () => {
+  for (const account of [profile('Advisor'), profile('Student', 'Advising'), profile('Student', 'Normal'),
+    profile('Coordinator'), profile('Administrator')]) {
+    assert.equal(canAccessPage(account, 'consultationFollowUps'), false);
+    assert.equal(canAccessPage(account, 'consultationOverview'), account.role === 'Administrator');
+  }
+});
+
+test('Advisor availability is available only to Advisors', () => {
+  assert.equal(canAccessPage(profile('Advisor'), 'advisorAvailability'), true);
+  for (const account of [profile('Student', 'Normal'), profile('Student', 'Advising'), profile('Coordinator'), profile('Administrator')]) {
+    assert.equal(canAccessPage(account, 'advisorAvailability'), false);
+  }
+});
+
+test('the appointment policy editor is unavailable to every role', () => {
+  for (const account of [profile('Coordinator'), profile('Administrator'), profile('Advisor'), profile('Student', 'Normal'), profile('Student', 'Advising')]) {
+    assert.equal(canAccessPage(account, 'appointmentPolicies'), false);
+    assert.ok(navigationGroupsFor(account).every(group => group.pages.every(page => page.tab !== 'appointmentPolicies')));
+  }
 });
 
 test('notifications stay available to all accounts through the header without a sidebar entry', () => {

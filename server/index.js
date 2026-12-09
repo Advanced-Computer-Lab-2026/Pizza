@@ -11,6 +11,8 @@ const PaymentTransaction = require('./models/PaymentTransaction');
 const DeferredCharge = require('./models/DeferredCharge');
 const WalletTransaction = require('./models/WalletTransaction');
 const Notification = require('./models/Notification');
+const AppointmentDelivery = require('./models/AppointmentDelivery');
+const { runAppointmentDeliveries, POLL_MS } = require('./services/appointmentDeliveries');
 const AdvisingConversation = require('./models/AdvisingConversation');
 const AdvisingMessage = require('./models/AdvisingMessage');
 const Announcement = require('./models/Announcement');
@@ -34,6 +36,7 @@ async function start() {
         DeferredCharge.init(),
         WalletTransaction.init(),
         Notification.init(),
+        AppointmentDelivery.init()
         // REQ 156: the unique pair and duplicate-message indexes must exist before chat traffic.
         AdvisingConversation.init(),
         AdvisingMessage.init(),
@@ -59,6 +62,17 @@ async function start() {
     await checkAdvisingDeadlines();
     setInterval(checkAdvisingDeadlines, 60 * 60 * 1000);
 
+    let checkingAppointments = false;
+    const checkAppointments = async () => {
+        if (checkingAppointments) return;
+        checkingAppointments = true;
+        try { await runAppointmentDeliveries(); }
+        catch (error) { console.error('Appointment delivery worker failed:', error.name); }
+        finally { checkingAppointments = false; }
+    };
+    // External services run after booking transactions and retry durably.
+    void checkAppointments();
+    setInterval(checkAppointments, POLL_MS);
     let deliveringAnnouncements = false;
     const checkAnnouncements = async () => {
         if (deliveringAnnouncements) return;

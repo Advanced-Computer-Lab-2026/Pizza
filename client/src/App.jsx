@@ -25,6 +25,10 @@ import './theme.css';
 import './portalExperience.css';
 import './StudentDirectory.css';
 import './Notifications.css';
+import AdvisorConsultations from './AdvisorConsultations';
+import StudentConsultationHistory from './StudentConsultationHistory';
+const ConsultationOverview = lazy(() => import('./ConsultationOverview'));
+
 
 const AdvisingRequests = lazy(() => import('./AdvisingRequests'));
 const SubmittedGraduationPlans = lazy(() => import('./SubmittedGraduationPlans'));
@@ -50,6 +54,8 @@ const AcademicTermsView = lazy(() => import('./AcademicTermsView'));
 const CourseCatalogueView = lazy(() => import('./CourseCatalogueView'));
 const AdvisorsView = lazy(() => import('./AdvisorsView'));
 const AdvisingDraftSchedule = lazy(() => import('./AdvisingDraftSchedule'));
+const AdvisorAvailability = lazy(() => import('./AdvisorAvailability'));
+const AdvisorAppointmentBooking = lazy(() => import('./AdvisorAppointmentBooking'));
 const AdvisingChat = lazy(() => import('./AdvisingChat'));
 const AdvisingAnnouncements = lazy(() => import('./AdvisingAnnouncements'));
 const CommunicationOversight = lazy(() => import('./CommunicationOversight'));
@@ -69,6 +75,10 @@ const pageTitles = {
   notifications: 'Notifications', academicTerms: 'Academic terms', courses: 'Course catalogue',
   createOffering: 'Create course offering', offerings: 'Course offerings',
   standardSchedules: 'Standard schedules', advisors: 'Advisor management', students: 'Students',
+  advisorAvailability: 'My availability', appointmentBooking: 'Advisor appointments',
+  advisorAppointments: 'Advisor appointments',
+  consultationHistory: 'Consultation history',
+  consultationOverview: 'Consultation overview'
   messages: 'Messages', announcements: 'Targeted announcements', communicationOversight: 'Communication oversight'
 };
 
@@ -1197,8 +1207,18 @@ function App() {
                         setNotice('');
                       }}
                     /> : tab === 'advisingDraft' && ['Advisor', 'Coordinator'].includes(profile.role) ? (<AdvisingDraftSchedule role={profile.role} draftOwner={profile.id} key={`${profile.id}-${advisingDraftStudentId}`} studentId={advisingDraftStudentId} onError={handleError} onBack={() => { setTab(profile.role === 'Advisor' ? 'advisingStudents' : 'students'); setError(''); setNotice(''); }} />
+
                     ) : tab === 'scheduleActivity' && canAccessPage(profile, tab) ? <RecordsHub key={`${profile.id}-activity`} role={profile.role} initialSection="activity" onBack={() => setTab('home')} />
-                      : tab === 'weeklySchedule' ? <WeeklySchedule key={`${profile.id}-${scheduleStudentId}`}
+                    : tab === 'advisorAvailability' && profile.role === 'Advisor' ? <AdvisorAvailability key={profile.id} /> : tab === 'appointmentBooking' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <AdvisorAppointmentBooking key={profile.id} /> :
+
+                    tab === 'consultationOverview' && canAccessPage(profile, tab) ? <ConsultationOverview key={profile.id} /> :
+                    tab === 'consultationHistory' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <StudentConsultationHistory key={profile.id} onNavigate={navigateWorkspace} /> :
+
+                    tab === 'advisorAppointments' && profile.role === 'Advisor' ? <AdvisorConsultations key={profile.id} /> :
+
+                    tab === 'weeklySchedule' ? <WeeklySchedule key={`${profile.id}-${scheduleStudentId}`}
+
+
                         role={profile.role} studentId={scheduleStudentId} onError={handleError} /> : tab === 'createOffering' ? <CourseOfferingCreate draftOwner={profile.id} onError={handleError} onCancel={() => { setTab('courses'); loadCourses(); }} /> : tab === 'offerings' ? <CourseOfferingsView key={offeringsResetKey} draftOwner={profile.id} onError={handleError} /> : tab === 'standardSchedules' ? <ScheduleTemplatesView draftOwner={profile.id} onError={handleError} /> : tab === 'home' ? <WorkspaceOverview
                           profile={profile} onNavigate={navigateWorkspace} unread={unread} scheduleStatus={displayStatus(profile.student?.scheduleStatus)}>
                           {profile.role === 'Coordinator' && <Suspense fallback={<LoadingIndicator label="Loading pending work" variant="page" />}>

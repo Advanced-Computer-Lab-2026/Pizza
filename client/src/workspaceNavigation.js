@@ -7,9 +7,14 @@ const pages = [
   { tab: 'wallet', label: 'Finances', icon: 'wallet', advisingOnly: true },
   { tab: 'academicHistory', label: 'Academic History', icon: 'book', advisingOnly: true },
   { tab: 'schedulingPreferences', label: 'Scheduling preferences', icon: 'clock', advisingOnly: true },
+  { tab: 'appointmentBooking', label: 'Advisor appointments', icon: 'calendar', advisingOnly: true },
+  { tab: 'consultationHistory', label: 'Consultation history', icon: 'clock', advisingOnly: true },
+  { tab: 'advisorAppointments', label: 'Advisor appointments', icon: 'calendar', roles: ['Advisor'] },
+  { tab: 'consultationOverview', label: 'Consultation overview', icon: 'grid', roles: ['Administrator'] },
   { tab: 'myExitExams', label: 'My exit-exam requests', icon: 'book', advisingOnly: true },
   { tab: 'myGraduationPlan', label: 'My graduation plan', icon: 'book', advisingOnly: true },
   { tab: 'advisingStudents', label: 'Advising students', icon: 'people', roles: ['Advisor'] },
+  { tab: 'advisorAvailability', label: 'My availability', icon: 'clock', roles: ['Advisor'] },
   { tab: 'submittedGraduationPlans', label: 'Graduation plans', icon: 'book', roles: ['Advisor', 'Coordinator'] },
   { tab: 'students', label: 'Students', icon: 'people', roles: staff },
   { tab: 'financialRecords', label: 'Records', studentLabel: 'My extra-hours financial history', icon: 'clock', roles: staff, includeAdvising: true },
@@ -56,6 +61,7 @@ export function canAccessPage(profile, tab) {
 
 const navigationGroups = [
   ['Workspace', ['home']],
+  ['Scheduling', ['weeklySchedule','registeredCourses','swaps','schedulingPreferences','appointmentBooking','consultationHistory','advisorAppointments','consultationOverview','advisorAvailability','standardSchedules','scheduleActivity']],
   ['Scheduling', ['weeklySchedule', 'registeredCourses', 'swaps', 'schedulingPreferences', 'standardSchedules', 'qualityPolicies', 'scheduleActivity']],
   ['Advising & records', ['students', 'advisingStudents', 'advisingRequests', 'myExitExams', 'myGraduationPlan', 'academicHistory', 'wallet', 'financialRecords']],
   ['Communication', ['messages', 'announcements', 'communicationOversight']],

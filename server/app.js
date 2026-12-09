@@ -1778,6 +1778,9 @@ app.post(
   app.use('/api/my-schedule-quality', authenticated, authorize(['Student']), require('./routes/studentScheduleQuality'));
   app.use('/api/quality-reviews', authenticated, authorize(['Coordinator', 'Advisor']), require('./routes/qualityReviews'));
   app.use('/api/scheduling-preferences', authenticated, authorize(['Student']), schedulingPreferenceRoutes);
+  app.use('/api/advisor-availability', authenticated, authorize(['Advisor']), require('./routes/advisorAvailability'));
+  app.use('/api/appointments',authenticated,authorize(['Student', 'Advisor']),require('./routes/appointments'));
+  app.get('/api/consultations/overview', authenticated, authorize(['Administrator']), require('./routes/consultations'));
   app.use('/api/graduation-plans', authenticated, authorize(['Advisor']), require('./routes/graduationPlans'));
   // Submitted-plan review is separate so Coordinator access cannot reach private-draft routes.
   app.use('/api/submitted-graduation-plans', authenticated, authorize(['Advisor', 'Coordinator']), require('./routes/submittedGraduationPlans'));

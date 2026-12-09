@@ -12,6 +12,7 @@ A role-based web application for managing academic schedules and advising workfl
 - [Features](#features)
 - [Code examples](#code-examples)
 - [Installation and configuration](#installation-and-configuration)
+- [Local email testing for teammates](#local-email-testing-for-teammates)
 - [How to use](#how-to-use)
 - [API reference](#api-reference)
 - [Tests](#tests)
@@ -221,6 +222,106 @@ For automatic server restarts during development, run `npm run dev:watch` from `
 - **Google Calendar:** Configure `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, `GOOGLE_TOKEN_ENCRYPTION_KEY` and, if needed, `GOOGLE_TIME_ZONE` in `server/.env`. Use the setup instructions in [`docs/requirement-116.md`](docs/requirement-116.md).
 - **Stripe Checkout:** Set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` using Stripe **test-mode** credentials. See [`docs/requirements-90-94.md`](docs/requirements-90-94.md).
 - **Email:** Configure the mail settings expected by the server's email services when using email features.
+
+## Local email testing for teammates
+
+Every teammate can test emails in a browser at [http://localhost:8025](http://localhost:8025).
+`localhost` means the computer running the app: each teammate starts their own
+inbox and backend. Your local inbox is not automatically shared with other computers.
+No Gmail credentials, Google OAuth setup or Docker installation is needed for this
+email test setup. Calendar synchronization has its own OAuth requirements.
+
+Complete the normal dependency and database setup above first. The commands below
+work in Windows PowerShell, macOS and Linux terminals on x64 or arm64 computers.
+For independent tests, each teammate should use a separate development database
+with the necessary test accounts/data. If you share one database, take turns with
+only one backend running: appointment email jobs are shared, so another running
+backend can process an email into its own inbox instead of yours.
+
+1. **Start the inbox** in a terminal from the project root:
+
+   ```sh
+   cd server
+   npm run mail:inbox
+   ```
+
+   On its first run, this downloads the official Mailpit **v1.34.1** release for your
+   operating system, verifies its pinned SHA-256 digest and extracts it. Internet
+   access to GitHub is needed for this first download. Windows uses the included
+   PowerShell `Expand-Archive` command; macOS/Linux use `tar`.
+   Later runs reuse the downloaded tool. Keep this terminal open. If an inbox is
+   already running locally, the command reports its URL and exits successfully.
+
+2. **Start the backend in local email mode** in a second terminal from the project root:
+
+   ```sh
+   cd server
+   npm run dev:mail
+   ```
+
+   Stop any existing backend on port 5000 before running this command. Use
+   `dev:mail` in place of `dev` for this test session. It checks the inbox, loads
+   your existing `server/.env` and overrides SMTP settings for this process only:
+   local host `127.0.0.1`, SMTP port `1025`, no SMTP authentication or TLS, and
+   sender `advising@guc.edu.eg`. It does not rewrite `.env`, change account emails,
+   seed the database or require shared email passwords. All application emails
+   handled by this backend session are captured locally.
+
+3. **Start the frontend** in a third terminal from the project root:
+
+   ```sh
+   cd client
+   npm run dev
+   ```
+
+4. Open both the [website](http://localhost:5173) and the
+   [test inbox](http://localhost:8025). Sign into the website with an existing test
+   account. Fake student addresses, such as Layla's, work as test recipients:
+   emails appear in the local inbox and are not delivered to an external mailbox.
+   Open an email to inspect its recipient, subject, text and appointment time.
+
+### Appointment confirmation, rescheduling and reminder checks
+
+- Book an appointment. Check the in-app notification and its confirmation email
+  in the test inbox. Email work is checked every 30 seconds.
+- Select **Reschedule**, choose a replacement slot and select **Confirm reschedule**.
+  Check for **GUC Advising — Appointment rescheduled**, containing the new time.
+  Selecting the first Reschedule button only opens the replacement form.
+- Cancel or reschedule a booking at least 30 minutes before it starts and check
+  the corresponding in-app notification and email. Any replacement slot also
+  requires at least 30 minutes of booking notice.
+- To test a reminder, have the Advisor open a window and book a slot at least
+  30 minutes ahead. Keep the backend running until five minutes before the
+  appointment. Check the notification bell and inbox, allowing up to 60 seconds
+  for processing and UI polling.
+- Cancelled and rescheduled original bookings stop generating reminders.
+  A replacement booking has its own reminder time.
+
+### Health check, stopping and troubleshooting
+
+From `server/`, run:
+
+```sh
+npm run mail:check
+```
+
+This checks both the inbox web service and SMTP without sending an email.
+If it fails, start `mail:inbox` first and make sure ports **8025** (web inbox) and
+**1025** (SMTP) are free. If the first download is blocked, allow access to the
+official GitHub release URL printed by the script and retry.
+If emails do not appear, confirm that the backend was started with **`dev:mail`**,
+that the intended action completed, and that you allowed time for the worker.
+An earlier failed email delivery may wait up to five minutes before retrying.
+
+Use **Ctrl+C** in the running inbox and backend terminals to stop them. Later,
+start the backend with the normal **`npm run dev`** command to use the saved SMTP
+configuration again. Downloaded binaries and messages from inboxes launched by
+this script are kept under `server/.cache/mailpit/`, which is ignored by Git;
+messages persist across inbox restarts. Each teammate has their own copy. Capture
+testing verifies generated emails and SMTP handoff; delivery to real external
+inboxes is a separate test.
+
+Mailpit source, supported releases and license: [official Mailpit repository](https://github.com/axllent/mailpit).
 
 ## How to use
 

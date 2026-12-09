@@ -27,6 +27,9 @@ const StudentProfileSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User'
   },
+  // Booking writes this in its transaction so a simultaneous advisor
+  // reassignment conflicts and the booking retries against the new assignment.
+  appointmentBookingRevision: { type: Number, default: 0, min: 0, select: false },
   advisingReasons: [{
     type: String,
     enum: ['Probation', 'MultipleFailures', 'UnattendedCourses', 'UndeclaredMajor', 'Transfer']
