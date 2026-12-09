@@ -64,14 +64,14 @@ export function canAccessPage(profile, tab) {
 
 const navigationGroups = [
   ['Workspace', ['home']],
-  ['Scheduling', ['weeklySchedule', 'registeredCourses', 'myExaminations', 'swaps', 'schedulingPreferences', 'standardSchedules', 'examPreparation', 'scheduleActivity']],
-  ['Advising & records', ['students', 'advisingStudents', 'advisingRequests', 'myExitExams', 'myGraduationPlan', 'academicHistory', 'wallet', 'financialRecords']],
-  ['Administration', ['academicTerms', 'examPeriods', 'courses', 'advisors']]
-  ['Scheduling', ['weeklySchedule','registeredCourses','swaps','schedulingPreferences','appointmentBooking','consultationHistory','advisorAppointments','consultationOverview','advisorAvailability','standardSchedules','scheduleActivity']],
-  ['Scheduling', ['weeklySchedule', 'registeredCourses', 'swaps', 'schedulingPreferences', 'standardSchedules', 'qualityPolicies', 'scheduleActivity']],
+  ['Scheduling', [
+    'weeklySchedule', 'registeredCourses', 'myExaminations', 'swaps', 'schedulingPreferences', 'appointmentBooking',
+    'consultationHistory', 'advisorAppointments', 'consultationOverview', 'advisorAvailability', 'standardSchedules',
+    'examPreparation', 'qualityPolicies', 'scheduleActivity'
+  ]],
   ['Advising & records', ['students', 'advisingStudents', 'advisingRequests', 'myExitExams', 'myGraduationPlan', 'academicHistory', 'wallet', 'financialRecords']],
   ['Communication', ['messages', 'announcements', 'communicationOversight']],
-  ['Administration', ['academicTerms', 'courses', 'advisors']]
+  ['Administration', ['academicTerms', 'examPeriods', 'courses', 'advisors']]
 ];
 
 export function navigationGroupsFor(profile) {

@@ -38,7 +38,7 @@ async function start() {
         DeferredCharge.init(),
         WalletTransaction.init(),
         Notification.init(),
-        ExamScheduleRevision.init()
+        ExamScheduleRevision.init(),
         AppointmentDelivery.init(),
         // REQ 156: the unique pair and duplicate-message indexes must exist before chat traffic.
         AdvisingConversation.init(),
