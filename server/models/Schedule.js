@@ -71,9 +71,17 @@ const ScheduleSchema = new mongoose.Schema({
   // A saved season indicates the student is taking the bachelor project.
   bachelorSeason: { type: String, enum: ['Winter', 'Spring'] },
   reopenReason: String,
+  aiDraftFingerprint: String,
   lastUpdatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
 }, { timestamps: true });
 
 ScheduleSchema.index({ student: 1, term: 1 }, { unique: true });
+
+ScheduleSchema.pre('save', async function () {
+  if (this.aiDraftFingerprint && (this.isModified('courses') || this.isModified('bachelorSeason'))) {
+    const { markAiDraftModified } = require('../services/aiDraftAudit');
+    await markAiDraftModified(this, this.$session());
+  }
+});
 
 module.exports = mongoose.model('Schedule', ScheduleSchema);

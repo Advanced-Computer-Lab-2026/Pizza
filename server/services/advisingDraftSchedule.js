@@ -4,6 +4,8 @@ const CourseOffering = require('../models/CourseOffering');
 const StudentProfile = require('../models/StudentProfile');
 const Schedule = require('../models/Schedule');
 const ScheduleActivity = require('../models/ScheduleActivity');
+const { draftFingerprint, recordAiDraftApplication, markAiDraftModified } = require('./aiDraftAudit');
+const { timetableFingerprint } = require('./aiDraftCandidates');
 
 const { OfferingError } = require('./courseOfferings');
 const transaction = require('./transactions');
@@ -128,7 +130,7 @@ function rejectIssue(message, status = 409) {
 
 async function inspectCourses({
   student, term, draftCourses, rules, session, previous = [],
-  requireComplete = false, report = rejectIssue
+  requireComplete = false, report = rejectIssue, availableOfferings
 }) {
   const courseIds = new Set();
   const offeringIds = new Set();
@@ -147,9 +149,9 @@ async function inspectCourses({
     if (offeringId) offeringIds.add(offeringId);
   }
 
-  const offerings = offeringIds.size
+  const offerings = availableOfferings ?? (offeringIds.size
     ? await CourseOffering.find({ _id: { $in: [...offeringIds] } }).session(session).lean()
-    : [];
+    : []);
   const courseMap = new Map(rules.catalogue.map(course => [idOf(course), course]));
   const offeringMap = new Map(offerings.map(offering => [idOf(offering), offering]));
   const passed = new Set(rules.passed);
@@ -251,17 +253,18 @@ async function inspectCourses({
   return result;
 }
 
-async function collectValidation({ student, term, schedule, courses, bachelorSeason, session }) {
-  const rules = await loadRules(student, term, schedule, session);
+async function collectValidation({ student, term, schedule, courses, bachelorSeason, session, rules, availableOfferings }) {
+  rules ??= await loadRules(student, term, schedule, session);
+  const previous = schedule?.courses || [];
   const issues = new Set();
   const report = message => issues.add(message);
   const entries = await inspectCourses({
-    student, term, draftCourses: courses, rules, session,
-    previous: schedule?.courses || [], requireComplete: true, report
+    student, term, draftCourses: courses, rules, session, availableOfferings,
+    previous, requireComplete: true, report
   });
   if (!courses.length && !bachelorSeason) report('No courses have been selected.');
   const uniqueCourses = [...new Map(entries.map(entry => [idOf(entry.course), entry])).values()];
-  checkSelectionRules({ rules, entries: uniqueCourses, bachelorSeason, requireComplete: true, report });
+  checkSelectionRules({ rules, entries: uniqueCourses, previous, bachelorSeason, requireComplete: true, report });
   return { issues: [...issues], requiredCourses: rules.mandatory, requests: rules.requests };
 }
 
@@ -420,13 +423,22 @@ async function saveScheduleTransition({ student, schedule, session }, actor, act
 async function saveAdvisingDraft({
   studentId,
   userId,
-  body
+  body,
+  aiSelection
 }) {
   if (!validId(studentId)) {
     throw new OfferingError('Invalid student ID.');
   }
 
   const input = validateBody(body);
+  let editedAiOption = false;
+  if (aiSelection) {
+    input.courses.forEach((entry, index) => validateCourseEntry(entry, index, false));
+    editedAiOption = draftFingerprint(input) !== draftFingerprint({
+      courses: aiSelection.option.courses, bachelorSeason: aiSelection.run.bachelorSeason
+    });
+  }
+  const applyingOriginal = Boolean(aiSelection && !editedAiOption);
 
   const result = await transaction(async session => {
     const student = await StudentProfile.findById(studentId)
@@ -443,7 +455,7 @@ async function saveAdvisingDraft({
       );
     }
 
-    const term = await currentTerm.getCurrentTerm();
+    const term = await currentTerm.getCurrentTerm(session);
 
     if (!term) {
       throw new OfferingError(
@@ -459,6 +471,11 @@ async function saveAdvisingDraft({
       student: student._id,
       term: term._id
     }).session(session);
+
+    if (aiSelection && (idOf(term) !== idOf(aiSelection.run.term) ||
+      idOf(schedule) !== idOf(aiSelection.run.schedule) || aiSelection.run.expiresAt <= new Date())) {
+      rejectIssue('This AI preview is outdated. Generate new options before applying.');
+    }
 
     if (schedule) {
       if (schedule.scheduleType !== 'Advising') {
@@ -493,11 +510,22 @@ async function saveAdvisingDraft({
     }
 
     const rules = await loadRules(student, term, schedule, session);
+    const availableOfferings = applyingOriginal ? await CourseOffering.find({
+      _id: { $in: input.courses.map(entry => entry.offering) }
+    }).session(session).lean() : undefined;
     let scheduleCourses = await inspectCourses({
-      student, term, draftCourses: input.courses, rules, session
+      student, term, draftCourses: input.courses, rules, session, previous: schedule?.courses || [],
+      requireComplete: applyingOriginal, availableOfferings
     });
+    if (applyingOriginal) {
+      if (!scheduleCourses.length && !input.bachelorSeason) rejectIssue('No courses have been selected.');
+      if (timetableFingerprint(availableOfferings, input.courses) !== aiSelection.option.timetable) {
+        rejectIssue('A meeting group changed after the preview. Generate new options before applying.');
+      }
+    }
     scheduleCourses = applySelectionRules({
-      rules, entries: scheduleCourses, previous: schedule?.courses || [], bachelorSeason: input.bachelorSeason
+      rules, entries: scheduleCourses, previous: schedule?.courses || [], bachelorSeason: input.bachelorSeason,
+      requireComplete: applyingOriginal
     });
     await draftSeats(schedule?.courses || [], scheduleCourses, session);
 
@@ -528,6 +556,11 @@ async function saveAdvisingDraft({
     }
 
     schedule.bachelorSeason = input.bachelorSeason || undefined;
+    await markAiDraftModified(schedule, session);
+    if (aiSelection) {
+      await recordAiDraftApplication({ schedule, student, aiSelection: { ...aiSelection, termCode: term.termCode },
+        edited: editedAiOption, session });
+    }
     await schedule.save({ session });
 
     return schedule;
@@ -540,6 +573,7 @@ async function saveAdvisingDraft({
 
 module.exports = {
   saveAdvisingDraft,
+  collectValidation,
   validateAdvisingDraft,
   markDraftReady,
   canProcessSchedule,

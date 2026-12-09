@@ -217,6 +217,8 @@ For automatic server restarts during development, run `npm run dev:watch` from `
 
 ### Optional integrations
 
+- **AI draft optimizer:** Start Ollama on the server machine and run `ollama pull qwen3:4b`. The default Ollama URL and model work locally without an API key. Override `OLLAMA_BASE_URL` or `OLLAMA_DRAFT_MODEL` in `server/.env` if needed. In an editable advising draft, use **Generate AI draft** to compare options, enter a refinement, or apply a choice. Coordinators can view **Records → AI draft audit trail**. The time-saved estimate uses `AI_DRAFT_MANUAL_BASELINE_SECONDS` (default 300 seconds) minus the elapsed time from first generation to apply, with a minimum of zero.
+
 - **Google Calendar:** Configure `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, `GOOGLE_TOKEN_ENCRYPTION_KEY` and, if needed, `GOOGLE_TIME_ZONE` in `server/.env`. Use the setup instructions in [`docs/requirement-116.md`](docs/requirement-116.md).
 - **Stripe Checkout:** Set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` using Stripe **test-mode** credentials. See [`docs/requirements-90-94.md`](docs/requirements-90-94.md).
 - **Email:** Configure the mail settings expected by the server's email services when using email features.

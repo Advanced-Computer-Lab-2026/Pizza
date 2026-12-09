@@ -33,6 +33,10 @@ const paths = {
   filter: <path d="M3 5h18l-7 8v6l-4 2v-8L3 5Z"/>,
   inbox: <><path d="M4 13V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v7"/><path d="M4 13h4.5l1.5 2.5h4L15.5 13H20v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-5Z"/></>,
   save: <><path d="M4 3h14l3 3v15H3V3h1Zm3 0v7h10V3M7 21v-7h10v7"/></>,
+  chat: <><path d="M4 5h16v11H9l-5 4V5Z"/><path d="M8 9.5h8M8 12.5h5"/></>,
+  paperclip: <path d="m20 11.5-8.2 8.2a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/>,
+  send: <path d="M21 3 10 14M21 3l-7 18-4-7-7-4 18-7Z"/>,
+  file: <><path d="M14 3H6v18h12V7l-4-4Z"/><path d="M14 3v4h4M9 13h6M9 17h6"/></>,
 };
 
 export default function Icon({ name, size = 17, className = '' }) {
