@@ -9,7 +9,7 @@ const term = { id: id(1), termCode: 'W2026', season: 'Winter', year: 2026 };
 const period = { id: id(2), term, type: 'Midterm', startDate: '2027-01-10', endDate: '2027-01-21', defaultDuration: 120, version: 1 };
 const courses = [0, 1, 2, 3].map(index => ({ id: id(index + 10), courseCode: `CSEN${100 + index}`, title: `Examination course ${index + 1}` }));
 const exam = (index, date = '2027-01-10', startTime = '09:00', endTime = '11:00') => ({ courseId: courses[index].id,
-  courseCode: courses[index].courseCode, title: courses[index].title, date, startTime, endTime, duration: 120, location: '' });
+  courseCode: courses[index].courseCode, title: courses[index].title, date, startTime, endTime, duration: 120 });
 
 async function main() {
   const browser = await chromium.launch({ headless: true, channel: process.env.PLAYWRIGHT_CHANNEL || 'chrome' });
@@ -57,11 +57,16 @@ async function main() {
     });
     await page.goto((process.env.TEST_BASE_URL || 'http://127.0.0.1:5189') + '/?page=examPreparation');
     const screen = page.getByRole('region', { name: 'Examination preparation', exact: true });
-    await screen.getByRole('tab', { name: 'Candidate timetables', exact: true }).click();
+    const steps = screen.getByRole('navigation', { name: 'Exam preparation steps' });
+    const choose = steps.getByRole('button', { name: 'Choose a draft', exact: true });
+    await choose.click();
     const panel = screen.getByRole('region', { name: 'Candidate timetables', exact: true });
     const comparison = panel.locator('.exam-candidate-comparison');
     const table = panel.getByRole('table', { name: 'Candidate scheduling metrics', exact: true });
-    const reload = panel.getByRole('button', { name: 'Reload candidates', exact: true });
+    async function reload() {
+      await steps.getByRole('button', { name: 'AI priorities', exact: true }).click();
+      await choose.click();
+    }
     async function openComparison() {
       await comparison.waitFor();
       if (await comparison.getAttribute('open') === null) await comparison.locator('summary').first().click();
@@ -76,7 +81,7 @@ async function main() {
     assert.deepEqual(await cells('Exam days'), ['2', '3', '1']);
     const spacing = table.getByRole('button', { name: /^Preparation gaps/ });
     await spacing.focus(); await spacing.press('Enter');
-    await panel.getByRole('heading', { name: 'Preparation gaps · Draft preview', exact: true }).waitFor();
+    await panel.getByRole('heading', { name: 'Preparation gaps preview', exact: true }).waitFor();
     assert.equal(await spacing.getAttribute('aria-pressed'), 'true');
     await comparison.getByText('How these metrics are calculated', { exact: true }).click();
     await comparison.getByText(METRIC_DEFINITIONS.studentClashes, { exact: true }).waitFor();
@@ -91,24 +96,24 @@ async function main() {
     await comparison.screenshot({ path: path.join(output, 'mobile-comparison.png'), animations: 'disabled' });
     await page.setViewportSize({ width: 1440, height: 1000 });
     state.extraStudents = 2;
-    await reload.click(); await openComparison();
+    await reload(); await openComparison();
     assert.deepEqual(await cells('Student-course-pair clashes'), ['7', '0', '0']);
     assert.deepEqual(await cells('Distinct affected students'), ['5', '0', '0']);
-    await panel.getByRole('status').filter({ hasText: 'recalculated using current confirmed registrations' }).waitFor();
+    await panel.getByRole('status').filter({ hasText: 'Generate fresh candidates' }).waitFor();
     state.extraStudents = 0; state.emptyRegistrations = true;
-    await reload.click(); await openComparison();
+    await reload(); await openComparison();
     assert.deepEqual(await cells('Average preparation gap'), ['N/A', 'N/A', 'N/A']);
     assert.deepEqual(await cells('Student-course-pair clashes'), ['0', '0', '0']);
     assert.deepEqual(await cells('Scheduled / required courses'), ['4/4', '4/4', '2/4']);
     state.emptyRegistrations = false; state.invalid = true;
-    await reload.click(); await openComparison();
+    await reload(); await openComparison();
     assert.deepEqual(await cells('Student-course-pair clashes'), ['Unavailable', '0', '0']);
     assert.deepEqual(await cells('Average preparation gap'), ['Unavailable', '1.42 days', '0 days']);
     await table.getByRole('button', { name: /^Balanced/ }).click();
-    await panel.getByRole('alert').filter({ hasText: 'Metrics unavailable:' }).waitFor();
+    await panel.getByRole('alert').filter({ hasText: 'Metrics unavailable.' }).waitFor();
     assert.equal(await panel.getByRole('list', { name: 'Scheduled examinations', exact: true }).count(), 0);
     state.noCandidates = true;
-    await reload.click(); await panel.getByRole('heading', { name: 'No candidate timetables yet', exact: true }).waitFor();
+    await reload(); await panel.getByText('Generate timetables from your scheduling priorities.', { exact: true }).waitFor();
     assert.equal(await table.count(), 0); assert.equal(state.writes, 0, 'comparison and selection are read-only');
     assert.deepEqual(errors, []);
     console.log('Candidate comparison UI passed: backend values, three alternatives, definitions, keyboard selection, current-data reload, N/A vs zero, unavailable metrics, empty state and responsive comparison without horizontal scrolling.');

@@ -2,7 +2,6 @@ const mongoose = require('mongoose');
 const candidateSchema = require('./ExamSchedule').schema;
 const entries = candidateSchema.path('entries').schema.clone();
 entries.path('duration', { type: Number, required: true, min: 1, max: 1439, validate: Number.isSafeInteger });
-entries.path('location', { type: String, default: '', maxlength: 120 });
 const ref = name => ({ type: mongoose.Schema.Types.ObjectId, ref: name, required: true });
 
 // Selected review drafts and immutable publication snapshots are separate records.

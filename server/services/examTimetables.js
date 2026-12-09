@@ -12,7 +12,7 @@ const fail = (status, message, errors) => Object.assign(new Error(message), { st
 const id = value => value ? String(value._id || value) : null;
 const plain = value => value?.toObject ? value.toObject() : value;
 const entriesOf = row => row.entries.map(entry => ({ courseId: String(entry.courseId), courseCode: entry.courseCode,
-  title: entry.title, date: entry.date, startTime: entry.startTime, endTime: entry.endTime, duration: entry.duration, location: entry.location || '' }));
+  title: entry.title, date: entry.date, startTime: entry.startTime, endTime: entry.endTime, duration: entry.duration }));
 const versions = ['expectedPeriodVersion', 'expectedDraftId', 'expectedDraftVersion', 'expectedPublicationRevision'];
 
 function assertBody(body, extra = []) {
@@ -116,15 +116,14 @@ async function revisePublished(periodId, body, actor) {
 function normalizedEntry(data, courseId, entry) {
   const course = data.courses.find(course => course.id === courseId);
   if (!course) throw fail(400, 'Choose an eligible examination course.');
-  const fields = ['date', 'startTime', 'duration', 'location'];
+  const fields = ['date', 'startTime', 'duration'];
   if (!entry || typeof entry !== 'object' || Array.isArray(entry) || Object.keys(entry).some(key => !fields.includes(key)) ||
       typeof entry.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(entry.date) ||
       typeof entry.startTime !== 'string' || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(entry.startTime) ||
-      !Number.isSafeInteger(entry.duration) || entry.duration < 1 || entry.duration > 1439 ||
-      typeof entry.location !== 'string' || entry.location.length > 120 || /[\u0000-\u001f]/.test(entry.location)) throw fail(400, 'Enter a date, start time, positive whole-minute duration and a location of up to 120 characters.');
+      !Number.isSafeInteger(entry.duration) || entry.duration < 1 || entry.duration > 1439) throw fail(400, 'Enter a date, start time and positive whole-minute duration.');
   const [hour, minute] = entry.startTime.split(':').map(Number), end = hour * 60 + minute + entry.duration;
   if (end >= 1440) throw fail(400, 'An examination must finish on the same calendar day.');
-  return { courseId, courseCode: course.courseCode, title: course.title, ...entry, location: entry.location.trim(),
+  return { courseId, courseCode: course.courseCode, title: course.title, ...entry,
     endTime: `${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}` };
 }
 
@@ -168,7 +167,7 @@ async function publish(periodId, body, actor) {
     if (!validation.canPublish) throw fail(422, 'Publication blocked. Resolve every validation issue first.', validation.issues);
     const publicationRevision = (period.examPublicationRevision || 0) + 1;
     const snapshot = plain(draft); delete snapshot._id; delete snapshot.__v; delete snapshot.createdAt; delete snapshot.updatedAt;
-    const [published] = await Revision.create([{ ...snapshot, status: 'Published', examType: period.type, publicationRevision, validation,
+    const [published] = await Revision.create([{ ...snapshot, entries: entriesOf(draft), status: 'Published', examType: period.type, publicationRevision, validation,
       registrationFingerprints: registrationFingerprints(data), configurationFingerprint: configurationFingerprint(data),
       registrationAudience: publicationNotifications.registrationAudience(data.registrations),
       publishedAt: new Date(), publishedBy: actor._id, updatedBy: actor._id }], { session });

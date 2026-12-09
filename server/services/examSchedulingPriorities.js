@@ -3,7 +3,7 @@ const mongoose = require('mongoose');
 const ExamPeriod = require('../models/ExamPeriod');
 const preparation = require('./examPreparation');
 const { interpretLocally } = require('./ollamaExamPriorities');
-const { MODEL, FIELDS, BALANCED, MANDATORY, validateChoices, softWeights } = require('./examPriorityRules');
+const { MODEL, FIELDS, MANDATORY, validateChoices, softWeights } = require('./examPriorityRules');
 const inFlight = new Set();
 const fail = (status, message) => Object.assign(new Error(message), { status });
 
@@ -30,30 +30,22 @@ function contextSummary(data) {
     mandatoryConstraints: { ...MANDATORY } };
 }
 
-function inputBody(body, ai) {
-  const common = ['instructions', 'expectedRevision', 'expectedPeriodVersion'];
-  const mode = ai ? 'AI' : body?.mode;
-  const allowed = ai ? common : [...common, 'mode', ...(mode === 'Manual' ? FIELDS : [])];
+function inputBody(body) {
+  const allowed = ['instructions', 'expectedRevision', 'expectedPeriodVersion'];
   if (!body || typeof body !== 'object' || Array.isArray(body) ||
       Object.keys(body).some(field => !allowed.includes(field)) ||
-      (!ai && !['Manual', 'Fallback'].includes(mode)) ||
       !Number.isSafeInteger(body.expectedRevision) || body.expectedRevision < 0 ||
       !Number.isSafeInteger(body.expectedPeriodVersion) || body.expectedPeriodVersion < 0) {
     throw fail(400, 'Provide scheduling preferences and the saved period and priority versions.');
   }
-  const instructions = body.instructions === undefined && !ai ? '' : body.instructions;
-  if (typeof instructions !== 'string' || instructions.trim().length > 1000 || (ai && !instructions.trim())) {
+  const { instructions } = body;
+  if (typeof instructions !== 'string' || instructions.trim().length > 1000 || !instructions.trim()) {
     throw fail(400, 'Enter scheduling preferences using 1 to 1000 characters.');
   }
   if (/[^\s@]+@[^\s@]+|\b\d{2}-\d{5}\b|\b[a-f\d]{24}\b|\b\d{8,}\b/i.test(instructions)) {
     throw fail(400, 'Use general scheduling preferences without student IDs or contact details.');
   }
-  let choices;
-  if (!ai) {
-    try { choices = mode === 'Fallback' ? { ...BALANCED } : validateChoices(Object.fromEntries(FIELDS.map(field => [field, body[field]]))); }
-    catch { throw fail(400, 'Choose an allowed strategy and Low, Medium or High for each priority.'); }
-  }
-  return { ...body, instructions: instructions.trim(), mode, choices };
+  return { ...body, instructions: instructions.trim() };
 }
 
 function assertVersions(data, body) {
@@ -64,10 +56,10 @@ function assertVersions(data, body) {
 }
 
 async function persist(periodId, body, data, choices, actor, metadata) {
-  const settings = { ...validateChoices(choices), instructions: body.instructions, mode: body.mode,
-    model: body.mode === 'AI' ? MODEL : null, weights: softWeights(choices), weightsVersion: 1,
+  const settings = { ...validateChoices(choices), instructions: body.instructions, mode: 'AI',
+    model: MODEL, weights: softWeights(choices), weightsVersion: 1,
     revision: body.expectedRevision + 1, periodVersion: body.expectedPeriodVersion + 1, datasetFingerprint: fingerprint(data),
-    interpretedAt: new Date(), interpretedBy: actor._id, attempts: metadata?.attempts || 0 };
+    interpretedAt: new Date(), interpretedBy: actor._id, attempts: metadata.attempts };
   const filter = { _id: periodId, __v: body.expectedPeriodVersion,
     ...(body.expectedRevision ? { 'schedulingPriorities.revision': body.expectedRevision }
       : { $or: [{ schedulingPriorities: { $exists: false } }, { schedulingPriorities: null }] }) };
@@ -76,13 +68,13 @@ async function persist(periodId, body, data, choices, actor, metadata) {
   if (!period) throw fail(409, 'The examination period or saved priorities changed. Reload priorities before continuing.');
   return { periodVersion: period.__v, revision: settings.revision, settings: settingsSummary(settings), courseCount: data.totals.courses,
     isCurrent: true, mandatoryConstraints: { ...MANDATORY },
-    message: body.mode === 'AI' ? 'Local AI scheduling priorities saved.' : body.mode === 'Fallback' ? 'Balanced defaults saved (non-AI).' : 'Manual scheduling priorities saved (non-AI).' };
+    message: 'AI priorities saved.' };
 }
 
 async function getPriorityContext(periodId) { return contextSummary(await preparation.loadExamRegistrationData(periodId)); }
 
 async function interpretPriorities(periodId, body, actor) {
-  const input = inputBody(body, true);
+  const input = inputBody(body);
   if (typeof periodId !== 'string' || !mongoose.isObjectIdOrHexString(periodId)) throw fail(400, 'Invalid examination period ID.');
   const key = periodId.toLowerCase();
   if (inFlight.has(key)) throw fail(409, 'AI interpretation is already running for this examination period.');
@@ -99,11 +91,4 @@ async function interpretPriorities(periodId, body, actor) {
   } finally { inFlight.delete(key); }
 }
 
-async function saveNonAiPriorities(periodId, body, actor) {
-  const input = inputBody(body, false);
-  const data = await preparation.loadExamRegistrationData(periodId);
-  assertVersions(data, input);
-  return persist(periodId, input, data, input.choices, actor);
-}
-
-module.exports = { getPriorityContext, interpretPriorities, saveNonAiPriorities, priorityContext: contextSummary };
+module.exports = { getPriorityContext, interpretPriorities, priorityContext: contextSummary };

@@ -1,6 +1,6 @@
 const express = require('express');
 const { listPreparationPeriods, getExamPreparation } = require('../services/examPreparation');
-const { getPriorityContext, interpretPriorities, saveNonAiPriorities } = require('../services/examSchedulingPriorities');
+const { getPriorityContext, interpretPriorities } = require('../services/examSchedulingPriorities');
 const candidates = require('../services/examCandidateGeneration');
 const timetables = require('../services/examTimetables');
 
@@ -8,7 +8,7 @@ const router = express.Router();
 function respondError(res, error) {
   if (error.name === 'VersionError') return res.status(409).json({ message: 'The draft changed. Reload the timetable before continuing.' });
   if (error.status) return res.status(error.status).json({ message: error.message, errors: error.errors || [],
-    ...(error.canUseNonAi ? { code: error.code, canUseNonAi: true, recovery: error.recovery } : {}) });
+    ...(error.recovery ? { code: error.code, recovery: error.recovery } : {}) });
   console.error('Examination preparation failed:', error.name);
   res.status(500).json({ message: 'The examination preparation request could not be completed. Please try again.' });
 }
@@ -62,16 +62,8 @@ router.post('/:id/candidates/recommendation', async (req, res) => {
   try { res.json(await candidates.recommend(req.params.id, req.body, req.user)); }
   catch (error) { respondError(res, error); }
 });
-router.put('/:id/candidates/selection', async (req, res) => {
-  try { res.json(await candidates.selectNonAi(req.params.id, req.body, req.user)); }
-  catch (error) { respondError(res, error); }
-});
 router.post('/:id/priorities/interpret', async (req, res) => {
   try { res.json(await interpretPriorities(req.params.id, req.body, req.user)); }
-  catch (error) { respondError(res, error); }
-});
-router.put('/:id/priorities', async (req, res) => {
-  try { res.json(await saveNonAiPriorities(req.params.id, req.body, req.user)); }
   catch (error) { respondError(res, error); }
 });
 router.get('/:id', async (req, res) => {

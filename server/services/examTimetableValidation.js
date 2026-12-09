@@ -23,7 +23,6 @@ function validateTimetable(data, entries) {
     const course = idOf(entry.courseId), name = required.get(course)?.courseCode || entry.courseCode || course;
     counts.set(course, (counts.get(course) || 0) + 1);
     if (!required.has(course)) add('UNEXPECTED_COURSE', `${name} is exempt, unpublished or outside this term.`, [course]);
-    if (typeof entry.location !== 'string' || !entry.location.trim()) add('MISSING_LOCATION', `${name} needs a location.`, [course]);
     let exam;
     try { exam = interval(entry, cache); exams.push(exam); }
     catch (error) { add('INVALID_INTERVAL', `${name}: ${error.message}`, [course]); continue; }
@@ -39,15 +38,6 @@ function validateTimetable(data, entries) {
   for (const [course, count] of counts) if (count > 1) add('DUPLICATE_COURSE', `${required.get(course)?.courseCode || course} has ${count} examinations; exactly one is required.`, [course]);
   if (!required.size) add('NO_ELIGIBLE_COURSES', 'No eligible examination courses are available.');
   const sorted = [...exams].sort((a, b) => a.start - b.start);
-  let locationClashes = 0;
-  for (let a = 0; a < sorted.length; a++) for (let b = a + 1; b < sorted.length && sorted[b].start < sorted[a].end; b++) {
-    const first = sorted[a], second = sorted[b];
-    const location = text => String(text || '').trim().replace(/\s+/g, ' ').toLowerCase();
-    if (location(first.location) && location(first.location) === location(second.location) && first.start < second.end) {
-      locationClashes++;
-      add('LOCATION_OVERLAP', `${first.courseCode} and ${second.courseCode} overlap in ${first.location.trim()}.`, [first.courseId, second.courseId]);
-    }
-  }
   // Count all interval clashes, including malformed duplicate-course drafts. No
   // student identifiers are returned in the coordinator validation projection.
   const registrations = new Map();
@@ -76,7 +66,7 @@ function validateTimetable(data, entries) {
   return { canPublish: issues.length === 0, issues, unscheduledCourses, unresolvedClashes: [...pairs.values()],
     metrics: { ...(metrics || {}), requiredCourses: required.size,
       scheduledCourses: [...required.keys()].filter(id => counts.has(id)).length, unscheduledCourses: unscheduledCourses.length,
-      studentClashes, affectedStudents, locationClashes },
+      studentClashes, affectedStudents },
     fingerprint: hash({ configuration: configurationFingerprint(data), registrations: registrationFingerprints(data), entries }),
     checkedAt: new Date().toISOString(), timeZone: TIME_ZONE };
 }

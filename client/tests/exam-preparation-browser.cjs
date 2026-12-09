@@ -64,29 +64,35 @@ async function main() {
     const url = (process.env.TEST_BASE_URL || 'http://127.0.0.1:5189') + '/?page=examPreparation';
     await page.goto(url);
     const screen = page.getByRole('region', { name: 'Examination preparation', exact: true });
-    const courseTab = () => screen.getByRole('tab', { name: /^Courses/ });
-    const pairTab = () => screen.getByRole('tab', { name: /^Shared students/ });
+    const courseTab = () => screen.getByRole('button', { name: /^Courses/ });
+    const registrationSection = screen.locator('.exam-registrations');
+    async function openRegistrations() {
+      await registrationSection.waitFor();
+      if (!await registrationSection.evaluate(node => node.open)) await registrationSection.locator('summary').click();
+    }
+    await openRegistrations();
+    const pairTab = () => screen.getByRole('button', { name: /^Shared students/ });
     const row = code => screen.getByRole('listitem').filter({ hasText: code });
     await row('CSEN100').waitFor();
     assert.equal(await screen.getByRole('listitem').count(), 5);
-    await row('CSEN102').getByText('0 confirmed registrations', { exact: true }).waitFor();
+    await row('CSEN102').getByText('0 confirmed', { exact: true }).waitFor();
     assert.equal(await page.getByRole('button', { name: 'Examination periods', exact: true }).count(), 0);
     await screen.getByRole('button', { name: 'Next', exact: true }).click();
     await row('CSEN106').waitFor();
     await screen.getByRole('searchbox', { name: 'Search examination courses', exact: true }).fill('CSEN102');
     assert.equal(await screen.getByRole('listitem').count(), 1);
-    await row('CSEN102').getByText('0 confirmed registrations', { exact: true }).waitFor();
+    await row('CSEN102').getByText('0 confirmed', { exact: true }).waitFor();
     await screen.getByRole('searchbox', { name: 'Search examination courses', exact: true }).fill('');
     await page.screenshot({ path: path.join(output, 'courses-desktop.png'), animations: 'disabled' });
     await pairTab().click();
-    await row('CSEN100 ↔ CSEN101').getByText('3 shared students', { exact: true }).waitFor();
+    await row('CSEN100 ↔ CSEN101').getByText('3 shared', { exact: true }).waitFor();
     await screen.getByRole('searchbox', { name: 'Search course pairs', exact: true }).fill('CSEN100');
     assert.equal(await screen.getByRole('listitem').count(), 2);
     await screen.getByRole('searchbox', { name: 'Search course pairs', exact: true }).fill('');
     await page.screenshot({ path: path.join(output, 'pairs-desktop.png'), animations: 'disabled' });
     refreshed = true;
     await screen.getByRole('button', { name: 'Refresh registrations', exact: true }).click();
-    await row('CSEN100 ↔ CSEN101').getByText('5 shared students', { exact: true }).waitFor();
+    await row('CSEN100 ↔ CSEN101').getByText('5 shared', { exact: true }).waitFor();
     await page.setViewportSize({ width: 390, height: 844 });
     await page.screenshot({ path: path.join(output, 'mobile.png'), animations: 'disabled' });
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
@@ -97,6 +103,7 @@ async function main() {
     await screen.getByRole('combobox', { name: 'Examination period', exact: true }).selectOption(final.id);
     await finalRequest;
     await screen.getByRole('combobox', { name: 'Academic term', exact: true }).selectOption(otherTerm.id);
+    await openRegistrations();
     await courseTab().click();
     await row('SUMMER101').waitFor();
     const finalResponse = page.waitForResponse(response => new URL(response.url()).pathname.endsWith(final.id));
@@ -105,14 +112,16 @@ async function main() {
     await row('SUMMER101').waitFor();
     assert.equal(await row('FINAL201').count(), 0, 'late responses cannot overwrite the selected term');
     await pairTab().click();
-    await screen.getByRole('heading', { name: 'No courses share students', exact: true }).waitFor();
+    await screen.getByText('No courses share students', { exact: true }).waitFor();
     failSnapshot = true;
     await screen.getByRole('button', { name: 'Refresh registrations', exact: true }).click();
     await screen.getByRole('alert').filter({ hasText: 'administrator must review' }).waitFor();
     assert.equal(await screen.getByRole('listitem').count(), 0);
     failSnapshot = false;
-    await screen.getByRole('button', { name: 'Refresh registrations', exact: true }).click();
-    await screen.getByRole('heading', { name: 'No courses share students', exact: true }).waitFor();
+    await screen.getByRole('button', { name: 'Retry', exact: true }).click();
+    await openRegistrations();
+    await pairTab().click();
+    await screen.getByText('No courses share students', { exact: true }).waitFor();
 
     const before = dataReads;
     role = 'Administrator';
@@ -122,7 +131,7 @@ async function main() {
     assert.equal(dataReads, before);
     role = 'Coordinator'; periods = [];
     await page.goto(url);
-    await screen.getByRole('heading', { name: 'No examination periods available', exact: true }).waitFor();
+    await screen.getByText('Ask an Administrator to configure an examination period.', { exact: true }).waitFor();
     assert.equal(dataReads, before);
     assert.equal(configurationReads, 0);
     assert.deepEqual(writes, []);

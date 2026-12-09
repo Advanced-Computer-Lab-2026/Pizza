@@ -7,7 +7,7 @@ function aggregateContext(data) {
 }
 async function interpretLocally(instructions, data) {
   const result = await requestValidatedJson({ stage: 'priorities', purpose: 'interpretation', schema: OUTPUT_SCHEMA, validate: validateChoices,
-    invalidMessage: 'The local model returned unsupported or malformed priorities after two attempts. Use non-AI priorities or try again.',
+    invalidMessage: 'Ollama returned invalid priorities after two attempts. Try rephrasing your priorities.',
     invalidCode: 'OLLAMA_INVALID_OUTPUT',
     messages: attempt => [{ role: 'system', content:
       'Convert exam scheduling preferences into this JSON schema: ' + JSON.stringify(OUTPUT_SCHEMA) +

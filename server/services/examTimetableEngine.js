@@ -132,7 +132,7 @@ function evaluate(data, slots, result, strategy) {
   const entries = [...placements].map(([courseId, index]) => {
     const slot = slots[index], course = courses.get(courseId);
     return { courseId, courseCode: course.courseCode, title: course.title, date: slot.date,
-      startTime: slot.startTime, endTime: slot.endTime, duration: data.configuration.defaultDuration, location: '' };
+      startTime: slot.startTime, endTime: slot.endTime, duration: data.configuration.defaultDuration };
   }).sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime) || a.courseCode.localeCompare(b.courseCode));
   return { candidateId: strategy, label: LABELS[strategy], strategy, entries,
     ...calculateCandidateMetrics(data, entries),

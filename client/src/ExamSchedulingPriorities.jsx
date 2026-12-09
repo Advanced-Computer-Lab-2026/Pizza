@@ -3,123 +3,96 @@ import { api } from './api';
 import ActionButton from './ui/ActionButton';
 import Icon from './ui/Icon';
 import LoadingIndicator from './ui/LoadingIndicator';
-import { recoveryInfo, recoveryMessage } from './examAiRecovery';
 
-const EMPTY = { instructions: '', strategy: 'balanced', spacing: 'medium', dailyWorkload: 'medium', compactness: 'medium' };
-const STRATEGIES = { balanced: 'Balanced', max_spacing: 'Maximize preparation gaps', compact: 'Compact examination period' };
-const PRIORITIES = { spacing: 'Preparation gaps', dailyWorkload: 'Daily exam workload', compactness: 'Compactness' };
-const label = value => value.charAt(0).toUpperCase() + value.slice(1);
-
-export default function ExamSchedulingPriorities({ periodId, initialDraft, onDraftChange, onError, onGenerateCandidates }) {
-  const [draft, setDraft] = useState(() => initialDraft || { ...EMPTY });
-  const [reload, setReload] = useState(0);
+export default function ExamSchedulingPriorities({
+  periodId, courseCount, initialDraft, onDraftChange, onError, onBusyChange, onGenerated,
+}) {
   const [result, setResult] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const [pendingMode, setPendingMode] = useState('');
+  const [reload, setReload] = useState(0);
+  const [phase, setPhase] = useState('');
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
-  const [recovery, setRecovery] = useState(null);
-  const manualDetails = useRef(null);
-  const hasDraft = useRef(Boolean(initialDraft));
+  const [retry, setRetry] = useState(null);
   const mounted = useRef(false);
-  const key = `${periodId}:${reload}`;
-  const path = '/exam-preparation/' + encodeURIComponent(periodId) + '/priorities';
-  const loading = result?.key !== key;
-  const context = !loading ? result?.data : null;
-  const saved = context?.settings;
-  const disabled = loading || busy || !context || !context.courseCount;
-  const dirty = Boolean(saved && Object.keys(EMPTY).some(field => draft[field] !== saved[field]));
+  const periodPath = '/exam-preparation/' + encodeURIComponent(periodId);
+  const context = result?.reload === reload ? result?.data : null;
+  const loadError = result?.reload === reload ? result?.error : '';
+  const instructions = initialDraft ?? context?.settings?.instructions ?? '';
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   useEffect(() => {
     let active = true;
-    mounted.current = true;
-    api(path).then(data => {
-      if (active) {
-        setResult({ key, data });
-        if (!hasDraft.current) {
-          const next = data.settings ? Object.fromEntries(Object.keys(EMPTY).map(field => [field, data.settings[field]])) : { ...EMPTY };
-          setDraft(next); onDraftChange(periodId, next); hasDraft.current = true;
-        }
-      }
-    }).catch(err => {
-      if (active) { setResult({ key, error: err.message }); if (err.status === 401) onError(err); }
+    api(periodPath + '/priorities').then(data => {
+      if (active) setResult({ reload, data });
+    }).catch(error => {
+      if (active) { setResult({ reload, error: error.message }); if (error.status === 401) onError(error); }
     });
-    return () => { active = false; mounted.current = false; };
-  }, [path, key, periodId, onDraftChange, onError]);
+    return () => { active = false; };
+  }, [periodPath, reload, onError]);
 
-  function change(field, value) {
-    const next = { ...draft, [field]: value };
-    setDraft(next); onDraftChange(periodId, next);
-  }
-
-  async function apply(mode) {
-    if (disabled || (mode === 'AI' && !draft.instructions.trim())) return;
-    setBusy(true); setPendingMode(mode); setError(''); setNotice(''); setRecovery(null);
-    const body = { instructions: draft.instructions, expectedRevision: context.revision, expectedPeriodVersion: context.periodVersion,
-      ...(mode === 'AI' ? {} : { mode }),
-      ...(mode === 'Manual' ? Object.fromEntries(['strategy', ...Object.keys(PRIORITIES)].map(field => [field, draft[field]])) : {}) };
+  async function generate(startFromSaved) {
+    if (phase || !context || !instructions.trim()) return;
+    let priorities = startFromSaved ? retry : null;
+    setError('');
+    setRetry(null);
+    onBusyChange(true);
     try {
-      const response = await api(path + (mode === 'AI' ? '/interpret' : ''), { method: mode === 'AI' ? 'POST' : 'PUT', body, notify: false });
+      if (!priorities) {
+        setPhase('Interpreting your priorities…');
+        priorities = await api(periodPath + '/priorities/interpret', { method: 'POST', notify: false, body: {
+          instructions: instructions.trim(), expectedRevision: context.revision, expectedPeriodVersion: context.periodVersion,
+        } });
+        if (!mounted.current) return;
+        setResult({ reload, data: priorities });
+      }
+      setPhase('Building candidate timetables…');
+      const current = await api(periodPath + '/candidates');
       if (!mounted.current) return;
-      setResult({ key, data: response });
-      const next = Object.fromEntries(Object.keys(EMPTY).map(field => [field, response.settings[field]]));
-      setDraft(next); onDraftChange(periodId, next);
-      setNotice(response.message);
-    } catch (err) {
+      const data = await api(periodPath + '/candidates', { method: 'POST', notify: false, body: {
+        expectedPeriodVersion: priorities.periodVersion, expectedPriorityRevision: priorities.revision,
+        expectedGenerationRevision: current.generationRevision,
+      } });
+      if (mounted.current) onGenerated(data);
+    } catch (error) {
       if (!mounted.current) return;
-      setError(err.message);
-      setRecovery(mode === 'AI' ? recoveryInfo(err, 'priorities') : null);
-      if (err.status === 401) onError(err);
-    } finally { if (mounted.current) setBusy(false); }
+      setError(error.message);
+      if (error.status === 401) onError(error);
+      else if (error.status === 409) setReload(value => value + 1);
+      else if (priorities) setRetry(priorities);
+    } finally {
+      if (mounted.current) setPhase('');
+      onBusyChange(false);
+    }
   }
 
-  return <section className="exam-priority-panel" aria-label="Scheduling priorities" aria-busy={loading || busy}>
-    <header className="exam-priority-heading"><div><h3>Scheduling preferences</h3><p>Describe general priorities for this examination period.</p></div>
-      <ActionButton type="button" className="secondary" disabled={loading || busy} onClick={() => {
-        setError(''); setNotice(''); setRecovery(null); setReload(value => value + 1);
-      }}>Reload priorities</ActionButton></header>
-    {loading && <LoadingIndicator label="Loading saved scheduling priorities" />}
-    {(error || (!loading && result?.error)) && <p className="alert error" role="alert">{error || result.error}</p>}
-    {notice && <p className="alert success" role="status">{notice}</p>}
-    {context && !context.courseCount && <p className="alert" role="status">No examination courses are available. Review the published offerings and exemptions first.</p>}
-    <label htmlFor="exam-ai-instructions">Natural-language preferences</label>
-    <textarea id="exam-ai-instructions" rows="3" maxLength={1000} value={draft.instructions} disabled={Boolean(disabled)}
-      placeholder="Avoid consecutive exam days, spread each student's daily workload, and favor preparation gaps."
-      onChange={event => change('instructions', event.target.value)} />
-    <div className="exam-priority-input-note"><span>Use general preferences without student names, IDs or contact details.</span><span>{draft.instructions.length}/1000</span></div>
-    <div className="exam-priority-actions">
-      <ActionButton type="button" className="primary" icon="check" loading={busy && pendingMode === 'AI'} disabled={Boolean(disabled || !draft.instructions.trim())}
-        onClick={() => apply('AI')}>Interpret with local AI</ActionButton>
-      {recovery && <ActionButton type="button" className="secondary" disabled={Boolean(disabled)} onClick={() => apply('Fallback')}>Use balanced defaults (non-AI)</ActionButton>}
-      {recovery && <ActionButton type="button" className="secondary" disabled={Boolean(disabled)} onClick={() => {
-        manualDetails.current.open = true; manualDetails.current.querySelector('select')?.focus();
-      }}>Choose manual priorities (non-AI)</ActionButton>}
+  const canRetry = retry && retry.settings?.instructions === instructions.trim();
+  return <section className="exam-priorities-panel" aria-label="Scheduling priorities" aria-busy={Boolean(phase)}>
+    <div className="exam-section-heading">
+      <div className="exam-heading-with-icon">
+        <span className="exam-ai-icon"><Icon name="sparkles" size={22} /></span>
+        <h3>Scheduling priorities</h3>
+      </div>
+      <span className="exam-model-label">Qwen3 · 1.7B</span>
     </div>
-    {recovery && <p className="exam-preparation-note" role="status">{recoveryMessage(recovery)}</p>}
-    {busy && <p className="exam-preparation-note" role="status">{pendingMode === 'AI'
-      ? 'Interpreting preferences locally. The model output is validated and may be retried once.' : 'Saving non-AI priorities.'}</p>}
-    <p className="exam-priority-constraints"><Icon name="shield" size={16} /><span>Priorities cannot relax zero student clashes, required-course coverage, exemptions, or configured examination dates and slots.</span></p>
-    {saved && <div className="exam-priority-result" aria-label="Saved scheduling priorities">
-      <div className="exam-priority-result-heading"><h4>Last saved priorities</h4><span className="exam-priority-source">
-        {saved.mode === 'AI' ? `Local AI · ${saved.model}` : saved.mode === 'Fallback' ? 'Balanced defaults · non-AI' : 'Manual · non-AI'}</span></div>
-      <dl><div><dt>Strategy</dt><dd>{STRATEGIES[saved.strategy]}</dd></div>
-        {Object.entries(PRIORITIES).map(([field, title]) => <div key={field}><dt>{title}</dt><dd>{label(saved[field])}</dd></div>)}</dl>
-      {dirty && <p className="exam-preparation-note">Your current edits are not saved. Interpret them with AI or save the manual selections below.</p>}
-      {!context.isCurrent && <p className="alert exam-priority-stale" role="status">Period settings or registrations have changed since these priorities were saved. Interpret or save them again.</p>}
-    </div>}
-    {saved && saved.mode !== 'AI' && context.isCurrent && !dirty && onGenerateCandidates && <ActionButton type="button" className="secondary" disabled={busy}
-      onClick={onGenerateCandidates}>Open candidate generation (non-AI)</ActionButton>}
-    <details className="exam-priority-manual" ref={manualDetails}><summary>Set priorities manually (non-AI)</summary>
-      <p className="exam-preparation-note">Manual selections use fixed scheduling weights. Natural-language text is not interpreted in this mode.</p>
-      <fieldset disabled={Boolean(disabled)}>
-        <label>Strategy<select value={draft.strategy} onChange={event => change('strategy', event.target.value)}>
-          {Object.entries(STRATEGIES).map(([value, title]) => <option key={value} value={value}>{title}</option>)}
-        </select></label>
-        {Object.entries(PRIORITIES).map(([field, title]) => <label key={field}>{title}<select value={draft[field]} onChange={event => change(field, event.target.value)}>
-          {['low', 'medium', 'high'].map(value => <option key={value} value={value}>{label(value)}</option>)}
-        </select></label>)}
-      </fieldset>
-      <ActionButton type="button" className="secondary" loading={busy && pendingMode === 'Manual'} disabled={Boolean(disabled)} onClick={() => apply('Manual')}>Save manual priorities (non-AI)</ActionButton>
-    </details>
+    {loadError && <div className="exam-section-heading"><p className="alert error" role="alert">{loadError}</p>
+      <ActionButton type="button" className="secondary" onClick={() => setReload(value => value + 1)}>Retry</ActionButton></div>}
+    {!context && !loadError && <LoadingIndicator label="Loading scheduling priorities" />}
+    {error && <p className="alert error" role="alert">{error}</p>}
+    {!courseCount && <p className="exam-empty">Publish eligible course offerings to generate a timetable.</p>}
+    {courseCount > 0 && <form className="exam-prompt" onSubmit={event => { event.preventDefault(); void generate(Boolean(canRetry)); }}>
+      <label htmlFor="exam-ai-prompt">What should the timetable prioritize?</label>
+      <textarea id="exam-ai-prompt" aria-label="Natural-language preferences" value={instructions} maxLength={1000} rows={4} disabled={Boolean(phase)}
+        placeholder="Give students more time between exams and avoid multiple exams on the same day."
+        onChange={event => { onDraftChange(event.target.value); setRetry(null); setError(''); }} />
+      <div className="exam-prompt-actions">
+        <ActionButton type="submit" className="primary exam-ai-button" icon="sparkles" disabled={!context || !instructions.trim() || Boolean(phase)} loading={Boolean(phase)}>
+          {phase || (canRetry ? 'Retry generation' : 'Generate timetables')}
+        </ActionButton>
+        {phase && <span className="exam-sr-only" role="status">{phase}</span>}
+      </div>
+    </form>}
   </section>;
 }

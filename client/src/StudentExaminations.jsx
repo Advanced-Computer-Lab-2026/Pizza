@@ -67,8 +67,8 @@ export default function StudentExaminations({ profile, onError }) {
         </div>
         <div className="student-exams-next student-exams-screen" aria-label="Next examination">
           <div><span className="student-exams-eyebrow">{next ? 'Next examination' : active.length ? 'Examination in progress' : 'No upcoming examinations'}</span>
-            {next ? <><h3>{next.courseCode} · {next.title}</h3><p>{examDate(next.date)} · {next.startTime}–{next.endTime} · {next.location}</p></>
-              : active.length ? <><h3>{active[0].courseCode} · {active[0].title}</h3><p>Ends at {active[0].endTime} · {active[0].location}</p></>
+            {next ? <><h3>{next.courseCode} · {next.title}</h3><p>{examDate(next.date)} · {next.startTime}–{next.endTime}</p></>
+              : active.length ? <><h3>{active[0].courseCode} · {active[0].title}</h3><p>Ends at {active[0].endTime}</p></>
                 : <p>All published examination end times in this term have passed.</p>}
             {next && active.length > 0 && <p>{active.length} examination{active.length === 1 ? ' is' : 's are'} currently in progress.</p>}
           </div>
@@ -81,7 +81,7 @@ export default function StudentExaminations({ profile, onError }) {
             <div className="student-exams-course"><span className="student-exams-eyebrow">{entry.type} · Published revision {entry.revision}</span><h3>{entry.courseCode} · {entry.title}</h3>
               <p>{examDate(entry.date)} · {entry.startTime}–{entry.endTime} (Cairo)</p></div>
             <div className="student-exams-entry-details"><span className="student-exams-status">{entry.status}</span>
-              <strong>{entry.location}</strong><span>{entry.duration} minutes</span></div>
+              <span>{entry.duration} minutes</span></div>
             <p className={`student-exams-gap${entry.preparationGapMs < 0 ? ' student-exams-gap-warning' : ''}`}><Icon name="clock" size={15} />{preparationGap(entry.preparationGapMs)}</p>
           </li>)}
         </ol>
@@ -93,9 +93,9 @@ export default function StudentExaminations({ profile, onError }) {
         <div className="student-exams-print" aria-label="Printable examination timetable">
           <h1>My examination timetable</h1><p>{profile.fullName} · {selectedTerm?.termCode} · {selectedTerm?.season} {selectedTerm?.year}</p>
           <p>Current published examinations for your confirmed courses. All dates and times use Africa/Cairo.</p>
-          <table><thead><tr><th>Course</th><th>Examination</th><th>Date</th><th>Time (Cairo)</th><th>Duration</th><th>Location</th></tr></thead>
+          <table><thead><tr><th>Course</th><th>Examination</th><th>Date</th><th>Time (Cairo)</th><th>Duration</th></tr></thead>
             <tbody>{entries.map(entry => <tr key={entry.key}><td><strong>{entry.courseCode}</strong><br />{entry.title}</td><td>{entry.type}</td><td>{examDate(entry.date)}</td>
-              <td>{entry.startTime}-{entry.endTime}</td><td>{entry.duration} minutes</td><td>{entry.location}</td></tr>)}</tbody></table>
+              <td>{entry.startTime}-{entry.endTime}</td><td>{entry.duration} minutes</td></tr>)}</tbody></table>
         </div>
       </>}
     </>}

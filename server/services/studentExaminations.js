@@ -37,7 +37,7 @@ async function publication(period, courses, session) {
     try { timing = interval(entry, cache); }
     catch { throw fail(409, 'A published examination has invalid timing. Please contact a Coordinator.'); }
     return { courseId: id(entry.courseId), courseCode: entry.courseCode, title: entry.title, date: entry.date,
-      startTime: entry.startTime, endTime: entry.endTime, duration: entry.duration, location: entry.location,
+      startTime: entry.startTime, endTime: entry.endTime, duration: entry.duration,
       startsAt: new Date(timing.start).toISOString(), endsAt: new Date(timing.end).toISOString() };
   }).sort((a, b) => a.startsAt.localeCompare(b.startsAt) || a.courseCode.localeCompare(b.courseCode));
   return { periodId: id(period), revision: saved.publicationRevision, type: saved.examType || period.type, term: id(period.term), publishedAt: saved.publishedAt, entries };

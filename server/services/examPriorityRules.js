@@ -3,7 +3,6 @@ const STRATEGIES = ['balanced', 'max_spacing', 'compact'];
 const LEVELS = ['low', 'medium', 'high'];
 const FIELDS = ['strategy', 'spacing', 'dailyWorkload', 'compactness'];
 const WEIGHTS = Object.freeze({ low: 1, medium: 3, high: 6 });
-const BALANCED = Object.freeze({ strategy: 'balanced', spacing: 'medium', dailyWorkload: 'medium', compactness: 'medium' });
 const MANDATORY = Object.freeze({ zeroStudentClashes: true, completeCourseCoverage: true,
   publishedTermCoursesOnly: true, respectConfiguredDatesAndSlots: true, respectExemptions: true });
 const OUTPUT_SCHEMA = { type: 'object', additionalProperties: false, required: FIELDS,
@@ -23,4 +22,4 @@ function softWeights(choices) {
   return Object.fromEntries(FIELDS.slice(1).map(field => [field, WEIGHTS[validated[field]]]));
 }
 
-module.exports = { MODEL, STRATEGIES, LEVELS, FIELDS, BALANCED, MANDATORY, OUTPUT_SCHEMA, validateChoices, softWeights };
+module.exports = { MODEL, STRATEGIES, LEVELS, FIELDS, MANDATORY, OUTPUT_SCHEMA, validateChoices, softWeights };

@@ -8,7 +8,7 @@ async function recommendLocally(candidates, priorities) {
       metrics: evidenceFor(candidate), complete: candidate.validation.complete, validSlots: candidate.validation.validSlots })) };
   const result = await requestValidatedJson({ stage: 'recommendation', purpose: 'recommendation', schema: outputSchema(candidates),
     validate: value => validateRecommendation(value, candidates), numPredict: 320, numCtx: 3072,
-    invalidMessage: 'The local model returned an unsupported or inaccurate recommendation after two attempts. Review metrics and choose a draft manually (non-AI).',
+    invalidMessage: 'Ollama returned an invalid recommendation after two attempts. You can still choose a generated draft.',
     invalidCode: 'OLLAMA_INVALID_RECOMMENDATION',
     messages: attempt => [{ role: 'system', content:
       'Recommend one exam timetable using the preferences. Choose only an allowed candidateId in the schema (fewest clashes first; complete valid coverage breaks ties). ' +

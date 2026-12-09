@@ -21,7 +21,7 @@ const schema = new mongoose.Schema({
   entries: { type: [new mongoose.Schema({
     courseId: ref('Course'), courseCode: { type: String, required: true }, title: { type: String, required: true },
     date: { type: String, required: true }, startTime: { type: String, required: true }, endTime: { type: String, required: true },
-    duration: { type: Number, required: true, enum: [120, 180] }, location: { type: String, default: '' }
+    duration: { type: Number, required: true, enum: [120, 180] }
   }, { _id: false })], default: [] },
   metrics: { requiredCourses: count(), scheduledCourses: count(), unscheduledCourses: count(), studentClashes: count(),
     affectedStudents: count(), preparationGapPairs: { ...count(), default: 0 },

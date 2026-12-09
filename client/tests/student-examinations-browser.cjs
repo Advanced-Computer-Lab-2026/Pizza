@@ -9,7 +9,7 @@ const terms = [{ id: id(1), termCode: 'W2027', season: 'Winter', year: 2027 },
   { id: id(2), termCode: 'S2027', season: 'Spring', year: 2027 }, { id: id(3), termCode: 'W2026', season: 'Winter', year: 2026 }];
 function entry(n, date, duration = 120, extra = {}) {
   const value = { courseId: id(n), courseCode: `CS${n}`, title: `Examination course ${n}`, date,
-    startTime: '09:00', endTime: duration === 180 ? '12:00' : '11:00', duration, location: `C5.${n}`, ...extra };
+    startTime: '09:00', endTime: duration === 180 ? '12:00' : '11:00', duration, ...extra };
   const timing = interval(value, new Map());
   return { ...value, startsAt: new Date(timing.start).toISOString(), endsAt: new Date(timing.end).toISOString() };
 }
@@ -28,7 +28,7 @@ async function main() {
     const output = path.resolve(__dirname, '../../.cache/student-examinations'); fs.mkdirSync(output, { recursive: true });
     let studentType = 'Normal', publications = structuredClone(initial), fail = false, holdEmpty = false, releaseEmpty;
     const notices = [{ _id: id(400), type: 'ExamTimetableChanged', title: 'Midterm examination changed: CS101',
-      message: 'W2027 - Updated: CS101 (Examination course 101), 2027-01-10, 09:00-11:00 Cairo time, 120 minutes, location: New room. Open My examinations to view your current published timetable.',
+      message: 'W2027 - Updated: CS101 (Examination course 101), 2027-01-10, 09:30-11:30 Cairo time, 120 minutes. Open My examinations to view your current published timetable.',
       isRead: false, createdAt: '2027-01-10T05:00:00Z' }];
     await page.route('**/api/**', async route => {
       const url = new URL(route.request().url()), endpoint = url.pathname.replace('/api', '');
@@ -70,7 +70,7 @@ async function main() {
     assert(await print.isVisible()); assert.equal(await print.locator('tbody tr').count(), 9);
     assert(!await timeline.isVisible()); assert(!await page.locator('.topbar').isVisible());
     assert.match(await print.innerText(), /Test Student.*W2027/s);
-    assert(!/Private draft|Other Student|Old publication/.test(await print.innerText()));
+    assert(!/Location|Private draft|Other Student|Old publication/.test(await print.innerText()));
     await page.pdf({ path: path.join(output, 'my-examinations.pdf'), printBackground: true, preferCSSPageSize: true });
     await page.emulateMedia({ media: 'screen' });
     const termSelect = panel.getByLabel('Academic term', { exact: true });
@@ -82,9 +82,10 @@ async function main() {
     assert.match(await progress.innerText(), /1\s+Elapsed examinations.*0\s+Remaining examinations/s);
     await termSelect.selectOption(terms[0].id);
     await timeline.waitFor();
-    publications[0].revision = 3; publications[0].entries[1].location = 'New room';
+    publications[0].revision = 3;
+    publications[0].entries[1] = entry(101, '2027-01-10', 120, { startTime: '09:30', endTime: '11:30' });
     await panel.getByRole('button', { name: 'Refresh examinations', exact: true }).click();
-    await timeline.getByText('New room', { exact: true }).waitFor();
+    await timeline.getByText(/09:30–11:30/).waitFor();
     assert.match(await timeline.innerText(), /Published revision 3/);
     await page.evaluate(() => { document.activeElement?.blur(); window.scrollTo(0, 0); });
     await page.screenshot({ path: path.join(output, 'desktop.png'), fullPage: true, animations: 'disabled' });
@@ -105,7 +106,7 @@ async function main() {
     // Existing notification center renders the exam details without another student's records.
     await page.goto(base + '/?page=notifications');
     await page.getByText('Midterm examination changed: CS101', { exact: true }).waitFor();
-    assert.match(await page.getByRole('region', { name: 'Notification inbox' }).innerText(), /2027-01-10.*09:00-11:00.*New room/s);
+    assert.match(await page.getByRole('region', { name: 'Notification inbox' }).innerText(), /2027-01-10.*09:30-11:30.*120 minutes/s);
     await page.goto(base + '/?page=myExaminations'); await timeline.waitFor();
     fail = true; await panel.getByRole('button', { name: 'Refresh examinations', exact: true }).click();
     await panel.getByRole('alert').filter({ hasText: 'current published timetable is unavailable' }).waitFor();

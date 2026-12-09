@@ -222,25 +222,25 @@ For automatic server restarts during development, run `npm run dev:watch` from `
 
 ### Examination scheduling priorities (requirement 132)
 
-Coordinators open **Exam preparation > Scheduling priorities**, enter general scheduling preferences, and select **Interpret with local AI**. The integration calls the local [Ollama Chat API](https://docs.ollama.com/api/chat) with [strict JSON output](https://docs.ollama.com/capabilities/structured-outputs), `think: false`, and the pinned model **`qwen3:1.7b`**. It sends the preference text and numeric aggregate counts only; individual registrations and student identities stay on the server.
+Coordinators open **Exam preparation → AI priorities**, enter general preferences, and select **Generate timetables**. The integration calls the local Ollama Chat API with strict JSON output, `think: false`, and **`qwen3:1.7b`**. Only preference text and aggregate counts are sent.
 
 On a tester's machine where Ollama and this model are already available, `OLLAMA_BASE_URL` defaults to `http://127.0.0.1:11434`; only local loopback HTTP addresses are accepted. `OLLAMA_TIMEOUT_MS` defaults to 60000 per attempt. Nothing installs, downloads, starts, or probes a model on application startup. A live inference happens only when the Coordinator requests interpretation.
 
-The server accepts only `balanced`, `max_spacing`, or `compact`, with `low`, `medium`, or `high` spacing, daily-workload and compactness priorities. It assigns fixed soft weights of 1, 3 and 6. Mandatory coverage, zero-clash, exemption and period-slot rules are immutable. Malformed or unsupported output is retried once, then reported as a failure. **Use balanced defaults (non-AI)** and **Set priorities manually (non-AI)** remain explicit alternatives; neither is described as AI generation.
+The server accepts only `balanced`, `max_spacing`, or `compact`, with `low`, `medium`, or `high` spacing, daily-workload and compactness priorities. It maps them to fixed weights of 1, 3 and 6. Coverage, zero student clashes, exemptions and period slots are mandatory. Invalid model output triggers one retry. If Ollama fails, the Coordinator can retry with the same prompt.
 
 Validated priorities and provenance are saved on the examination period and restored on reload. Concurrent edits are refused, and changed registrations or period configuration mark older priorities for review. Candidate timetable construction uses these saved priorities in the next tab.
 
-The regression test `node --test tests/exam-scheduling-priorities.test.js` (from `server/`) replaces every Ollama request with a mock and never contacts a model. A live-model/dataset check remains for the tester's machine.
+The browser fixtures in `client/tests/exam-priorities-browser.cjs` and `client/tests/exam-recovery-browser.cjs` cover the AI request flow and retries. Use local Ollama for the live model check.
 
 ### Candidate examination timetables (requirement 133)
 
-Coordinators open **Exam preparation > Candidate timetables** after saving current priorities in requirement 132, then select **Generate candidates**. JavaScript builds up to three distinct alternatives using weighted greedy graph coloring over the period's configured dates and non-overlapping daily slots. All published non-exempt courses are included, including those with no registrations. Friday is always excluded; Midterms use 120 minutes and Finals use 180 minutes.
+After AI interpretation, the application generates candidates automatically and opens **Choose a draft**. JavaScript builds up to three distinct alternatives using weighted greedy graph coloring over the configured dates and slots. All published non-exempt courses are included, including courses without registrations. Friday is excluded. Midterms default to 120 minutes and Finals to 180 minutes.
 
 Courses with high weighted conflict counts are scheduled first. Slot scoring minimizes the number of overlapping student/exam pairs before applying preparation-gap, daily-workload and compactness penalties. Alternatives vary conflict-weight/degree orderings and predefined strategy multipliers; up to three passes of local moves strictly reduce clashes. The bounded heuristic does not prove global optimality. If only one distinct placement is found, the UI says so; unscheduled courses, unresolved course pairs and affected-student counts are exposed without student identities. Average preparation gap is elapsed time from each student's exam ending to their next exam starting, averaged across those successive pairs, in days.
 
-Generation reuses the saved AI-assisted, Manual or Fallback priorities with their original provenance. It performs no additional model call or model installation. Drafts are saved as separate `ExamSchedule` records with a generation revision; older revisions remain intact. The server rechecks the current registrations/configuration before saving all alternatives atomically, refuses stale/concurrent requests, and marks older results for review after changes. Generation does not publish drafts or assign locations.
+Generation uses current AI priorities. The server rechecks registrations and period settings before saving all alternatives atomically and refuses stale or concurrent requests. The Coordinator can open any candidate in **Edit & publish**, adjust exam dates, times and durations, and publish once validation passes. **AI recommendation** is available for comparing generated candidates.
 
-Interactive generation allows periods up to one year and 1500 configured date/time slots, with an explicit work budget per search. Budget exhaustion is reported along with every unscheduled course. Run `node --test tests/exam-timetable-engine.test.js tests/exam-candidate-generation.test.js` from `server/` for deterministic engine and API checks using persistence doubles and no LLM. The fixture-based browser workflow is `client/tests/exam-candidates-browser.cjs`.
+Interactive generation allows periods up to one year and 1500 configured date/time slots. If the search reaches its work budget, review any unscheduled courses. The browser fixture in `client/tests/exam-candidates-browser.cjs` uses the JavaScript scheduling engine.
 
 ## How to use
 

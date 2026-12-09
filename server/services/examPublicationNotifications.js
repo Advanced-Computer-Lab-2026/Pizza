@@ -5,7 +5,7 @@ const { confirmedRegistrationFilter } = require('./examPreparation');
 const notifications = require('./notificationService');
 const { registrationFingerprints } = require('./examTimetableValidation');
 const id = value => String(value?._id || value || '');
-const fields = ['courseCode', 'title', 'date', 'startTime', 'endTime', 'duration', 'location'];
+const fields = ['courseCode', 'title', 'date', 'startTime', 'endTime', 'duration'];
 const registrationKey = (student, course) => createHash('sha256').update(`${student}:${course}`).digest('hex');
 const registrationAudience = registrations => [...new Set(registrations.map(row => registrationKey(id(row.studentId), id(row.courseId))))].sort();
 
@@ -20,7 +20,7 @@ function examinationChanges(previous, published) {
   });
 }
 
-const describe = entry => `${entry.courseCode} (${entry.title}), ${entry.date}, ${entry.startTime}-${entry.endTime} Cairo time, ${entry.duration} minutes, location: ${entry.location}`;
+const describe = entry => `${entry.courseCode} (${entry.title}), ${entry.date}, ${entry.startTime}-${entry.endTime} Cairo time, ${entry.duration} minutes`;
 
 // These notifications share the publication transaction: failed validation,
 // stale writes and failed commits never leave a visible publication notice.
