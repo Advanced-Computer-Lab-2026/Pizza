@@ -78,7 +78,7 @@ const pageTitles = {
   advisorAvailability: 'My availability', appointmentBooking: 'Advisor appointments',
   advisorAppointments: 'Advisor appointments',
   consultationHistory: 'Consultation history',
-  consultationOverview: 'Consultation overview'
+  consultationOverview: 'Consultation overview',
   messages: 'Messages', announcements: 'Targeted announcements', communicationOversight: 'Communication oversight'
 };
 
