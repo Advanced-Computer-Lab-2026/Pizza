@@ -11,6 +11,8 @@ const PaymentTransaction = require('./models/PaymentTransaction');
 const DeferredCharge = require('./models/DeferredCharge');
 const WalletTransaction = require('./models/WalletTransaction');
 const Notification = require('./models/Notification');
+const ExamScheduleRevision = require('./models/ExamScheduleRevision');
+const { reviewPublications } = require('./services/examTimetables');
 const AppointmentDelivery = require('./models/AppointmentDelivery');
 const { runAppointmentDeliveries, POLL_MS } = require('./services/appointmentDeliveries');
 const AdvisingConversation = require('./models/AdvisingConversation');
@@ -36,6 +38,7 @@ async function start() {
         DeferredCharge.init(),
         WalletTransaction.init(),
         Notification.init(),
+        ExamScheduleRevision.init()
         AppointmentDelivery.init(),
         // REQ 156: the unique pair and duplicate-message indexes must exist before chat traffic.
         AdvisingConversation.init(),
@@ -61,6 +64,9 @@ async function start() {
     // Check immediately and then every hour
     await checkAdvisingDeadlines();
     setInterval(checkAdvisingDeadlines, 60 * 60 * 1000);
+    const checkExaminations = () => reviewPublications().catch(error => console.error('Examination review failed:', error.name));
+    await checkExaminations();
+    setInterval(checkExaminations, 60 * 1000);
 
     let checkingAppointments = false;
     const checkAppointments = async () => {

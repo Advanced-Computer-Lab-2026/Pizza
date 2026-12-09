@@ -8,10 +8,13 @@ const tabs = account => navigationFor(account).map(page => page.tab);
 
 test('coordinators only see the academic tools authorized by the existing backend', () => {
   const account = profile('Coordinator');
-  for (const page of ['courses', 'academicTerms', 'createOffering', 'offerings']) assert.equal(canAccessPage(account, page), false);
+  for (const page of ['courses', 'academicTerms', 'createOffering', 'offerings', 'examPeriods', 'myExaminations']) assert.equal(canAccessPage(account, page), false);
+  assert.equal(canAccessPage(account, 'examPreparation'), true);
 });
 
 test('administrator navigation omits coordinator-only templates and student-only tools', () => {
+  assert.deepEqual(tabs(profile('Administrator')), ['home', 'weeklySchedule', 'students', 'financialRecords', 'scheduleActivity', 'courses', 'academicTerms', 'examPeriods', 'advisors', 'notifications']);
+  assert.equal(canAccessPage(profile('Administrator'), 'examPreparation'), false);
   assert.deepEqual(tabs(profile('Administrator')), ['home', 'weeklySchedule', 'consultationOverview', 'students', 'financialRecords', 'scheduleActivity', 'courses', 'academicTerms', 'advisors', 'notifications']);
   assert.deepEqual(tabs(profile('Administrator')), ['home', 'weeklySchedule', 'students', 'financialRecords', 'scheduleActivity', 'courses', 'academicTerms', 'advisors', 'communicationOversight', 'notifications']);
   assert.equal(canAccessPage(profile('Administrator'), 'standardSchedules'), false);
@@ -20,6 +23,8 @@ test('administrator navigation omits coordinator-only templates and student-only
 });
 
 test('student navigation respects normal versus advising access', () => {
+  assert.deepEqual(tabs(profile('Student', 'Normal')), ['home', 'registeredCourses', 'myExaminations', 'swaps', 'notifications']);
+  assert.deepEqual(tabs(profile('Student', 'Advising')), ['home', 'weeklySchedule', 'registeredCourses', 'myExaminations', 'wallet', 'academicHistory', 'schedulingPreferences', 'myExitExams', 'myGraduationPlan', 'financialRecords', 'advisingRequests', 'notifications']);
   assert.deepEqual(tabs(profile('Student', 'Normal')), ['home', 'registeredCourses', 'swaps', 'notifications']);
   assert.deepEqual(tabs(profile('Student', 'Advising')), ['home', 'weeklySchedule', 'registeredCourses', 'wallet', 'academicHistory', 'schedulingPreferences', 'appointmentBooking', 'consultationHistory', 'myExitExams', 'myGraduationPlan', 'financialRecords', 'advisingRequests', 'notifications']);
   assert.deepEqual(tabs(profile('Student', 'Advising')), ['home', 'weeklySchedule', 'registeredCourses', 'wallet', 'academicHistory', 'schedulingPreferences', 'myExitExams', 'myGraduationPlan', 'financialRecords', 'advisingRequests', 'messages', 'notifications']);
@@ -32,7 +37,7 @@ test('student navigation respects normal versus advising access', () => {
 
 test('normal students get separate course and swap links in the sidebar', () => {
   const normal = profile('Student', 'Normal');
-  assert.deepEqual(navigationGroupsFor(normal).flatMap(group => group.pages.map(page => page.tab)), ['home', 'registeredCourses', 'swaps']);
+  assert.deepEqual(navigationGroupsFor(normal).flatMap(group => group.pages.map(page => page.tab)), ['home', 'registeredCourses', 'myExaminations', 'swaps']);
   assert.equal(canAccessPage(normal, 'weeklySchedule'), false);
   for (const account of [profile('Student', 'Advising'), profile('Advisor'), profile('Coordinator'), profile('Administrator')]) {
     assert.equal(canAccessPage(account, 'weeklySchedule'), true);

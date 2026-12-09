@@ -33,6 +33,7 @@ const ConsultationOverview = lazy(() => import('./ConsultationOverview'));
 const AdvisingRequests = lazy(() => import('./AdvisingRequests'));
 const SubmittedGraduationPlans = lazy(() => import('./SubmittedGraduationPlans'));
 const StudentExitExamRequests = lazy(() => import('./StudentExitExamRequests'));
+const StudentExaminations = lazy(() => import('./StudentExaminations'));
 const MyGraduationPlan = lazy(() => import('./MyGraduationPlan'));
 const PendingWorkDashboard = lazy(() => import('./PendingWorkDashboard'));
 const AdminHomeDashboard = lazy(() => import('./AdminHomeDashboard'));
@@ -51,6 +52,8 @@ const AdvisingStudentsView = lazy(() => import('./AdvisingStudentsView'));
 const AcademicHistory = lazy(() => import('./AcademicHistory'));
 const SchedulingPreferences = lazy(() => import('./SchedulingPreferences'));
 const AcademicTermsView = lazy(() => import('./AcademicTermsView'));
+const ExamPeriodsView = lazy(() => import('./ExamPeriodsView'));
+const ExamPreparation = lazy(() => import('./ExamPreparation'));
 const CourseCatalogueView = lazy(() => import('./CourseCatalogueView'));
 const AdvisorsView = lazy(() => import('./AdvisorsView'));
 const AdvisingDraftSchedule = lazy(() => import('./AdvisingDraftSchedule'));
@@ -63,6 +66,7 @@ const CommunicationOversight = lazy(() => import('./CommunicationOversight'));
 const pageTitles = {
   qualityPolicies: 'Schedule quality policy',
   myExitExams: 'My exit-exam requests',
+  myExaminations: 'My examinations',
   myGraduationPlan: 'My graduation plan',
   submittedGraduationPlans: 'Graduation plans',
   financialRecords: 'Records',
@@ -72,7 +76,7 @@ const pageTitles = {
   registeredCourses: 'Registered courses', swaps: 'Swaps',
   academicHistory: 'Academic History', schedulingPreferences: 'Scheduling preferences',
   advisingRequests: 'Requests', advisingStudents: 'Advising students', advisingDraft: 'Advising draft schedule',
-  notifications: 'Notifications', academicTerms: 'Academic terms', courses: 'Course catalogue',
+  notifications: 'Notifications', academicTerms: 'Academic terms', examPeriods: 'Examination periods', examPreparation: 'Exam preparation', courses: 'Course catalogue',
   createOffering: 'Create course offering', offerings: 'Course offerings',
   standardSchedules: 'Standard schedules', advisors: 'Advisor management', students: 'Students',
   advisorAvailability: 'My availability', appointmentBooking: 'Advisor appointments',
@@ -1175,6 +1179,7 @@ function App() {
         <Suspense fallback={<LoadingIndicator label="Loading this page" variant="page" />}>
           {(normalStudent && ['home', 'registeredCourses', 'swaps'].includes(tab)) || (profile.role === 'Student' && ['home', 'registeredCourses'].includes(tab)) ? <NormalStudentWorkspace key={profile.id} page={tab}
             profile={profile} onNavigate={navigateWorkspace} onError={handleError} formatScheduleStatus={displayStatus} /> :
+            tab === 'myExaminations' && canAccessPage(profile, tab) ? <StudentExaminations key={profile.id} profile={profile} onError={handleError} /> :
             tab === 'messages' && canAccessPage(profile, tab) ? <AdvisingChat key={profile.id} profile={profile} socket={chatSocket} onOpenRecord={openChatRecord} /> :
             tab === 'announcements' && canAccessPage(profile, tab) ? <AdvisingAnnouncements key={profile.id} socket={chatSocket} /> :
             tab === 'communicationOversight' && canAccessPage(profile, tab) ? <CommunicationOversight key={profile.id} /> :
@@ -1251,7 +1256,7 @@ function App() {
                                 onRefresh={loadAdvisors}
                               />
                             ) :
-                              tab === 'academicTerms' ? (
+                              tab === 'examPreparation' ? <ExamPreparation onError={handleError} /> : tab === 'examPeriods' ? <ExamPeriodsView onError={handleError} /> : tab === 'academicTerms' ? (
                                 <AcademicTermsView
                                   academicTerms={academicTerms}
                                   visibleAcademicTerms={visibleAcademicTerms}

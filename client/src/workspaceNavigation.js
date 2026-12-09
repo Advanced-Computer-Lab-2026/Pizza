@@ -3,6 +3,7 @@ const pages = [
   { tab: 'home', label: 'Home', icon: 'home', roles: ['Student', 'Advisor', ...staff] },
   { tab: 'weeklySchedule', label: 'Weekly schedules', studentLabel: 'My weekly schedule', icon: 'calendar', roles: ['Student', 'Advisor', ...staff], excludeNormal: true },
   { tab: 'registeredCourses', label: 'Registered courses', icon: 'book', roles: ['Student'] },
+  { tab: 'myExaminations', label: 'My examinations', icon: 'calendar', roles: ['Student'] },
   { tab: 'swaps', label: 'Swaps', icon: 'swap', normalOnly: true },
   { tab: 'wallet', label: 'Finances', icon: 'wallet', advisingOnly: true },
   { tab: 'academicHistory', label: 'Academic History', icon: 'book', advisingOnly: true },
@@ -20,9 +21,11 @@ const pages = [
   { tab: 'financialRecords', label: 'Records', studentLabel: 'My extra-hours financial history', icon: 'clock', roles: staff, includeAdvising: true },
   { tab: 'scheduleActivity', label: 'Schedule activity history', icon: 'clock', roles: staff },
   { tab: 'standardSchedules', label: 'Standard schedules', icon: 'grid', roles: ['Coordinator'] },
+  { tab: 'examPreparation', label: 'Exam preparation', icon: 'calendar', roles: ['Coordinator'] },
   { tab: 'qualityPolicies', label: 'Schedule quality policy', icon: 'check', roles: ['Coordinator'] },
   { tab: 'courses', label: 'Course catalogue', icon: 'book', roles: ['Administrator'] },
   { tab: 'academicTerms', label: 'Academic terms', icon: 'calendar', roles: ['Administrator'] },
+  { tab: 'examPeriods', label: 'Examination periods', icon: 'calendar', roles: ['Administrator'] },
   { tab: 'advisors', label: 'Advisors', icon: 'people', roles: staff },
   { tab: 'advisingRequests', label: 'Requests', icon: 'inbox', roles: ['Advisor', 'Coordinator'], requestPage: true },
   // REQ 156-158, 162: private messages between an advising student and their assigned advisor only.
@@ -61,6 +64,9 @@ export function canAccessPage(profile, tab) {
 
 const navigationGroups = [
   ['Workspace', ['home']],
+  ['Scheduling', ['weeklySchedule', 'registeredCourses', 'myExaminations', 'swaps', 'schedulingPreferences', 'standardSchedules', 'examPreparation', 'scheduleActivity']],
+  ['Advising & records', ['students', 'advisingStudents', 'advisingRequests', 'myExitExams', 'myGraduationPlan', 'academicHistory', 'wallet', 'financialRecords']],
+  ['Administration', ['academicTerms', 'examPeriods', 'courses', 'advisors']]
   ['Scheduling', ['weeklySchedule','registeredCourses','swaps','schedulingPreferences','appointmentBooking','consultationHistory','advisorAppointments','consultationOverview','advisorAvailability','standardSchedules','scheduleActivity']],
   ['Scheduling', ['weeklySchedule', 'registeredCourses', 'swaps', 'schedulingPreferences', 'standardSchedules', 'qualityPolicies', 'scheduleActivity']],
   ['Advising & records', ['students', 'advisingStudents', 'advisingRequests', 'myExitExams', 'myGraduationPlan', 'academicHistory', 'wallet', 'financialRecords']],

@@ -1789,6 +1789,10 @@ app.post(
   app.use('/api/my-graduation-plan', authenticated, authorize(['Student']), require('./routes/studentGraduationPlan'));
   app.use('/api/exit-exams', authenticated, authorize(['Advisor', 'Coordinator']), require('./routes/exitExams'));
   app.use('/api/my-exit-exams', authenticated, authorize(['Student']), require('./routes/studentExitExams'));
+  // REQ 129: university examination configuration is Administrator-only.
+  app.use('/api/exam-periods', authenticated, authorize(['Administrator']), require('./routes/examPeriods'));
+  app.use('/api/exam-preparation', authenticated, authorize(['Coordinator']), require('./routes/examPreparation'));
+  app.use('/api/my-examinations', authenticated, authorize(['Student']), require('./routes/studentExaminations'));
   // REQ 156-158, 162: private advising-student/advisor messaging. The service also requires an advising
   // student and the current advisor assignment for every conversation, message and attachment.
   app.use('/api/advising-chat', authenticated, authorize(['Student', 'Advisor']), require('./routes/advisingChat'));

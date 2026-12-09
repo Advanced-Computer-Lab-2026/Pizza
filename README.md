@@ -223,6 +223,27 @@ For automatic server restarts during development, run `npm run dev:watch` from `
 - **Stripe Checkout:** Set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` using Stripe **test-mode** credentials. See [`docs/requirements-90-94.md`](docs/requirements-90-94.md).
 - **Email:** Configure the mail settings expected by the server's email services when using email features.
 
+### Examination scheduling priorities (requirement 132)
+
+Coordinators open **Exam preparation → AI priorities**, enter general preferences, and select **Generate timetables**. The integration calls the local Ollama Chat API with strict JSON output, `think: false`, and **`qwen3:1.7b`**. Only preference text and aggregate counts are sent.
+
+On a tester's machine where Ollama and this model are already available, `OLLAMA_BASE_URL` defaults to `http://127.0.0.1:11434`; only local loopback HTTP addresses are accepted. `OLLAMA_TIMEOUT_MS` defaults to 60000 per attempt. Nothing installs, downloads, starts, or probes a model on application startup. A live inference happens only when the Coordinator requests interpretation.
+
+The server accepts only `balanced`, `max_spacing`, or `compact`, with `low`, `medium`, or `high` spacing, daily-workload and compactness priorities. It maps them to fixed weights of 1, 3 and 6. Coverage, zero student clashes, exemptions and period slots are mandatory. Invalid model output triggers one retry. If Ollama fails, the Coordinator can retry with the same prompt.
+
+Validated priorities and provenance are saved on the examination period and restored on reload. Concurrent edits are refused, and changed registrations or period configuration mark older priorities for review. Candidate timetable construction uses these saved priorities in the next tab.
+
+The browser fixtures in `client/tests/exam-priorities-browser.cjs` and `client/tests/exam-recovery-browser.cjs` cover the AI request flow and retries. Use local Ollama for the live model check.
+
+### Candidate examination timetables (requirement 133)
+
+After AI interpretation, the application generates candidates automatically and opens **Choose a draft**. JavaScript builds up to three distinct alternatives using weighted greedy graph coloring over the configured dates and slots. All published non-exempt courses are included, including courses without registrations. Friday is excluded. Midterms default to 120 minutes and Finals to 180 minutes.
+
+Courses with high weighted conflict counts are scheduled first. Slot scoring minimizes the number of overlapping student/exam pairs before applying preparation-gap, daily-workload and compactness penalties. Alternatives vary conflict-weight/degree orderings and predefined strategy multipliers; up to three passes of local moves strictly reduce clashes. The bounded heuristic does not prove global optimality. If only one distinct placement is found, the UI says so; unscheduled courses, unresolved course pairs and affected-student counts are exposed without student identities. Average preparation gap is elapsed time from each student's exam ending to their next exam starting, averaged across those successive pairs, in days.
+
+Generation uses current AI priorities. The server rechecks registrations and period settings before saving all alternatives atomically and refuses stale or concurrent requests. The Coordinator can open any candidate in **Edit & publish**, adjust exam dates, times and durations, and publish once validation passes. **AI recommendation** is available for comparing generated candidates.
+
+Interactive generation allows periods up to one year and 1500 configured date/time slots. If the search reaches its work budget, review any unscheduled courses. The browser fixture in `client/tests/exam-candidates-browser.cjs` uses the JavaScript scheduling engine.
 ## Local email testing for teammates
 
 Every teammate can test emails in a browser at [http://localhost:8025](http://localhost:8025).

@@ -1,0 +1,126 @@
+/* Reuse the Academic Terms UI. These layout rules affect only exam periods. */
+.exam-periods-page .exam-days { display: flex; flex-wrap: wrap; gap: 12px 18px; }
+.exam-periods-page .exam-days label { display: inline-flex; align-items: center; gap: 7px; margin: 0; }
+.exam-periods-page .exam-days input { width: auto; margin: 0; }
+.exam-periods-page .exam-hint { margin: 0 0 14px; color: var(--muted); font-size: 13px; }
+.exam-periods-page .exam-slot-row { display: grid; grid-template-columns: 1fr 1fr auto; align-items: end; gap: 12px; margin-bottom: 14px; }
+.exam-periods-page .exam-slot-row > div { min-width: 0; }
+.exam-periods-page .exam-slot-row label { display: block; margin-bottom: 5px; }
+.exam-periods-page .exam-filter { display: grid; gap: 5px; min-width: 0; margin: 0; }
+.exam-periods-page .exam-slot-label { display: inline-block; margin-right: 12px; }
+.exam-periods-page .exam-period-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+.exam-periods-page .exam-course-manage { justify-self: start; }
+.exam-exemptions-page .exam-exemption-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; color: var(--ink-soft); font-size: 13px; }
+.exam-exemptions-page .exam-exemption-instructions { margin: 0; color: var(--muted); font-size: 13px; }
+.exam-exemptions-page .exam-course-filters { justify-content: flex-start; gap: 14px; }
+.exam-exemptions-page .exam-course-filters label { display: grid; gap: 4px; margin: 0; flex: 1 1 220px; }
+.exam-exemptions-page .exam-course-filters :is(input, select) { margin: 0; }
+.exam-exemptions-page .exam-exemption-list { display: grid; gap: 8px; padding: 0; margin: 0; list-style: none; }
+.exam-exemptions-page .exam-exemption-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.exam-exemptions-page .exam-exemption-list label { display: flex; align-items: center; gap: 12px; min-width: 0; margin: 0; cursor: pointer; }
+.exam-exemptions-page .exam-course-name { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.exam-exemptions-page .exam-course-name strong { font-size: 14px; }
+.exam-exemptions-page .exam-course-name > span { font-size: 13px; color: var(--muted); }
+.exam-exemptions-page .exam-course-status { flex: none; border: 1px solid var(--line); border-radius: 999px; padding: 3px 9px; font-size: 12px; color: var(--ink-soft); }
+.exam-exemptions-page .exam-course-status.is-exempt { background: var(--gold-soft); border-color: var(--gold); }
+.exam-exemptions-page .exam-course-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; font-size: 13px; }
+.exam-exemptions-page .exam-unavailable-exemptions p { margin: 0 0 8px; }
+.exam-exemptions-page .exam-unavailable-exemptions > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+@media (max-width: 560px) {
+  .exam-exemptions-page .exam-exemption-list li { gap: 8px; padding: 10px; }
+  .exam-exemptions-page .exam-exemption-list label { gap: 8px; }
+  .exam-exemptions-page .exam-course-status { font-size: 11px; padding: 3px 6px; }
+}
+
+/* Fit the editor on laptop screens while retaining the existing term styling. */
+.exam-periods-page .exam-editor-dialog { width: min(1040px, calc(100% - 24px)); max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); }
+.exam-editor-dialog .terms-editor-header { flex-wrap: nowrap; gap: 12px; padding: 12px 18px; }
+.exam-editor-dialog .terms-editor-header > div { min-width: 0; }
+.exam-editor-dialog .terms-editor-header h2 { font-size: 21px; margin-top: 4px; }
+.exam-editor-dialog .terms-editor-body {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  grid-template-areas: 'identity identity' 'calendar slots' 'weekdays slots' 'validation validation' 'actions actions';
+  align-items: start;
+  gap: 10px 14px;
+  padding: 14px 18px;
+}
+.exam-editor-dialog .terms-editor-body.has-error {
+  grid-template-areas: 'error error' 'identity identity' 'calendar slots' 'weekdays slots' 'validation validation' 'actions actions';
+}
+.exam-editor-dialog .terms-editor-body > .alert { grid-area: error; margin: 0; }
+.exam-editor-dialog .group-identity { grid-area: identity; }
+.exam-editor-dialog .group-calendar { grid-area: calendar; }
+.exam-editor-dialog .exam-weekdays-group { grid-area: weekdays; }
+.exam-editor-dialog .group-deadlines { grid-area: slots; }
+.exam-editor-dialog .terms-validation-bar { grid-area: validation; padding: 8px 10px; }
+.exam-editor-dialog .terms-editor-actions { grid-area: actions; padding-top: 8px; }
+.exam-editor-dialog .terms-field-group { min-width: 0; padding: 8px 12px 10px; }
+.exam-editor-dialog .terms-field-grid { gap: 8px 12px; margin-top: 4px; }
+.exam-editor-dialog .group-identity .terms-field-grid { grid-template-columns: minmax(0, 1.3fr) repeat(2, minmax(0, 1fr)); }
+.exam-editor-dialog .group-calendar .terms-field-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.exam-editor-dialog label { font-size: 12px; line-height: 1.25; }
+.exam-editor-dialog .terms-field-grid label, .exam-editor-dialog .exam-slot-row label { margin-bottom: 4px; }
+.exam-editor-dialog :is(input:not([type=checkbox]), select) { min-height: 36px; height: 36px; padding: 6px 9px; font-size: 14px; }
+.exam-editor-dialog input[readonly] { background: #f0f1f3; border-color: #d6d8dc; color: var(--ink-soft); cursor: default; }
+.exam-editor-dialog input[type=date]:not(:disabled)::-webkit-calendar-picker-indicator,
+.exam-editor-dialog input[type=time]:not([readonly]):not(:disabled)::-webkit-calendar-picker-indicator {
+  width: 14px;
+  height: 14px;
+  padding: 3px;
+  border: 1px solid #9299a4;
+  border-radius: 5px;
+  background-color: #f3f4f6;
+  cursor: pointer;
+  opacity: 1;
+}
+.exam-editor-dialog input[type=date]:not(:disabled)::-webkit-calendar-picker-indicator:hover,
+.exam-editor-dialog input[type=time]:not([readonly]):not(:disabled)::-webkit-calendar-picker-indicator:hover {
+  border-color: var(--crimson);
+  background-color: var(--gold-soft);
+}
+.exam-editor-dialog .exam-days { gap: 8px 14px; margin-top: 4px; }
+.exam-editor-dialog .exam-days label { min-height: 22px; }
+.exam-editor-dialog .exam-hint { margin-bottom: 8px; font-size: 12px; line-height: 1.4; }
+.exam-editor-dialog .exam-slot-row { gap: 8px; margin-bottom: 8px; }
+.exam-editor-dialog .exam-slot-row input { margin: 0; }
+.exam-editor-dialog .action-button { min-height: 34px; padding: 6px 12px; }
+.exam-editor-dialog .terms-editor-close { width: 34px; padding: 0; border: 0; background: transparent; box-shadow: none; }
+.exam-editor-dialog .terms-editor-close:hover:not(:disabled) { background: transparent; color: var(--de-gold); }
+.exam-editor-dialog .exam-slot-row > button { width: 34px; padding: 6px; }
+
+@media (min-width: 760px) and (max-height: 680px) {
+  .exam-editor-dialog .terms-editor-header { padding: 8px 16px; }
+  .exam-editor-dialog .terms-editor-mode-pill { display: none; }
+  .exam-editor-dialog .terms-editor-header h2 { margin-top: 0; font-size: 20px; }
+  .exam-editor-dialog .terms-editor-body { gap: 8px 12px; padding: 10px 16px; }
+}
+
+@media (max-width: 759px) {
+  .exam-editor-dialog .terms-editor-body, .exam-editor-dialog .terms-editor-body.has-error {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'error' 'identity' 'calendar' 'weekdays' 'slots' 'validation' 'actions';
+    gap: 5px;
+    padding: 6px 12px;
+  }
+  .exam-editor-dialog .terms-editor-body:not(.has-error) {
+    grid-template-areas: 'identity' 'calendar' 'weekdays' 'slots' 'validation' 'actions';
+  }
+  .exam-editor-dialog .terms-editor-header { align-items: center; padding: 10px 12px; }
+  .exam-editor-dialog .terms-editor-header h2 { font-size: 19px; margin: 0; }
+  .exam-editor-dialog .terms-editor-mode-pill, .exam-editor-dialog .terms-editor-header p { display: none; }
+  .exam-editor-dialog .terms-field-group { padding: 6px 10px 8px; }
+  .exam-editor-dialog .terms-field-group legend { font-size: 10px; padding: 2px 7px; }
+  .exam-editor-dialog .group-identity .terms-field-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .exam-editor-dialog .group-identity .terms-field-grid > div:first-child { grid-column: 1 / -1; }
+  .exam-editor-dialog .exam-days { gap: 4px 12px; }
+  .exam-editor-dialog .exam-hint { margin-bottom: 6px; }
+  .exam-editor-dialog .terms-validation-bar { padding: 6px 8px; }
+  .exam-editor-dialog .terms-editor-actions { gap: 8px; padding-top: 6px; }
+}
+@media (max-width: 560px) {
+  .exam-periods-page .exam-slot-row { grid-template-columns: 1fr 1fr; }
+  .exam-periods-page .exam-slot-row > button { grid-column: 1 / -1; justify-self: end; }
+  .exam-periods-page .exam-editor-dialog .exam-slot-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+  .exam-periods-page .exam-editor-dialog .exam-slot-row > button { grid-column: auto; }
+  .exam-periods-page .exam-filter { width: 100%; }
+}
