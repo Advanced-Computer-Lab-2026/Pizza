@@ -5,7 +5,7 @@ import ActionButton from './ui/ActionButton';
 import Icon from './ui/Icon';
 import LoadingIndicator from './ui/LoadingIndicator';
 
-export default function GoogleCalendarConnect({ compact = false }) {
+export default function GoogleCalendarConnect({ compact = false, appointments = false }) {
   const headingId = useId();
   const [connected, setConnected] = useState(false);
   const [accountEmail, setAccountEmail] = useState('');
@@ -66,13 +66,13 @@ export default function GoogleCalendarConnect({ compact = false }) {
     setSuccess('');
 
     try {
-      const data = await api('/calendar/google/sync', {
+      const data = await api(appointments ? '/appointments/calendar-sync' : '/calendar/google/sync', {
         method: 'POST', notify: !compact
       });
 
-      setSuccess(compact ? 'Schedule synced.' : data.message || 'Google Calendar synchronized successfully.');
-      setAccountEmail(data.accountEmail || '');
-      setCalendarUrl(data.calendarUrl || '');
+      setSuccess(appointments ? data.message : compact ? 'Schedule synced.' : data.message || 'Google Calendar synchronized successfully.');
+      if (data.accountEmail) setAccountEmail(data.accountEmail);
+      if (data.calendarUrl) setCalendarUrl(data.calendarUrl);
     } catch (err) {
       setError(err.message || 'Calendar synchronization failed.');
     } finally {
@@ -115,8 +115,9 @@ export default function GoogleCalendarConnect({ compact = false }) {
         {loading ? <LoadingIndicator label="Checking Google Calendar connection" /> :
           <p>{connected
               ? accountEmail ? `Connected to ${accountEmail}.` : 'Your Google account is connected. Sync to show its address.'
-              : 'Connect Google Calendar to synchronize your university schedule.'}</p>}
+              : appointments ? 'Connect Google Calendar to synchronize your confirmed consultations.' : 'Connect Google Calendar to synchronize your university schedule.'}</p>}
         {connected && <p className="muted">Sync uses this saved connection. To use another Google account, choose Change Google account.</p>}
+        {appointments && <p className="muted">Confirmed appointments sync automatically. Cancellation and rescheduling update your calendar. If a sync fails, it will retry; your booking stays confirmed.</p>}
         <p className="muted">On Google's consent screen, select the Calendar access permission before continuing.</p>
         {connected && calendarUrl && <p><a href={calendarUrl} target="_blank" rel="noreferrer">Open connected Google Calendar</a></p>}
 
@@ -151,7 +152,7 @@ export default function GoogleCalendarConnect({ compact = false }) {
           disabled={busy}
           onClick={syncGoogle}
         >
-          {busy ? 'Synchronizing…' : 'Sync Google Calendar'}
+          {busy ? 'Synchronizing…' : appointments ? 'Sync appointments' : 'Sync Google Calendar'}
         </ActionButton>
       )}
     </section>

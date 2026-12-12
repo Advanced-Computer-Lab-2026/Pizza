@@ -6,7 +6,10 @@
   "scripts": {
     "start": "node index.js",
     "dev": "node index.js",
-    "dev:watch": "node --watch --watch-preserve-output index.js"
+    "dev:watch": "node --watch --watch-preserve-output index.js",
+    "mail:inbox": "node scripts/local-mail.js inbox",
+    "mail:check": "node scripts/local-mail.js check",
+    "dev:mail": "node scripts/local-mail.js server"
   },
   "keywords": [],
   "author": "",
@@ -15,6 +18,7 @@
   "dependencies": {
     "@googleapis/calendar": "^20.2.0",
     "@googleapis/oauth2": "^10.0.1",
+    "@js-temporal/polyfill": "^0.5.1",
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.6",
     "csv-parse": "^7.0.3",
@@ -23,6 +27,10 @@
     "mongodb": "^7.7.0",
     "mongoose": "^9.10.2",
     "nodemailer": "^10.0.13",
-    "pdfkit": "^0.20.2"
+    "pdfkit": "^0.20.2",
+    "socket.io": "^4.8.4"
+  },
+  "devDependencies": {
+    "socket.io-client": "^4.8.4"
   }
 }

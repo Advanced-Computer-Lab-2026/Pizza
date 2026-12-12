@@ -3,6 +3,8 @@ import './AdvisingDraftSchedule.css';
 import AdvisingApprovalForms from './AdvisingApprovalForms';
 import AdvisingSummary from './AdvisingSummary';
 import AdvisingSlotPicker from './AdvisingSlotPicker';
+import AiDraftOptimizer from './AiDraftOptimizer';
+import ScheduleQualityAssessment from './ScheduleQualityAssessment';
 import { slotFields, slotAvailability } from './slotAvailability';
 import ActionButton from './ui/ActionButton';
 import Icon from './ui/Icon';
@@ -10,7 +12,6 @@ import LoadingIndicator from './ui/LoadingIndicator';
 import { useEffect, useMemo, useState } from 'react';
 import { api } from './api';
 import { useLocalDraft } from './ui/useLocalDraft';
-import WeeklyCalendar from './WeeklyCalendar';
 import { schedulePreview } from './schedulePreview';
 import { scheduleConflicts } from './scheduleConflicts';
 import { askToConfirm, showToast } from './ui/feedback';
@@ -195,6 +196,8 @@ export default function AdvisingDraftSchedule({
   const [draft, setDraft] = useState(null);
   const [offerings, setOfferings] = useState([]);
   const [entries, setEntries] = useState([]);
+  const [aiSelection, setAiSelection] = useState(null);
+  const [timetableOpen, setTimetableOpen] = useState(false);
   const [loading, setLoading] = useState(Boolean(studentId));
   const [saving, setSaving] = useState(false);
   const [availabilityLoading, setAvailabilityLoading] = useState(false);
@@ -223,6 +226,7 @@ export default function AdvisingDraftSchedule({
         setRules(summary);
         setBachelorSeason(draftData.schedule?.bachelorSeason || '');
         setOfferings(optionsData.offerings || []);
+        setAiSelection(null);
 
         setEntries(
           (draftData.schedule?.courses || []).map(
@@ -266,6 +270,8 @@ export default function AdvisingDraftSchedule({
   const clashes = scheduleConflicts(entries, offerings);
   const savedEntries = (draft?.schedule?.courses || []).map(normalizeCourseEntry);
   const hasUnsavedChanges = JSON.stringify(entries) !== JSON.stringify(savedEntries) || bachelorSeason !== (draft?.schedule?.bachelorSeason || '');
+  const editedAiOption = Boolean(aiSelection && (JSON.stringify(entries) !== JSON.stringify(aiSelection.entries) ||
+    bachelorSeason !== aiSelection.bachelorSeason));
   const draftBody = {
     bachelorSeason: bachelorSeason || null,
     expectedVersion: draft?.schedule?.version,
@@ -362,20 +368,29 @@ export default function AdvisingDraftSchedule({
     setNotice('');
 
     try {
-      await api(
-        `/schedules/students/${encodeURIComponent(studentId)}/draft`,
-        {
-          method: 'PUT',
-          body: draftBody
-        }
-      );
+      const path = `/schedules/students/${encodeURIComponent(studentId)}/draft`;
+      if (aiSelection) {
+        const { runId, rank } = aiSelection;
+        const body = { runId, rank,
+          ...(editedAiOption && { edits: { courses: draftBody.courses, bachelorSeason: draftBody.bachelorSeason } }) };
+        const action = editedAiOption ? 'apply-edited' : 'apply';
+        const result = await api(`${path}/ai/${action}`, { method: 'POST', body, notify: false });
+        setNotice(result.message);
+        setLoading(true);
+      } else {
+        await api(path, { method: 'PUT', body: draftBody });
+        setNotice('Advising draft saved successfully.');
+      }
 
       localDraft.clear();
-      setNotice('Advising draft saved successfully.');
-
       setRevision(value => value + 1);
     } catch (err) {
-      setError(err.message);
+      if (aiSelection && err.status === 404) {
+        setAiSelection(null);
+        setError('This AI option could not be applied. Your selections are still in the editor and can be saved as a manual draft.');
+      } else {
+        setError(err.message);
+      }
       if (err.status === 409) await refreshAvailability();
 
       if (err.status === 401 && onError) {
@@ -392,6 +407,45 @@ export default function AdvisingDraftSchedule({
     setNotice('');
     setLoading(true);
     setRevision(value => value + 1);
+  }
+
+  async function selectAiOption({ runId, option }) {
+    if (aiSelection?.runId === runId && aiSelection.rank === option.rank && !editedAiOption) return true;
+    const replacingEdits = aiSelection ? editedAiOption : hasUnsavedChanges;
+    if (replacingEdits && !await askToConfirm('Load this option and replace your unsaved edits?', { title: 'Preview AI draft' })) return false;
+
+    const nextEntries = option.courses.map(normalizeCourseEntry);
+    function hasOfferings(published) {
+      return nextEntries.every(entry => {
+        const offering = published.get(entry.offering);
+        return offering && slotFields.every(([field, type]) => !entry[field] ||
+          offering.slots.some(slot => slot.type === type && slot.slotId === entry[field]));
+      });
+    }
+    if (!hasOfferings(offeringMap)) {
+      const latest = (await api(`/schedules/students/${encodeURIComponent(studentId)}/draft-options`)).offerings || [];
+      setOfferings(latest);
+      if (!hasOfferings(new Map(latest.map(offering => [idOf(offering._id), offering])))) {
+        throw new Error('A course or group in this option is no longer available. Generate new options.');
+      }
+    }
+
+    const savedSeason = draft.schedule?.bachelorSeason || '';
+    setEntries(nextEntries);
+    setBachelorSeason(savedSeason);
+    setAiSelection({ runId, rank: option.rank, entries: nextEntries, bachelorSeason: savedSeason });
+    setTimetableOpen(true);
+    setError('');
+    setNotice('');
+    return true;
+  }
+
+  function revertChanges() {
+    setEntries(savedEntries);
+    setBachelorSeason(draft.schedule?.bachelorSeason || '');
+    setAiSelection(null);
+    setError('');
+    showToast('Changes reverted to the last saved draft.');
   }
 
   async function updateSavedSchedule(action, fields) {
@@ -552,7 +606,7 @@ export default function AdvisingDraftSchedule({
           </div>
         </header>
 
-        {!sortedPreferences.length ? (
+        {!sortedPreferences.length && !draft.preferences?.note ? (
           <p className="empty">This student submitted no scheduling preferences. A schedule may still be created.</p>
         ) : (
           <div className="ads-pref-list">
@@ -564,6 +618,7 @@ export default function AdvisingDraftSchedule({
             ))}
           </div>
         )}
+        {draft.preferences?.note && <p className="ads-card-sub">{draft.preferences.note}</p>}
       </section>
 
       {rules && <section className="ads-card ads-card--rot">
@@ -622,6 +677,12 @@ export default function AdvisingDraftSchedule({
 
       {canEdit && rules && role === 'Advisor' && <AdvisingApprovalForms studentId={studentId} rules={rules} offerings={offerings} onChanged={() => { setRulesRevision(r => r + 1); api(`/schedules/students/${studentId}/advising-summary`).then(setRules).catch(err => setError(err.message)); }} />}
 
+      <AiDraftOptimizer key={`${term?._id}:${draft.schedule?.version ?? 'new'}:${revision}`}
+        studentId={studentId} termId={term?._id} version={draft.schedule?.version} canEdit={canEdit} saving={saving}
+        selection={aiSelection} edited={editedAiOption} schedule={schedulePreview(entries, offerings)}
+        hasCourses={entries.some(entry => entry.offering)} timetableOpen={timetableOpen} onTimetableToggle={setTimetableOpen}
+        onSelect={selectAiOption} onError={onError} />
+
       <form className="ads-card ads-card--schwarz" onSubmit={saveDraft}>
         {rules && <div className="ads-bachelor-box">
           <div>
@@ -646,7 +707,7 @@ export default function AdvisingDraftSchedule({
 
         <header className="ads-card-head">
           <div>
-            <h3><Icon name="calendar" size={17} />Draft courses</h3>
+            <h3 id="draft-courses-heading" tabIndex={-1}><Icon name="calendar" size={17} />Draft courses</h3>
             <p className="ads-card-sub">Choose published offerings and assign lecture, tutorial, and lab groups.</p>
           </div>
           {canEdit && (
@@ -724,24 +785,19 @@ export default function AdvisingDraftSchedule({
           })}
         </div>
 
-        {entries.some(entry => entry.offering) && <details className="ads-details schedule-preview">
-          <summary><Icon name="calendar" size={16} />Preview weekly timetable</summary>
-          <p className="ads-card-sub">Preview of selected groups. Save the draft to apply your changes.</p>
-          <WeeklyCalendar schedule={schedulePreview(entries, offerings)} />
-        </details>}
-
         {canEdit && (
           <div className="ads-save-bar">
-            {hasUnsavedChanges ? <span className="draft-unsaved" role="status">Unsaved changes</span> : <span className="muted">All changes saved</span>}
+            {hasUnsavedChanges || aiSelection ? <span className="draft-unsaved" role="status">Unsaved changes</span> : <span className="muted">All changes saved</span>}
             <div className="ads-save-actions">
-              <ActionButton type="button" className="secondary" disabled={saving || !hasUnsavedChanges} title={!hasUnsavedChanges ? 'No unsaved changes to discard' : undefined} onClick={() => { setEntries(savedEntries); setBachelorSeason(draft.schedule?.bachelorSeason || ''); setError(''); showToast('Changes reverted to the last saved draft.'); }}>Cancel changes</ActionButton>
+              <ActionButton type="button" className="secondary" disabled={saving || (!hasUnsavedChanges && !aiSelection)} onClick={revertChanges}>Cancel changes</ActionButton>
               <ActionButton
                 type="submit"
                 className="primary"
-                disabled={saving || availabilityLoading || Boolean(clashes.length || unavailableSelections.length) || (!hasUnsavedChanges && Boolean(draft.schedule))}
-                title={unavailableSelections.length ? 'Resolve unavailable group selections before saving' : clashes.length ? 'Resolve scheduling conflicts before saving' : !hasUnsavedChanges && draft.schedule ? 'No changes to save' : undefined}
+                disabled={saving || availabilityLoading || Boolean(clashes.length || unavailableSelections.length) || (!hasUnsavedChanges && !aiSelection && Boolean(draft.schedule))}
+                title={unavailableSelections.length ? 'Resolve unavailable group selections before saving' : clashes.length ? 'Resolve scheduling conflicts before saving' : !hasUnsavedChanges && !aiSelection && draft.schedule ? 'No changes to save' : undefined}
               >
-                {saving ? 'Saving…' : draft.schedule ? 'Save draft changes' : 'Create draft'}
+                {saving ? 'Saving…' : aiSelection ? editedAiOption ? 'Save edited draft' : `Apply option ${aiSelection.rank} to draft`
+                  : draft.schedule ? 'Save draft changes' : 'Create draft'}
               </ActionButton>
             </div>
           </div>
@@ -757,10 +813,18 @@ export default function AdvisingDraftSchedule({
         )}
       </form>
 
+      {draft.schedule && (role === 'Coordinator' ||
+        (role === 'Advisor' && idOf(student.assignedAdvisor) === String(draftOwner))) &&
+        <ScheduleQualityAssessment key={`quality-${draft.schedule._id}-${draft.schedule.version}`}
+          path={`/quality-assessments/advising/${encodeURIComponent(draft.schedule._id)}`}
+          body={{ expectedVersion: draft.schedule.version }} onError={onError} disabled={saving || availabilityLoading}
+          blockedReason={draft.schedule.status === 'Processed' ? 'This schedule is processed. Recorded assessments remain available in history.'
+            : hasUnsavedChanges || aiSelection ? 'Save your draft changes before generating an assessment.' : ''} />}
+
       {(canValidate || canProcess) && <DraftValidation key={JSON.stringify([revision, rulesRevision, availabilityLoading, draftBody])}
         studentId={studentId} body={draftBody} disabled={saving || availabilityLoading} onError={onError}
         canValidate={canValidate} canProcess={canProcess}
-        blockedReason={!draft.schedule || hasUnsavedChanges ? 'Save your draft changes before continuing.' : ''}
+        blockedReason={!draft.schedule || hasUnsavedChanges || aiSelection ? 'Save your draft changes before continuing.' : ''}
         onScheduleAction={updateSavedSchedule} />}
       {draft.schedule?.canReopen && <ReopenScheduleForm key={draft.schedule.version}
         disabled={saving} onScheduleAction={updateSavedSchedule} onError={onError} />}

@@ -3,10 +3,14 @@ const pages = [
   { tab: 'home', label: 'Home', icon: 'home', roles: ['Student', 'Advisor', ...staff] },
   { tab: 'weeklySchedule', label: 'Weekly schedules', studentLabel: 'My weekly schedule', icon: 'calendar', roles: ['Student', 'Advisor', ...staff], excludeNormal: true },
   { tab: 'registeredCourses', label: 'Registered courses', icon: 'book', roles: ['Student'] },
+  { tab: 'myExaminations', label: 'My examinations', icon: 'calendar', roles: ['Student'] },
   { tab: 'swaps', label: 'Swaps', icon: 'swap', normalOnly: true },
   { tab: 'wallet', label: 'Finances', icon: 'wallet', advisingOnly: true },
   { tab: 'academicHistory', label: 'Academic History', icon: 'book', advisingOnly: true },
   { tab: 'schedulingPreferences', label: 'Scheduling preferences', icon: 'clock', advisingOnly: true },
+  { tab: 'appointmentBooking', label: 'Advisor appointments', icon: 'calendar', advisingOnly: true },
+  { tab: 'consultationHistory', label: 'Consultation history', icon: 'clock', advisingOnly: true },
+  { tab: 'advisorAppointments', label: 'Appointments', icon: 'calendar', roles: ['Advisor'] },
   { tab: 'myExitExams', label: 'My exit-exam requests', icon: 'book', advisingOnly: true },
   { tab: 'myGraduationPlan', label: 'My graduation plan', icon: 'book', advisingOnly: true },
   { tab: 'advisingStudents', label: 'Advising students', icon: 'people', roles: ['Advisor'] },
@@ -15,10 +19,16 @@ const pages = [
   { tab: 'financialRecords', label: 'Records', studentLabel: 'My extra-hours financial history', icon: 'clock', roles: staff, includeAdvising: true },
   { tab: 'scheduleActivity', label: 'Schedule activity history', icon: 'clock', roles: staff },
   { tab: 'standardSchedules', label: 'Standard schedules', icon: 'grid', roles: ['Coordinator'] },
+  { tab: 'examPreparation', label: 'Exam preparation', icon: 'calendar', roles: ['Coordinator'] },
+  { tab: 'qualityPolicies', label: 'Schedule quality policy', icon: 'check', roles: ['Coordinator'] },
   { tab: 'courses', label: 'Course catalogue', icon: 'book', roles: ['Administrator'] },
   { tab: 'academicTerms', label: 'Academic terms', icon: 'calendar', roles: ['Administrator'] },
+  { tab: 'examPeriods', label: 'Examination periods', icon: 'calendar', roles: ['Administrator'] },
   { tab: 'advisors', label: 'Advisors', icon: 'people', roles: staff },
   { tab: 'advisingRequests', label: 'Requests', icon: 'inbox', roles: ['Advisor', 'Coordinator'], requestPage: true },
+  // REQ 156-158, 162: private messages between an advising student and their assigned advisor only.
+  { tab: 'messages', label: 'Messages', icon: 'chat', roles: ['Advisor'], messagingPage: true },
+  { tab: 'announcements', label: 'Announcements', icon: 'chat', roles: ['Advisor'] },
   { tab: 'notifications', label: 'Notifications', icon: 'bell', roles: ['Student', 'Advisor', ...staff] }
 ];
 
@@ -34,6 +44,7 @@ export function navigationFor(profile) {
     if (page.normalOnly) return normal;
     if (page.excludeNormal && normal) return false;
     if (page.requestPage) return advising || ['Advisor', 'Coordinator'].includes(profile.role);
+    if (page.messagingPage) return advising || profile.role === 'Advisor';
     if (page.advisingOnly) return advising;
     return page.roles.includes(profile.role) || (page.includeAdvising && advising);
   }).map(page => ({ ...page, label: profile.role === 'Student' && page.studentLabel ? page.studentLabel : page.label }));
@@ -49,9 +60,14 @@ export function canAccessPage(profile, tab) {
 
 const navigationGroups = [
   ['Workspace', ['home']],
-  ['Scheduling', ['weeklySchedule', 'registeredCourses', 'swaps', 'schedulingPreferences', 'standardSchedules', 'scheduleActivity']],
+  ['Scheduling', [
+    'weeklySchedule', 'registeredCourses', 'myExaminations', 'swaps', 'schedulingPreferences', 'appointmentBooking',
+    'consultationHistory', 'advisorAppointments', 'standardSchedules',
+    'examPreparation', 'qualityPolicies', 'scheduleActivity'
+  ]],
   ['Advising & records', ['students', 'advisingStudents', 'advisingRequests', 'myExitExams', 'myGraduationPlan', 'academicHistory', 'wallet', 'financialRecords']],
-  ['Administration', ['academicTerms', 'courses', 'advisors']]
+  ['Communication', ['messages', 'announcements']],
+  ['Administration', ['academicTerms', 'examPeriods', 'courses', 'advisors']]
 ];
 
 export function navigationGroupsFor(profile) {

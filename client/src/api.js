@@ -34,7 +34,12 @@ async function readJson(response) {
     throw apiError('The server returned an invalid response. Please try again.', response.status, [], cause);
   }
   if (!response.ok) {
-    throw apiError(typeof data?.message === 'string' && data.message ? data.message : 'Request failed. Please try again.', response.status, data?.errors);
+    const error = apiError(typeof data?.message === 'string' && data.message ? data.message : 'Request failed. Please try again.', response.status, data?.errors);
+    if (data?.recovery?.stage === 'priorities' &&
+        Number.isInteger(data.recovery.attempts) && data.recovery.attempts >= 0 && data.recovery.attempts <= 2 && data.recovery.maxAttempts === 2) {
+      error.recovery = { stage: data.recovery.stage, attempts: data.recovery.attempts, maxAttempts: 2 };
+    }
+    throw error;
   }
   return data;
 }
@@ -101,6 +106,17 @@ export async function apiDownload(path, { type, filename } = {}) {
   } finally {
     finishRead();
   }
+}
+
+// REQ 158: uploads a file as the raw request body (the server validates type, content and size).
+// Like other writes it is never replayed automatically; callers retry with the same idempotency headers.
+export async function apiUpload(path, file, headers = {}) {
+  const response = await request(path, {
+    method: 'POST', credentials: 'include',
+    headers: { 'X-Requested-With': 'GUC-Portal', 'Content-Type': file.type || 'application/octet-stream', ...headers },
+    body: file,
+  });
+  return readJson(response);
 }
 
 // Saves a downloaded file through a temporary link, as the schedule download (REQ 49) does.

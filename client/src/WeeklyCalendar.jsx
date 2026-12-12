@@ -24,7 +24,7 @@ export default function WeeklyCalendar({ schedule, title = 'Your week at a glanc
       <div><strong>{Number(contactHours.toFixed(1))} h</strong><span>Weekly contact time</span></div>
       <div><strong>{days.filter(day => !events.some(event => event.day === day)).length}</strong><span>{schedule.issues?.length ? 'Days without meetings' : 'Days off'}</span></div>
     </div>
-    <div className="calendar-toolbar"><div><h3>{title}</h3><p>Campus local time · Saturday to Friday{view === 'week' ? ' · Scroll horizontally for all days' : ''}</p></div>
+    <div className="calendar-toolbar"><div>{title && <h3>{title}</h3>}<p>Campus local time · Saturday to Friday{view === 'week' ? ' · Scroll horizontally for all days' : ''}</p></div>
       <div className="calendar-tools"><ul className="calendar-legend" aria-label="Meeting types"><li>Lecture</li><li className="legend-tutorial">Tutorial</li><li className="legend-lab">Lab</li></ul>
         <div className="view-switch" role="group" aria-label="Timetable view"><button type="button" aria-pressed={view === 'week'} onClick={() => setView('week')}>Week</button><button type="button" aria-pressed={view === 'agenda'} onClick={() => setView('agenda')}>Agenda</button></div>
       </div>

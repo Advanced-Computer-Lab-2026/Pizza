@@ -12,6 +12,7 @@ const paths = {
   shield: <><path d="m12 2 8 4v6c0 5-8 10-8 10S4 17 4 12V6l8-4Z"/><path d="m8 11 3 3 5-5"/></>,
   user: <><circle cx="12" cy="8" r="3.3"/><path d="M5.5 20a6.5 6.5 0 0 1 13 0"/></>,
   calendar: <><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/></>,
+  sparkles: <><path d="M10 3 12 9l6 2-6 2-2 6-2-6-6-2 6-2 2-6Zm9 12v6m-3-3h6M19 3v4m-2-2h4"/></>,
   bell: <><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4"/></>,
   notification: <path d="M12 3.5a5.5 5.5 0 0 0-5.5 5.5v3.2c0 1.2-.5 2.3-1.4 3.1l-.6.6a.8.8 0 0 0 .6 1.4h13.8a.8.8 0 0 0 .6-1.4l-.6-.6a4.3 4.3 0 0 1-1.4-3.1V9A5.5 5.5 0 0 0 12 3.5ZM10 20a2.4 2.4 0 0 0 4 0"/>,
   book: <><path d="M12 5c-2-1.4-5-1.5-9-1v15c4-.5 7-.4 9 1 2-1.4 5-1.5 9-1V4c-4-.5-7-.4-9 1Zm0 0v15"/></>,
@@ -33,6 +34,10 @@ const paths = {
   filter: <path d="M3 5h18l-7 8v6l-4 2v-8L3 5Z"/>,
   inbox: <><path d="M4 13V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v7"/><path d="M4 13h4.5l1.5 2.5h4L15.5 13H20v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-5Z"/></>,
   save: <><path d="M4 3h14l3 3v15H3V3h1Zm3 0v7h10V3M7 21v-7h10v7"/></>,
+  chat: <><path d="M4 5h16v11H9l-5 4V5Z"/><path d="M8 9.5h8M8 12.5h5"/></>,
+  paperclip: <path d="m20 11.5-8.2 8.2a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/>,
+  send: <path d="M21 3 10 14M21 3l-7 18-4-7-7-4 18-7Z"/>,
+  file: <><path d="M14 3H6v18h12V7l-4-4Z"/><path d="M14 3v4h4M9 13h6M9 17h6"/></>,
 };
 
 export default function Icon({ name, size = 17, className = '' }) {

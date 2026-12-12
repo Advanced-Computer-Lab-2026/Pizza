@@ -10,12 +10,13 @@ async function createInAppNotification({
   title,
   message,
   relatedEntityType,
-  relatedEntityId
+  relatedEntityId,
+  dedupeKey
 }, session = null) {
   if (!recipient) return null;
 
   const data = { recipient, type, channel: 'InApp', title, message,
-    ...(relatedEntityType && { relatedEntityType }), ...(relatedEntityId && { relatedEntityId }) };
+    ...(relatedEntityType && { relatedEntityType }), ...(relatedEntityId && { relatedEntityId }), ...(dedupeKey && { dedupeKey }) };
   if (session) {
     const [notification] = await Notification.create([data], { session });
     return notification;

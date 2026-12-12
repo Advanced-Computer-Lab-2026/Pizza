@@ -22,3 +22,13 @@ test('OAuth and payment returns retain their existing destination priority', () 
   assert.equal(readWorkspaceLocation('?page=courses&payment_request=' + 'a'.repeat(24)).page, 'advisingRequests');
   assert.equal(workspaceUrl('https://example.test/?payment_request=abc&other=value#main', 'advisingRequests'), '/?payment_request=abc&other=value&page=advisingRequests#main');
 });
+
+test('appointments opens the availability section from both saved links and old bookmarks', () => {
+  const url = workspaceUrl('https://example.test/?page=advisorAvailability', 'advisorAppointments', '', 'availability');
+  assert.equal(url, '/?page=advisorAppointments&appointmentSection=availability');
+  const location = { page: 'advisorAppointments', studentId: '', appointmentSection: 'availability' };
+  assert.deepEqual(readWorkspaceLocation(new URL(url, 'https://example.test').search), location);
+  assert.deepEqual(readWorkspaceLocation('?page=advisorAvailability'), location);
+  assert.equal(workspaceUrl(`https://example.test${url}`, 'advisorAppointments', '', 'agenda'), '/?page=advisorAppointments');
+  assert.equal(workspaceUrl(`https://example.test${url}`, 'home', '', 'availability'), '/');
+});

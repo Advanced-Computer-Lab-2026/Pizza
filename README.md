@@ -12,6 +12,7 @@ A role-based web application for managing academic schedules and advising workfl
 - [Features](#features)
 - [Code examples](#code-examples)
 - [Installation and configuration](#installation-and-configuration)
+- [Local email testing for teammates](#local-email-testing-for-teammates)
 - [How to use](#how-to-use)
 - [API reference](#api-reference)
 - [Tests](#tests)
@@ -216,9 +217,132 @@ For automatic server restarts during development, run `npm run dev:watch` from `
 
 ### Optional integrations
 
+- **AI draft optimizer:** Start Ollama on the server machine and run `ollama pull qwen3:4b`. The default Ollama URL and model work locally without an API key. Override `OLLAMA_BASE_URL` or `OLLAMA_DRAFT_MODEL` in `server/.env` if needed. In an editable advising draft, use **Generate AI draft** to compare options, enter a refinement, or apply a choice. Coordinators can view **Records → AI draft audit trail**. The time-saved estimate uses `AI_DRAFT_MANUAL_BASELINE_SECONDS` (default 300 seconds) minus the elapsed time from first generation to apply, with a minimum of zero.
+
 - **Google Calendar:** Configure `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, `GOOGLE_TOKEN_ENCRYPTION_KEY` and, if needed, `GOOGLE_TIME_ZONE` in `server/.env`. Use the setup instructions in [`docs/requirement-116.md`](docs/requirement-116.md).
 - **Stripe Checkout:** Set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` using Stripe **test-mode** credentials. See [`docs/requirements-90-94.md`](docs/requirements-90-94.md).
 - **Email:** Configure the mail settings expected by the server's email services when using email features.
+
+### Examination scheduling priorities (requirement 132)
+
+Coordinators open **Exam preparation → AI priorities**, enter general preferences, and select **Generate timetables**. The integration calls the local Ollama Chat API with strict JSON output, `think: false`, and **`qwen3:1.7b`**. Only preference text and aggregate counts are sent.
+
+On a tester's machine where Ollama and this model are already available, `OLLAMA_BASE_URL` defaults to `http://127.0.0.1:11434`; only local loopback HTTP addresses are accepted. `OLLAMA_TIMEOUT_MS` defaults to 60000 per attempt. Nothing installs, downloads, starts, or probes a model on application startup. A live inference happens only when the Coordinator requests interpretation.
+
+The server accepts only `balanced`, `max_spacing`, or `compact`, with `low`, `medium`, or `high` spacing, daily-workload and compactness priorities. It maps them to fixed weights of 1, 3 and 6. Coverage, zero student clashes, exemptions and period slots are mandatory. Invalid model output triggers one retry. If Ollama fails, the Coordinator can retry with the same prompt.
+
+Validated priorities and provenance are saved on the examination period and restored on reload. Concurrent edits are refused, and changed registrations or period configuration mark older priorities for review. Candidate timetable construction uses these saved priorities in the next tab.
+
+The browser fixtures in `client/tests/exam-priorities-browser.cjs` and `client/tests/exam-recovery-browser.cjs` cover the AI request flow and retries. Use local Ollama for the live model check.
+
+### Candidate examination timetables (requirement 133)
+
+After AI interpretation, the application generates candidates automatically and opens **Choose a draft**. JavaScript builds up to three distinct alternatives using weighted greedy graph coloring over the configured dates and slots. All published non-exempt courses are included, including courses without registrations. Friday is excluded. Midterms default to 120 minutes and Finals to 180 minutes.
+
+Courses with high weighted conflict counts are scheduled first. Slot scoring minimizes the number of overlapping student/exam pairs before applying preparation-gap, daily-workload and compactness penalties. Alternatives vary conflict-weight/degree orderings and predefined strategy multipliers; up to three passes of local moves strictly reduce clashes. The bounded heuristic does not prove global optimality. If only one distinct placement is found, the UI says so; unscheduled courses, unresolved course pairs and affected-student counts are exposed without student identities. Average preparation gap is elapsed time from each student's exam ending to their next exam starting, averaged across those successive pairs, in days.
+
+Generation uses current AI priorities. The server rechecks registrations and period settings before saving all alternatives atomically and refuses stale or concurrent requests. Use **Compare metrics side by side** to compare the candidates. The Coordinator can open any candidate in **Edit & publish**, adjust exam dates, times and durations, and publish once validation passes.
+
+Interactive generation allows periods up to one year and 1500 configured date/time slots. If the search reaches its work budget, review any unscheduled courses. The browser fixture in `client/tests/exam-candidates-browser.cjs` uses the JavaScript scheduling engine.
+## Local email testing for teammates
+
+Every teammate can test emails in a browser at [http://localhost:8025](http://localhost:8025).
+`localhost` means the computer running the app: each teammate starts their own
+inbox and backend. Your local inbox is not automatically shared with other computers.
+No Gmail credentials, Google OAuth setup or Docker installation is needed for this
+email test setup. Calendar synchronization has its own OAuth requirements.
+
+Complete the normal dependency and database setup above first. The commands below
+work in Windows PowerShell, macOS and Linux terminals on x64 or arm64 computers.
+For independent tests, each teammate should use a separate development database
+with the necessary test accounts/data. If you share one database, take turns with
+only one backend running: appointment email jobs are shared, so another running
+backend can process an email into its own inbox instead of yours.
+
+1. **Start the inbox** in a terminal from the project root:
+
+   ```sh
+   cd server
+   npm run mail:inbox
+   ```
+
+   On its first run, this downloads the official Mailpit **v1.34.1** release for your
+   operating system, verifies its pinned SHA-256 digest and extracts it. Internet
+   access to GitHub is needed for this first download. Windows uses the included
+   PowerShell `Expand-Archive` command; macOS/Linux use `tar`.
+   Later runs reuse the downloaded tool. Keep this terminal open. If an inbox is
+   already running locally, the command reports its URL and exits successfully.
+
+2. **Start the backend in local email mode** in a second terminal from the project root:
+
+   ```sh
+   cd server
+   npm run dev:mail
+   ```
+
+   Stop any existing backend on port 5000 before running this command. Use
+   `dev:mail` in place of `dev` for this test session. It checks the inbox, loads
+   your existing `server/.env` and overrides SMTP settings for this process only:
+   local host `127.0.0.1`, SMTP port `1025`, no SMTP authentication or TLS, and
+   sender `advising@guc.edu.eg`. It does not rewrite `.env`, change account emails,
+   seed the database or require shared email passwords. All application emails
+   handled by this backend session are captured locally.
+
+3. **Start the frontend** in a third terminal from the project root:
+
+   ```sh
+   cd client
+   npm run dev
+   ```
+
+4. Open both the [website](http://localhost:5173) and the
+   [test inbox](http://localhost:8025). Sign into the website with an existing test
+   account. Fake student addresses, such as Layla's, work as test recipients:
+   emails appear in the local inbox and are not delivered to an external mailbox.
+   Open an email to inspect its recipient, subject, text and appointment time.
+
+### Appointment confirmation, rescheduling and reminder checks
+
+- Book an appointment. Check the in-app notification and its confirmation email
+  in the test inbox. Email work is checked every 30 seconds.
+- Select **Reschedule**, choose a replacement slot and select **Confirm reschedule**.
+  Check for **GUC Advising — Appointment rescheduled**, containing the new time.
+  Selecting the first Reschedule button only opens the replacement form.
+- Cancel or reschedule a booking at least 30 minutes before it starts and check
+  the corresponding in-app notification and email. Any replacement slot also
+  requires at least 30 minutes of booking notice.
+- To test a reminder, have the Advisor open a window and book a slot at least
+  30 minutes ahead. Keep the backend running until five minutes before the
+  appointment. Check the notification bell and inbox, allowing up to 60 seconds
+  for processing and UI polling.
+- Cancelled and rescheduled original bookings stop generating reminders.
+  A replacement booking has its own reminder time.
+
+### Health check, stopping and troubleshooting
+
+From `server/`, run:
+
+```sh
+npm run mail:check
+```
+
+This checks both the inbox web service and SMTP without sending an email.
+If it fails, start `mail:inbox` first and make sure ports **8025** (web inbox) and
+**1025** (SMTP) are free. If the first download is blocked, allow access to the
+official GitHub release URL printed by the script and retry.
+If emails do not appear, confirm that the backend was started with **`dev:mail`**,
+that the intended action completed, and that you allowed time for the worker.
+An earlier failed email delivery may wait up to five minutes before retrying.
+
+Use **Ctrl+C** in the running inbox and backend terminals to stop them. Later,
+start the backend with the normal **`npm run dev`** command to use the saved SMTP
+configuration again. Downloaded binaries and messages from inboxes launched by
+this script are kept under `server/.cache/mailpit/`, which is ignored by Git;
+messages persist across inbox restarts. Each teammate has their own copy. Capture
+testing verifies generated emails and SMTP handoff; delivery to real external
+inboxes is a separate test.
+
+Mailpit source, supported releases and license: [official Mailpit repository](https://github.com/axllent/mailpit).
 
 ## How to use
 

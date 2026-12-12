@@ -44,16 +44,12 @@ const { generateAdvisorPassword, nameFromEmail, sendAdvisingSystemEmail } = requ
 const { createInAppNotification } = require('./services/notificationService');
 const { runAdvisingDeadlineReminders } = require('./services/advisingDeadlineReminder');
 
-const tokenHash = token => createHash('sha256').update(token).digest('hex');
+const { sessionTokenHash: tokenHash, validRoleEmail, readSessionToken, resolveSession, sessionFailureMessage } = require('./services/sessionAuth');
+const { disconnectSession: disconnectChatSession } = require('./services/advisingChatRealtime');
 const normalizeEmail = value => typeof value === 'string' ? value.trim().toLowerCase() : '';
 const validEmail = email => /^[^\s@]+@(student\.)?guc\.edu\.eg$/.test(email) && email.length <= 254;
-const validRoleEmail = user => user.email.endsWith(user.role === 'Student' ? '@student.guc.edu.eg' : '@guc.edu.eg');
 const safeUser = user => ({ id: String(user._id), fullName: user.fullName, email: user.email, role: user.role });
-function readToken(req) {
-  const cookie = (req.headers.cookie || '').split(';').map(part => part.trim()).find(part => part.startsWith('guc_session='));
-  const token = cookie?.slice('guc_session='.length);
-  return /^[a-f0-9]{64}$/.test(token || '') ? token : null;
-}
+const readToken = req => readSessionToken(req.headers.cookie);
 
 function validateCourseCsv(csvText) {
   const requiredColumns = [
@@ -336,16 +332,10 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
     next();
   }
   async function authenticated(req, res, next) {
-    const token = readToken(req);
-    const session = token && await AuthSession.findOne({ tokenHash: tokenHash(token), expiresAt: { $gt: new Date() } });
-    const user = session && await User.findById(session.user).select('+authVersion');
-    if (!user || user.accountStatus !== 'Active' || !validRoleEmail(user) || (user.authVersion || 0) !== session.authVersion) {
+    const { user, reason } = await resolveSession(readToken(req));
+    if (!user) {
       clearCookie(res);
-      return res.status(401).json({ message: 'Please log in to continue.' });
-    }
-    if (user.role === 'Advisor' && !user.inAdvisingSystem) {
-      clearCookie(res);
-      return res.status(401).json({ message: 'Your advisor account is not active in the advising system.' });
+      return res.status(401).json({ message: sessionFailureMessage(reason) });
     }
     req.user = user;
     next();
@@ -440,7 +430,11 @@ function createApp({ secret = process.env.AUTH_SECRET, origin = process.env.CLIE
 
   app.post('/api/auth/logout', async (req, res) => {
     const token = readToken(req);
-    if (token) await AuthSession.deleteOne({ tokenHash: tokenHash(token) });
+    if (token) {
+      await AuthSession.deleteOne({ tokenHash: tokenHash(token) });
+      // REQ 156: a logged-out session must not keep a live private-chat socket.
+      disconnectChatSession(tokenHash(token));
+    }
     clearCookie(res);
     res.sendStatus(204);
   });
@@ -1779,7 +1773,14 @@ app.post(
     academicStandingRoutes
   );
   app.use('/api/schedule-templates', authenticated, authorize(['Coordinator']), scheduleTemplateRoutes);
+  app.use('/api/quality-policies', authenticated, authorize(['Coordinator']), require('./routes/qualityPolicies'));
+  app.use('/api/quality-assessments', authenticated, authorize(['Advisor', 'Coordinator']), require('./routes/qualityAssessments'));
+  app.use('/api/my-schedule-quality', authenticated, authorize(['Student']), require('./routes/studentScheduleQuality'));
+  app.use('/api/quality-reviews', authenticated, authorize(['Coordinator', 'Advisor']), require('./routes/qualityReviews'));
   app.use('/api/scheduling-preferences', authenticated, authorize(['Student']), schedulingPreferenceRoutes);
+  app.use('/api/advisor-availability', authenticated, authorize(['Advisor']), require('./routes/advisorAvailability'));
+  app.use('/api/appointments',authenticated,authorize(['Student', 'Advisor']),require('./routes/appointments'));
+  app.get('/api/consultations/overview', authenticated, authorize(['Administrator']), require('./routes/consultations'));
   app.use('/api/graduation-plans', authenticated, authorize(['Advisor']), require('./routes/graduationPlans'));
   // Submitted-plan review is separate so Coordinator access cannot reach private-draft routes.
   app.use('/api/submitted-graduation-plans', authenticated, authorize(['Advisor', 'Coordinator']), require('./routes/submittedGraduationPlans'));
@@ -1788,6 +1789,19 @@ app.post(
   app.use('/api/my-graduation-plan', authenticated, authorize(['Student']), require('./routes/studentGraduationPlan'));
   app.use('/api/exit-exams', authenticated, authorize(['Advisor', 'Coordinator']), require('./routes/exitExams'));
   app.use('/api/my-exit-exams', authenticated, authorize(['Student']), require('./routes/studentExitExams'));
+  // REQ 129: university examination configuration is Administrator-only.
+  app.use('/api/exam-periods', authenticated, authorize(['Administrator']), require('./routes/examPeriods'));
+  app.use('/api/exam-preparation', authenticated, authorize(['Coordinator']), require('./routes/examPreparation'));
+  app.use('/api/my-examinations', authenticated, authorize(['Student']), require('./routes/studentExaminations'));
+  // REQ 156-158, 162: private advising-student/advisor messaging. The service also requires an advising
+  // student and the current advisor assignment for every conversation, message and attachment.
+  app.use('/api/advising-chat', authenticated, authorize(['Student', 'Advisor']), require('./routes/advisingChat'));
+  app.use('/api/advising-chat/templates', authenticated, require('./routes/responseTemplates'));
+  app.use('/api/advising-announcements', authenticated, authorize(['Advisor']), require('./routes/advisingAnnouncements'));
+  // REQ 159-161: record/schedule cards and discussion threads on top of the same conversations and checks.
+  app.use('/api/advising-context', authenticated, authorize(['Student', 'Advisor']), require('./routes/advisingContext'));
+  // REQ 167: aggregate, metadata-only communication oversight for Administrators.
+  app.use('/api/communication-oversight', authenticated, authorize(['Administrator']), require('./routes/communicationOversight'));
 
   app.use('/api', (req, res) => res.status(404).json({ message: 'Endpoint not found.' }));
   app.use((error, req, res, next) => {

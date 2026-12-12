@@ -2,12 +2,14 @@ import { useState } from 'react';
 import Icon from './ui/Icon';
 import ScheduleActivityHistory from './ScheduleActivityHistory';
 import FinancialRecords from './FinancialRecords';
+import AiDraftAudit from './AiDraftAudit';
 import './AdvisingRequests.css';
 import './RecordsHub.css';
 
 const sections = [
   { value: 'activity', label: 'Schedule activity history', icon: 'clock' },
   { value: 'financial', label: 'Extra-hours financial records', icon: 'wallet' },
+  { value: 'ai', label: 'AI draft audit trail', icon: 'grid', role: 'Coordinator' },
 ];
 
 export default function RecordsHub({ role, initialSection = 'activity', onBack }) {
@@ -20,8 +22,8 @@ export default function RecordsHub({ role, initialSection = 'activity', onBack }
   }
 
   return <section className="records-hub staff-advising-requests" aria-label="Records">
-    <div className="advising-request-switch records-hub-switch" role="group" aria-label="Record type">
-      {sections.map(item => <button
+    <div className={`advising-request-switch records-hub-switch${role === 'Coordinator' ? ' records-hub-switch--coordinator' : ''}`} role="group" aria-label="Record type">
+      {sections.filter(item => !item.role || item.role === role).map(item => <button
         key={item.value}
         type="button"
         className="advising-request-choice"
@@ -35,9 +37,9 @@ export default function RecordsHub({ role, initialSection = 'activity', onBack }
     </div>
 
     {opened.map(value => <div key={value} className="records-hub-panel" hidden={section !== value}>
-      {value === 'activity'
-        ? <ScheduleActivityHistory themed />
-        : <FinancialRecords role={role} onBack={onBack} />}
+      {value === 'activity' && <ScheduleActivityHistory themed />}
+      {value === 'financial' && <FinancialRecords role={role} onBack={onBack} />}
+      {value === 'ai' && role === 'Coordinator' && <AiDraftAudit />}
     </div>)}
   </section>;
 }
