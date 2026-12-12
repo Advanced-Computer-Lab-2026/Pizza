@@ -41,12 +41,10 @@ function typeInfo(type) {
   return preferenceTypes.find(item => item.value === type) || { label: type, tone: 'positive' };
 }
 
-function needsDay(type) {
+function requiresDay(type) {
   return [
     'PreferredDay',
     'AvoidedDay',
-    'PreferredTimeRange',
-    'AvoidedTimeRange',
     'DesiredDayOff'
   ].includes(type);
 }
@@ -58,13 +56,17 @@ function needsTime(type) {
   ].includes(type);
 }
 
+function showsDay(type) {
+  return requiresDay(type) || needsTime(type);
+}
+
 function needsGroup(type) {
   return type === 'PreferredGroup';
 }
 
 function invalidPreference(item) {
   if (!Number.isInteger(Number(item.priority)) || Number(item.priority) < 1) return 'Choose a positive whole-number priority.';
-  if (needsDay(item.type) && !item.day) return 'Choose a day for this preference.';
+  if (requiresDay(item.type) && !item.day) return 'Choose a day for this preference.';
   if (needsTime(item.type) && (!item.startTime || !item.endTime || item.startTime >= item.endTime)) return 'Set a time range with an end later than its start.';
   if (needsGroup(item.type) && (!Number.isInteger(Number(item.groupNumber)) || Number(item.groupNumber) < 1)) return 'Choose a positive whole-number group.';
   return '';
@@ -106,7 +108,7 @@ export default function SchedulingPreferences({ onError, draftOwner }) {
   function addPreference() {
     setLocalError('');
 
-    if (needsDay(newPreference.type) && !newPreference.day) {
+    if (requiresDay(newPreference.type) && !newPreference.day) {
       setLocalError('Please select a day.');
       return;
     }
@@ -139,7 +141,7 @@ export default function SchedulingPreferences({ onError, draftOwner }) {
       type: newPreference.type,
       priority: Number(newPreference.priority)
     };
-    if (needsDay(newPreference.type)) item.day = newPreference.day;
+    if (showsDay(newPreference.type) && newPreference.day) item.day = newPreference.day;
     if (needsTime(newPreference.type)) {
       item.startTime = newPreference.startTime;
       item.endTime = newPreference.endTime;
@@ -178,7 +180,7 @@ export default function SchedulingPreferences({ onError, draftOwner }) {
           type: item.type,
           priority: Number(item.priority)
         };
-        if (needsDay(item.type)) clean.day = item.day;
+        if (showsDay(item.type) && item.day) clean.day = item.day;
         if (needsTime(item.type)) {
           clean.startTime = item.startTime;
           clean.endTime = item.endTime;
@@ -249,9 +251,10 @@ export default function SchedulingPreferences({ onError, draftOwner }) {
             </select>
           </label>
 
-          {needsDay(newPreference.type) && <label htmlFor="preference-day">Day
+          {showsDay(newPreference.type) && <label htmlFor="preference-day">Day
             <select id="preference-day" value={newPreference.day} disabled={saving || deadlinePassed}
               onChange={e => updateNewPreference('day', e.target.value)}>
+              <option value="">{needsTime(newPreference.type) ? 'Any day' : 'Choose a day'}</option>
               {days.map(day => <option key={day} value={day}>{day}</option>)}
             </select>
           </label>}
@@ -319,9 +322,10 @@ export default function SchedulingPreferences({ onError, draftOwner }) {
                     </select>
                   </label>
 
-                  {needsDay(item.type) && <label htmlFor={`preference-${index}-day`}>Day
-                    <select id={`preference-${index}-day`} value={item.day || 'Monday'} disabled={saving || deadlinePassed}
+                  {showsDay(item.type) && <label htmlFor={`preference-${index}-day`}>Day
+                    <select id={`preference-${index}-day`} value={item.day || ''} disabled={saving || deadlinePassed}
                       onChange={e => updatePreference(index, 'day', e.target.value)}>
+                      <option value="">{needsTime(item.type) ? 'Any day' : 'Choose a day'}</option>
                       {days.map(day => <option key={day} value={day}>{day}</option>)}
                     </select>
                   </label>}
