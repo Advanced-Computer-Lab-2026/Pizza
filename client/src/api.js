@@ -35,7 +35,7 @@ async function readJson(response) {
   }
   if (!response.ok) {
     const error = apiError(typeof data?.message === 'string' && data.message ? data.message : 'Request failed. Please try again.', response.status, data?.errors);
-    if (['priorities', 'recommendation'].includes(data?.recovery?.stage) &&
+    if (data?.recovery?.stage === 'priorities' &&
         Number.isInteger(data.recovery.attempts) && data.recovery.attempts >= 0 && data.recovery.attempts <= 2 && data.recovery.maxAttempts === 2) {
       error.recovery = { stage: data.recovery.stage, attempts: data.recovery.attempts, maxAttempts: 2 };
     }

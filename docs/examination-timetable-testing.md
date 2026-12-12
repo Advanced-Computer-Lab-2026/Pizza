@@ -15,7 +15,7 @@ The requirements source is `University_Scheduling_System_Requirements_Sprint_3_F
 9. Open the same draft in two sessions. An edit, replacement draft or publication from one session must make the other's old mutation fail with a reload message. A registration/configuration change after validation must also reject publication until reviewed again.
 10. After publication, change a confirmed Normal or Advising registration. Reload the review tab: changed courses and courses participating in newly detected blocking issues are flagged. A background check also runs at server startup and every minute. It changes review metadata only, never published entries. Invalid registration/offering references block validation while preserving saved previews.
 
-The server uses the existing MongoDB transaction infrastructure and needs a replica set, as the other transactional scheduling workflows already do. Publication snapshots use the `ExamScheduleRevision` model; generated `ExamSchedule` candidates remain unchanged. Selected drafts retain the candidate's strategy/model metadata, generation and any saved selection metadata.
+The server uses the existing MongoDB transaction infrastructure and needs a replica set, as the other transactional scheduling workflows already do. Publication snapshots use the `ExamScheduleRevision` model. Review drafts retain the selected candidate's strategy, model metadata and generation.
 
 ## Access boundaries
 

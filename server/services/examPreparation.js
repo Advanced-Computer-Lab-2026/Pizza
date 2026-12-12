@@ -126,7 +126,6 @@ async function loadExamRegistrationData(periodId, session = null) {
         timeSlots: source.period.timeSlots.map(slot => ({ startTime: slot.startTime, endTime: slot.endTime })),
         defaultDuration: source.period.defaultDuration },
       generationRevision: source.period.examGenerationRevision || 0,
-      recommendationSettings: source.period.examRecommendation?.toObject() || null,
       prioritySettings: source.period.schedulingPriorities?.toObject() || null };
   };
   return session ? load(session) : transaction(load, { readConcern: { level: 'snapshot' } });

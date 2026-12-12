@@ -15,7 +15,7 @@ export default function ExamCandidates({ periodId, initialData, onError, onBusyC
   const [reload, setReload] = useState(0);
   const [selected, setSelected] = useState('');
   const [page, setPage] = useState(1);
-  const [action, setAction] = useState('');
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const mounted = useRef(false);
   const periodPath = '/exam-preparation/' + encodeURIComponent(periodId);
@@ -24,13 +24,9 @@ export default function ExamCandidates({ periodId, initialData, onError, onBusyC
   const context = loading ? null : result?.data;
   const generation = context?.generation;
   const candidates = generation?.candidates || [];
-  const recommendation = generation?.recommendation;
-  const recommended = recommendation?.isCurrent && recommendation.mode === 'AI'
-    ? candidates.find(item => item.candidateId === recommendation.candidateId) : null;
-  const candidate = candidates.find(item => item.candidateId === selected) || recommended || candidates[0];
+  const candidate = candidates.find(item => item.candidateId === selected) || candidates[0];
   const pages = Math.max(1, Math.ceil((candidate?.entries.length || 0) / PAGE_SIZE));
   const currentPage = Math.min(page, pages);
-  const busy = Boolean(action);
 
   useEffect(() => {
     mounted.current = true;
@@ -53,23 +49,12 @@ export default function ExamCandidates({ periodId, initialData, onError, onBusyC
     setPage(1);
   }
 
-  async function manageDraft(nextAction) {
+  async function saveDraft() {
     if (busy) return;
-    setAction(nextAction);
+    setBusy(true);
     setError('');
     onBusyChange(true);
     try {
-      if (nextAction === 'recommend') {
-        const data = await api(path + '/recommendation', { method: 'POST', notify: false, body: {
-          expectedPeriodVersion: context.periodVersion, expectedPriorityRevision: context.priorityRevision,
-          expectedGenerationRevision: context.generationRevision, expectedRecommendationRevision: context.recommendationRevision,
-        } });
-        if (mounted.current) {
-          setResult({ reload, data });
-          selectCandidate(data.generation?.recommendation?.candidateId || '');
-        }
-        return;
-      }
       const timetablePath = periodPath + '/timetable';
       const current = await api(timetablePath);
       if (!mounted.current) return;
@@ -89,7 +74,7 @@ export default function ExamCandidates({ periodId, initialData, onError, onBusyC
       if (error.status === 401) onError(error);
       else if (error.status === 409) setReload(value => value + 1);
     } finally {
-      if (mounted.current) setAction('');
+      if (mounted.current) setBusy(false);
       onBusyChange(false);
     }
   }
@@ -97,8 +82,6 @@ export default function ExamCandidates({ periodId, initialData, onError, onBusyC
   return <section className="exam-candidate-panel" aria-label="Candidate timetables" aria-busy={loading || busy}>
     <header className="exam-section-heading">
       <h3>Choose a draft</h3>
-      {generation?.isCurrent && context.canRecommend && <ActionButton type="button" className="secondary" icon="sparkles" disabled={busy}
-        loading={action === 'recommend'} onClick={() => void manageDraft('recommend')}>AI recommendation</ActionButton>}
     </header>
     {loading && <LoadingIndicator label="Loading candidate timetables" />}
     {(error || (!loading && result?.error)) && <p className="alert error" role="alert">{error || result.error}</p>}
@@ -120,7 +103,6 @@ export default function ExamCandidates({ periodId, initialData, onError, onBusyC
             {candidate?.candidateId === item.candidateId && <Icon name="check" size={13} />}
           </span></span>
           <span className="exam-candidate-status" data-valid={clearCandidate(item)}>
-            {recommended?.candidateId === item.candidateId && <><Icon name="sparkles" size={14} /> AI pick · </>}
             {clearCandidate(item) ? 'Clash-free' : 'Needs edits'}
           </span>
           <span className="exam-candidate-metrics">
@@ -131,14 +113,12 @@ export default function ExamCandidates({ periodId, initialData, onError, onBusyC
         </button>)}
       </div>
       {candidates.length === 1 && <p className="exam-note">One distinct draft was generated.</p>}
-      {recommended && <p className="exam-ai-rationale" role="status"><Icon name="sparkles" size={17} />
-        <span><strong>{recommended.label}</strong> · {recommendation.rationale}</span></p>}
       <ExamCandidateComparison candidates={candidates} selected={candidate?.candidateId} busy={busy} onSelect={selectCandidate} metricsInfo={context.metricsInfo} />
       {candidate && <div className="exam-candidate-preview" aria-label="Candidate preview">
         <div className="exam-section-heading">
           <h4>{candidate.label} preview</h4>
           <ActionButton type="button" className="primary" icon="edit" showLabel disabled={busy || !generation.isCurrent}
-            loading={action === 'edit'} onClick={() => void manageDraft('edit')}>Edit selected draft</ActionButton>
+            loading={busy} onClick={() => void saveDraft()}>Edit selected draft</ActionButton>
         </div>
         {candidate.metricsAvailable === false && <p className="alert error" role="alert">Metrics unavailable. {candidate.metricsError}</p>}
         {candidate.publication?.blockers?.length > 0 && <p className="exam-note">{candidate.publication.blockers.join(' ')}</p>}

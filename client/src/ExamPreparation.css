@@ -191,8 +191,6 @@
 .exam-candidate-metrics > span { display: grid; gap: 4px; }
 .exam-candidate-metrics > span > span { color: var(--exam-muted); font-size: .73rem; line-height: 1.15; }
 .exam-candidate-metrics strong { font-weight: 800; font-size: 1.1rem; line-height: 1.2; overflow-wrap: anywhere; }
-.exam-ai-rationale { display: flex; align-items: flex-start; gap: 8px; background: var(--exam-purple-soft); color: #43266a; padding: 10px 12px; border-radius: 9px; font-size: .85rem; }
-.exam-ai-rationale svg { flex-shrink: 0; margin-top: 1px; }
 .exam-candidate-preview { display: grid; gap: 12px; }
 .exam-candidate-preview h4, .exam-draft-heading h4 { font-size: 1rem; }
 .exam-candidate-comparison, .exam-draft-issues, .exam-current-publication { border: 1px solid var(--exam-line); border-radius: 10px; padding: 11px 13px; min-width: 0; }

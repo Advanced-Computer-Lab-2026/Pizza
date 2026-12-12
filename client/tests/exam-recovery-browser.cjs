@@ -47,9 +47,7 @@ async function main() {
           assert.deepEqual(request.postDataJSON(), { expectedPeriodVersion: 1, expectedPriorityRevision: 1, expectedGenerationRevision: 0 });
           generation = { isCurrent: true, candidates: [candidate] };
         }
-        json = { periodVersion: 1, priorityRevision: 1, generationRevision: generation ? 1 : 0, recommendationRevision: 0, canRecommend: !!generation, generation };
-      } else if (endpoint === root + '/candidates/recommendation') {
-        status = 503; json = { message: 'Ollama could not complete the recommendation.' };
+        json = { periodVersion: 1, priorityRevision: 1, generationRevision: generation ? 1 : 0, generation };
       }
       return route.fulfill({ status, json });
     });
@@ -72,11 +70,10 @@ async function main() {
     await screen.getByRole('button', { name: 'Retry generation', exact: true }).click();
     await screen.getByRole('heading', { name: 'Balanced preview', exact: true }).waitFor();
     assert.deepEqual(writes, [root + '/priorities/interpret', root + '/priorities/interpret', root + '/candidates', root + '/candidates']);
-    await screen.getByRole('button', { name: 'AI recommendation', exact: true }).click();
-    await screen.getByRole('alert').filter({ hasText: 'could not complete the recommendation' }).waitFor();
+    assert.equal(await screen.getByRole('button', { name: 'AI recommendation', exact: true }).count(), 0);
     assert(await screen.getByRole('button', { name: 'Edit selected draft', exact: true }).isEnabled());
     assert.equal(await screen.getByText(/non-AI/).count(), 0);
-    console.log('AI recovery passed: input preservation, retry after model failure, generation-only retry and candidate access after recommendation failure.');
+    console.log('AI recovery passed: input preservation, retry after model failure, generation-only retry and access to the generated draft.');
   } finally { await browser.close(); }
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

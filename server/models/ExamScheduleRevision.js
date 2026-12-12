@@ -15,7 +15,8 @@ const schema = new mongoose.Schema({
   sourceCandidate: ref('ExamSchedule'), sourceGeneration: { type: Number, required: true },
   label: { type: String, required: true },
   priorities: { type: mongoose.Schema.Types.Mixed, required: true },
-  selection: { type: mongoose.Schema.Types.Mixed, default: null },
+  // Historical metadata from revisions saved before the recommendation feature was retired.
+  selection: { type: mongoose.Schema.Types.Mixed, select: false },
   entries: { type: [entries], default: [] },
   validation: { type: mongoose.Schema.Types.Mixed, required: true },
   registrationFingerprints: { type: mongoose.Schema.Types.Mixed, default: {} },

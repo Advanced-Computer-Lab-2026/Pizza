@@ -9,7 +9,8 @@ const TimeSlotSchema = new mongoose.Schema({
 const ExamPeriodSchema = new mongoose.Schema({
   term: { type: mongoose.Schema.Types.ObjectId, ref: 'AcademicTerm', required: true },
   schedulingPriorities: { type: require('./shared/examPriorities'), default: undefined },
-  examRecommendation: { type: require('./shared/examRecommendation'), default: undefined },
+  // Historical metadata from periods saved before the recommendation feature was retired.
+  examRecommendation: { type: mongoose.Schema.Types.Mixed, select: false },
   examGenerationRevision: { type: Number, default: 0, min: 0, validate: Number.isSafeInteger },
   examDraft: { type: mongoose.Schema.Types.ObjectId, ref: 'ExamScheduleRevision', default: null },
   examPublished: { type: mongoose.Schema.Types.ObjectId, ref: 'ExamScheduleRevision', default: null },

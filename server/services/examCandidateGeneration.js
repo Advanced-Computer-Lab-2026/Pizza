@@ -6,8 +6,6 @@ const preparation = require('./examPreparation');
 const { priorityContext } = require('./examSchedulingPriorities');
 const engine = require('./examTimetableEngine');
 const { calculateCandidateMetrics, METRIC_DEFINITIONS, TIME_ZONE } = require('./examCandidateMetrics');
-const recommendationModel = require('./ollamaExamRecommendation');
-const { eligibleIds, validateRecommendation, publicationStatus } = require('./examRecommendationRules');
 const { FIELDS, MODEL, validateChoices } = require('./examPriorityRules');
 const transaction = require('./transactions');
 const lockTerms = require('./schedulingLock');
@@ -29,36 +27,21 @@ function candidateSummary(doc, data) {
       validation: { complete: false, zeroStudentClashes: false, validSlots: false },
       unresolvedClashes: [], unscheduledCourseIds: [], unscheduledCourses: [] };
   }
-  const summary = { id: String(candidate._id), candidateId: candidate.candidateId, status: candidate.status, label: candidate.label,
+  const blockers = [];
+  if (!calculated.metricsAvailable) blockers.push('Metrics are unavailable.');
+  else {
+    if (!calculated.validation.complete) blockers.push('Required course coverage is incomplete.');
+    if (calculated.metrics.studentClashes > 0) blockers.push('Student examinations overlap.');
+    if (!calculated.validation.validSlots) blockers.push('Examinations do not fit the current period slots.');
+  }
+  return { id: String(candidate._id), candidateId: candidate.candidateId, status: candidate.status, label: candidate.label,
     strategy: candidate.strategy, entries: (Array.isArray(candidate.entries) ? candidate.entries : [])
       .filter(entry => entry && typeof entry === 'object').map(entry => ({ courseId: String(entry.courseId || ''),
       courseCode: entry.courseCode, title: entry.title, date: entry.date, startTime: entry.startTime, endTime: entry.endTime,
       duration: entry.duration })),
     ...calculated, weights: candidate.weights,
-    localMoves: candidate.localMoves, searchLimitReached: candidate.searchLimitReached };
-  return { ...summary, publication: publicationStatus(summary) };
-}
-
-function candidatesFingerprint(candidates) {
-  return createHash('sha256').update(JSON.stringify([...candidates].sort((a, b) => a.candidateId.localeCompare(b.candidateId))
-    .map(candidate => ({ id: candidate.id, candidateId: candidate.candidateId, status: candidate.status,
-      // Preserve the fingerprint used for existing AI recommendations.
-      entries: candidate.entries.map(entry => ({ ...entry, location: '' })), metrics: candidate.metrics, validation: candidate.validation })))).digest('hex');
-}
-
-function recommendationSummary(data, first, candidates) {
-  const saved = data.recommendationSettings;
-  if (saved?.mode !== 'AI' || !first || String(saved.generationId) !== String(first.generationId)) return null;
-  const summary = { revision: saved.revision, candidateId: saved.candidateId, mode: saved.mode, model: saved.mode === 'AI' && saved.model === MODEL ? MODEL : null,
-    createdAt: saved.createdAt, attempts: saved.attempts, isCurrent: false };
-  const provenanceValid = saved.model === MODEL && [1, 2].includes(saved.attempts);
-  if (!provenanceValid || saved.rationaleVersion !== 1 || saved.sourceFingerprint !== fingerprint(data) ||
-      saved.candidatesFingerprint !== candidatesFingerprint(candidates) || saved.generationRevision !== data.generationRevision) return summary;
-  try {
-    const validated = validateRecommendation({ candidateId: saved.candidateId, reasons: saved.reasonCodes, evidence: saved.evidence }, candidates);
-    return { ...summary, ...validated, isCurrent: true,
-      publication: candidates.find(candidate => candidate.candidateId === saved.candidateId).publication };
-  } catch { return summary; }
+    localMoves: candidate.localMoves, searchLimitReached: candidate.searchLimitReached,
+    publication: { status: blockers.length ? 'NotPublishable' : 'RequiresValidation', blockers } };
 }
 
 function response(data, drafts) {
@@ -67,10 +50,7 @@ function response(data, drafts) {
     (a.metrics && b.metrics ? a.metrics.unscheduledCourses - b.metrics.unscheduledCourses || a.metrics.studentClashes - b.metrics.studentClashes : 0));
   const isCurrent = Boolean(first && first.sourceFingerprint === fingerprint(data));
   const canGenerate = priorities.isCurrent && priorities.settings?.mode === 'AI' && data.courses.length > 0;
-  const canRecommend = isCurrent && canGenerate && candidates.every(candidate => candidate.metricsAvailable) && eligibleIds(candidates).length > 0;
   return { periodVersion: data.period.version, priorityRevision: priorities.revision, generationRevision: data.generationRevision,
-    recommendationRevision: data.recommendationSettings?.revision || 0,
-    canRecommend,
     priorityMode: priorities.settings?.mode || null, priorityModel: priorities.settings?.model || null,
     metricsInfo: { calculatedAt: data.retrievedAt || new Date().toISOString(), timeZone: TIME_ZONE, definitions: METRIC_DEFINITIONS },
     courseCount: data.courses.length, canGenerate,
@@ -79,8 +59,7 @@ function response(data, drafts) {
         : !priorities.isCurrent ? 'Period settings or registrations changed. Review and save scheduling priorities again.' : '',
     generation: first ? { id: String(first.generationId), revision: first.revision, createdAt: first.createdAt,
       isCurrent, priorities: first.priorities,
-      availableSlots: first.availableSlots, method: first.method, notice: first.notice,
-      recommendation: recommendationSummary(data, first, candidates), candidates } : null };
+      availableSlots: first.availableSlots, method: first.method, notice: first.notice, candidates } : null };
 }
 
 async function getCandidates(periodId) {
@@ -138,62 +117,4 @@ async function generate(periodId, body, actor) {
   } finally { inFlight.delete(key); }
 }
 
-async function recommendationSnapshot(periodId) {
-  return transaction(async session => {
-    const data = await preparation.loadExamRegistrationData(periodId, session);
-    const drafts = await ExamSchedule.find({ period: periodId, revision: data.generationRevision, status: 'Draft' }).session(session).lean();
-    return { data, drafts, context: response(data, drafts) };
-  }, { readConcern: { level: 'snapshot' } });
-}
-
-function checkRecommendationVersions(context, body) {
-  if (context.periodVersion !== body.expectedPeriodVersion || context.priorityRevision !== body.expectedPriorityRevision ||
-      context.generationRevision !== body.expectedGenerationRevision || context.recommendationRevision !== body.expectedRecommendationRevision) {
-    throw fail(409, 'The period, priorities, candidates or recommendation changed. Reload candidates before requesting a recommendation.');
-  }
-  if (!context.canRecommend) throw fail(409, 'Generate current candidates before requesting an AI recommendation.');
-}
-
-async function persistRecommendation(periodId, body, actor, snapshot, result) {
-  return transaction(async session => {
-    await lockTerms([snapshot.data.period.term.id], session);
-    const data = await preparation.loadExamRegistrationData(periodId, session);
-    const drafts = await ExamSchedule.find({ period: periodId, revision: data.generationRevision, status: 'Draft' }).session(session).lean();
-    const context = response(data, drafts);
-    checkRecommendationVersions(context, body);
-    if (fingerprint(data) !== fingerprint(snapshot.data) || candidatesFingerprint(context.generation.candidates) !== candidatesFingerprint(snapshot.context.generation.candidates)) {
-      throw fail(409, 'Registrations or candidate entries changed during selection. Reload candidates and try again.');
-    }
-    const validated = validateRecommendation({ candidateId: result.candidateId, reasons: result.reasonCodes, evidence: result.evidence }, context.generation.candidates);
-    const record = { revision: body.expectedRecommendationRevision + 1, generationRevision: data.generationRevision,
-      generationId: context.generation.id, candidateId: validated.candidateId, mode: 'AI', model: MODEL,
-      reasonCodes: validated.reasonCodes, evidence: validated.evidence, sourceFingerprint: fingerprint(data),
-      candidatesFingerprint: candidatesFingerprint(context.generation.candidates), rationaleVersion: 1,
-      createdAt: new Date(), createdBy: actor._id, attempts: result.attempts };
-    const period = await ExamPeriod.findOneAndUpdate({ _id: periodId, __v: body.expectedPeriodVersion, examGenerationRevision: body.expectedGenerationRevision,
-      ...(body.expectedRecommendationRevision ? { 'examRecommendation.revision': body.expectedRecommendationRevision }
-        : { $or: [{ examRecommendation: { $exists: false } }, { examRecommendation: null }] }) },
-    { $set: { examRecommendation: record } }, { session, returnDocument: 'after', runValidators: true });
-    if (!period) throw fail(409, 'The period or saved selection changed. Reload candidates before saving another selection.');
-    return { ...response({ ...data, recommendationSettings: record }, drafts),
-      message: 'AI recommendation saved.' };
-  });
-}
-
-async function recommend(periodId, body, actor) {
-  const fields = ['expectedPeriodVersion', 'expectedPriorityRevision', 'expectedGenerationRevision', 'expectedRecommendationRevision'];
-  if (typeof periodId !== 'string' || !mongoose.isObjectIdOrHexString(periodId)) throw fail(400, 'Invalid examination period ID.');
-  if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some(field => !fields.includes(field)) ||
-      fields.some(field => !Number.isSafeInteger(body[field]) || body[field] < 0)) throw fail(400, 'Provide the saved period, priorities, candidates and recommendation versions.');
-  const key = 'recommend:' + periodId.toLowerCase();
-  if (inFlight.has(key)) throw fail(409, 'An AI recommendation is already running for this examination period.');
-  inFlight.add(key);
-  try {
-    const snapshot = await recommendationSnapshot(periodId);
-    checkRecommendationVersions(snapshot.context, body);
-    const result = await recommendationModel.recommendLocally(snapshot.context.generation.candidates, snapshot.data.prioritySettings);
-    return await persistRecommendation(periodId, body, actor, snapshot, result);
-  } finally { inFlight.delete(key); }
-}
-
-module.exports = { getCandidates, generate, recommend, fingerprint };
+module.exports = { getCandidates, generate, fingerprint };

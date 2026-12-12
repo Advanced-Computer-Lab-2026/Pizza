@@ -54,7 +54,7 @@ function summary(row, data) {
   return { id: id(row), revision: row.revision, version: row.__v || 0, status: row.status, label: row.label,
     publicationRevision: row.publicationRevision, basedOnPublicationRevision: row.basedOnPublicationRevision,
     entries: entriesOf(row).sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime) || a.courseCode.localeCompare(b.courseCode)),
-    priorities: plain(row.priorities), selection: plain(row.selection), sourceGeneration: row.sourceGeneration,
+    priorities: plain(row.priorities), sourceGeneration: row.sourceGeneration,
     publishedAt: row.publishedAt, validation: validateTimetable(data, entriesOf(row)) };
 }
 
@@ -77,7 +77,7 @@ async function createDraft(state, source, actor) {
   const [draft] = await Revision.create([{ period: period._id, term: period.term, revision, status: 'Draft', examType: period.type,
     basedOnPublicationRevision: period.examPublicationRevision || 0,
     sourceCandidate: source.sourceCandidate || source._id, sourceGeneration: source.sourceGeneration || source.revision,
-    label: source.label, priorities: plain(source.priorities), selection: plain(source.selection) || null,
+    label: source.label, priorities: plain(source.priorities),
     entries, validation: validateTimetable(data, entries), registrationFingerprints: registrationFingerprints(data),
     configurationFingerprint: configurationFingerprint(data), createdBy: actor._id, updatedBy: actor._id }], { session });
   await ExamPeriod.updateOne({ _id: period._id }, { $set: { examDraft: draft._id, examTimetableRevision: revision } }, { session });
@@ -96,9 +96,7 @@ async function saveCandidate(periodId, body, actor) {
     if (!candidate) throw fail(404, 'Candidate timetable not found in the current generation.');
     if (candidate.sourceFingerprint !== generation.fingerprint(state.data)) throw fail(409, 'This candidate uses older registrations or settings. Regenerate candidates before saving a review draft.');
     // An infeasible candidate can still be selected for manual repair.
-    const selection = state.data.recommendationSettings;
-    await createDraft(state, { ...plain(candidate), selection: selection && id(selection.generationId) === id(candidate.generationId) &&
-      selection.candidateId === candidate.candidateId ? plain(selection) : null }, actor);
+    await createDraft(state, candidate, actor);
     return context(state, 'Selected candidate saved as a separate review draft.');
   });
 }
