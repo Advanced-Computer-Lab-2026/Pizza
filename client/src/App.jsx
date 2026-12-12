@@ -27,7 +27,6 @@ import './StudentDirectory.css';
 import './Notifications.css';
 import AdvisorConsultations from './AdvisorConsultations';
 import StudentConsultationHistory from './StudentConsultationHistory';
-const ConsultationOverview = lazy(() => import('./ConsultationOverview'));
 
 
 const AdvisingRequests = lazy(() => import('./AdvisingRequests'));
@@ -60,7 +59,6 @@ const AdvisingDraftSchedule = lazy(() => import('./AdvisingDraftSchedule'));
 const AdvisorAppointmentBooking = lazy(() => import('./AdvisorAppointmentBooking'));
 const AdvisingChat = lazy(() => import('./AdvisingChat'));
 const AdvisingAnnouncements = lazy(() => import('./AdvisingAnnouncements'));
-const CommunicationOversight = lazy(() => import('./CommunicationOversight'));
 
 const pageTitles = {
   qualityPolicies: 'Schedule quality policy',
@@ -80,8 +78,7 @@ const pageTitles = {
   standardSchedules: 'Standard schedules', advisors: 'Advisor management', students: 'Students',
   appointmentBooking: 'Advisor appointments', advisorAppointments: 'Appointments',
   consultationHistory: 'Consultation history',
-  consultationOverview: 'Consultation overview',
-  messages: 'Messages', announcements: 'Targeted announcements', communicationOversight: 'Communication oversight'
+  messages: 'Messages', announcements: 'Targeted announcements'
 };
 
 const advisingStudentSectionTitles = {
@@ -1181,7 +1178,6 @@ function App() {
             tab === 'myExaminations' && canAccessPage(profile, tab) ? <StudentExaminations key={profile.id} profile={profile} onError={handleError} /> :
             tab === 'messages' && canAccessPage(profile, tab) ? <AdvisingChat key={profile.id} profile={profile} socket={chatSocket} onOpenRecord={openChatRecord} /> :
             tab === 'announcements' && canAccessPage(profile, tab) ? <AdvisingAnnouncements key={profile.id} socket={chatSocket} /> :
-            tab === 'communicationOversight' && canAccessPage(profile, tab) ? <CommunicationOversight key={profile.id} /> :
             tab === 'myExitExams' && canAccessPage(profile, tab) ? <StudentExitExamRequests key={profile.id} onError={handleError} onBack={() => setTab('home')} /> :
               tab === 'qualityPolicies' && canAccessPage(profile, tab) ? <QualityPoliciesView key={profile.id} onError={handleError} /> :
               tab === 'myGraduationPlan' && canAccessPage(profile, tab) ? <MyGraduationPlan key={profile.id} onError={handleError} onBack={() => setTab('home')} /> :
@@ -1215,7 +1211,6 @@ function App() {
                     ) : tab === 'scheduleActivity' && canAccessPage(profile, tab) ? <RecordsHub key={`${profile.id}-activity`} role={profile.role} initialSection="activity" onBack={() => setTab('home')} />
                     : tab === 'appointmentBooking' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <AdvisorAppointmentBooking key={profile.id} /> :
 
-                    tab === 'consultationOverview' && canAccessPage(profile, tab) ? <ConsultationOverview key={profile.id} /> :
                     tab === 'consultationHistory' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <StudentConsultationHistory key={profile.id} onNavigate={navigateWorkspace} /> :
 
                     tab === 'advisorAppointments' && profile.role === 'Advisor' ? <AdvisorConsultations key={profile.id} section={appointmentSection} onSectionChange={setAppointmentSection} /> :

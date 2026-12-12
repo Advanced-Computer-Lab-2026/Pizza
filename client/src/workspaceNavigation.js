@@ -11,7 +11,6 @@ const pages = [
   { tab: 'appointmentBooking', label: 'Advisor appointments', icon: 'calendar', advisingOnly: true },
   { tab: 'consultationHistory', label: 'Consultation history', icon: 'clock', advisingOnly: true },
   { tab: 'advisorAppointments', label: 'Appointments', icon: 'calendar', roles: ['Advisor'] },
-  { tab: 'consultationOverview', label: 'Consultation overview', icon: 'grid', roles: ['Administrator'] },
   { tab: 'myExitExams', label: 'My exit-exam requests', icon: 'book', advisingOnly: true },
   { tab: 'myGraduationPlan', label: 'My graduation plan', icon: 'book', advisingOnly: true },
   { tab: 'advisingStudents', label: 'Advising students', icon: 'people', roles: ['Advisor'] },
@@ -30,8 +29,6 @@ const pages = [
   // REQ 156-158, 162: private messages between an advising student and their assigned advisor only.
   { tab: 'messages', label: 'Messages', icon: 'chat', roles: ['Advisor'], messagingPage: true },
   { tab: 'announcements', label: 'Announcements', icon: 'chat', roles: ['Advisor'] },
-  // REQ 167: aggregate, metadata-only communication metrics (no access to private messages).
-  { tab: 'communicationOversight', label: 'Communication oversight', icon: 'chat', roles: ['Administrator'] },
   { tab: 'notifications', label: 'Notifications', icon: 'bell', roles: ['Student', 'Advisor', ...staff] }
 ];
 
@@ -65,11 +62,11 @@ const navigationGroups = [
   ['Workspace', ['home']],
   ['Scheduling', [
     'weeklySchedule', 'registeredCourses', 'myExaminations', 'swaps', 'schedulingPreferences', 'appointmentBooking',
-    'consultationHistory', 'advisorAppointments', 'consultationOverview', 'standardSchedules',
+    'consultationHistory', 'advisorAppointments', 'standardSchedules',
     'examPreparation', 'qualityPolicies', 'scheduleActivity'
   ]],
   ['Advising & records', ['students', 'advisingStudents', 'advisingRequests', 'myExitExams', 'myGraduationPlan', 'academicHistory', 'wallet', 'financialRecords']],
-  ['Communication', ['messages', 'announcements', 'communicationOversight']],
+  ['Communication', ['messages', 'announcements']],
   ['Administration', ['academicTerms', 'examPeriods', 'courses', 'advisors']]
 ];
 

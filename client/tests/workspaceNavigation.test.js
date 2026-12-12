@@ -15,7 +15,7 @@ test('coordinators only see the academic tools authorized by the existing backen
 });
 
 test('administrator navigation omits coordinator-only templates and student-only tools', () => {
-  assert.deepEqual(tabs(profile('Administrator')), ['home', 'weeklySchedule', 'consultationOverview', 'students', 'financialRecords', 'scheduleActivity', 'courses', 'academicTerms', 'examPeriods', 'advisors', 'communicationOversight', 'notifications']);
+  assert.deepEqual(tabs(profile('Administrator')), ['home', 'weeklySchedule', 'students', 'financialRecords', 'scheduleActivity', 'courses', 'academicTerms', 'examPeriods', 'advisors', 'notifications']);
   assert.equal(canAccessPage(profile('Administrator'), 'examPreparation'), false);
   assert.equal(canAccessPage(profile('Administrator'), 'standardSchedules'), false);
   assert.equal(canAccessPage(profile('Administrator'), 'submittedGraduationPlans'), false);
@@ -64,11 +64,12 @@ test('profiles stay accessible outside the sidebar for every role', () => {
   assert.deepEqual(navigationFor(null), []);
 });
 
-test('consultation follow-up is unavailable and the overview is available only to Administrators', () => {
+test('retired consultation and communication pages are unavailable in the workspace', () => {
   for (const account of [profile('Advisor'), profile('Student', 'Advising'), profile('Student', 'Normal'),
     profile('Coordinator'), profile('Administrator')]) {
-    assert.equal(canAccessPage(account, 'consultationFollowUps'), false);
-    assert.equal(canAccessPage(account, 'consultationOverview'), account.role === 'Administrator');
+    for (const tab of ['consultationFollowUps', 'consultationOverview', 'communicationOversight']) {
+      assert.equal(canAccessPage(account, tab), false);
+    }
   }
 });
 
@@ -109,15 +110,5 @@ test('Messages is available to Advisors and advising students, and Announcements
     assert.equal(canAccessPage(account, 'messages'), false, account.role + (account.student?.studentType || ''));
     assert.equal(canAccessPage(account, 'announcements'), false, account.role + (account.student?.studentType || ''));
     assert.equal(navigationGroupsFor(account).some(group => group.pages.some(page => page.tab === 'messages')), false);
-  }
-});
-
-test('REQ 167: communication oversight is available only to Administrators', () => {
-  const admin = profile('Administrator');
-  assert.equal(canAccessPage(admin, 'communicationOversight'), true);
-  assert.equal(canAccessPage(admin, 'messages'), false);
-  for (const account of [profile('Coordinator'), profile('Advisor'), profile('Student', 'Advising'), profile('Student', 'Normal')]) {
-    assert.equal(canAccessPage(account, 'communicationOversight'), false);
-    assert.ok(!navigationGroupsFor(account).some(group => group.pages.some(page => page.tab === 'communicationOversight')));
   }
 });
