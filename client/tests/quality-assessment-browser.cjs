@@ -93,6 +93,7 @@ async function main() {
       let data;
       if (endpoint === '/me') data = { profile: { id: advisorId, role: 'Advisor', fullName: 'Advisor', email: 'advisor@guc.edu.eg' } };
       else if (endpoint === '/notifications') data = { notifications: [], unreadCount: 0 };
+      else if (endpoint === '/advising-chat/unread-count') data = { unreadCount: 0 };
       else if (endpoint.endsWith('/advising-summary')) data = { allowed: 34, approvedHours: 0, reasons: [], workflowStatus: 'Draft', bachelorEligible: false, mandatory: [], mandatoryCourses: [] };
       else if (endpoint.endsWith('/extra-hours/options')) data = { courses: [], probation: true };
       else if (endpoint.endsWith('/draft-options')) data = { offerings: [{ ...offering, slots: offering.slots.map(slot => ({ ...slot, assignedCount: 1, maxCapacity: 20 })) }] };

@@ -72,7 +72,9 @@ async function main() {
     await detail.getByRole('heading', { name: 'Overall quality score: ' + records[1].overallScore + '/100', exact: true }).waitFor();
     await detail.getByText('No quality issues were identified for the weighted metrics.', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Next assessments', exact: true }).click();
-    await table.getByRole('button', { name: /^Use as before:/ }).click();
+    const useBefore = table.getByRole('button', { name: /^Use as before:/ });
+    await useBefore.click();
+    assert.equal(await useBefore.getAttribute('aria-pressed'), 'true');
     await page.getByRole('button', { name: 'Previous assessments', exact: true }).click();
     await table.getByRole('button', { name: /^Use as after:/ }).nth(1).click();
     const compareButton = page.getByRole('button', { name: 'Compare assessments', exact: true });
@@ -98,6 +100,12 @@ async function main() {
     await comparison.getByText('Policy versions differ. Score changes may reflect different policy settings as well as schedule edits.', { exact: true }).waitFor();
     const decrease = comparisonOf(records[1], records[2]);
     await compareTable.getByRole('row').filter({ hasText: 'Overall quality' }).getByText(`${decrease.overall.delta} points · Decreased`, { exact: true }).waitFor();
+    const scoreFill = comparison.locator('.quality-comparison-totals .quality-meter > span').first();
+    const scoreAnimation = () => scoreFill.evaluate(element => getComputedStyle(element).animationName);
+    assert.equal(await scoreAnimation(), 'quality-score-fill');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    assert.equal(await scoreAnimation(), 'none');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
     const output = path.resolve('../.cache/requirement-170');
     fs.mkdirSync(output, { recursive: true });
     await page.screenshot({ path: path.join(output, 'desktop.png'), fullPage: true, animations: 'disabled' });
@@ -126,6 +134,7 @@ async function main() {
       let data;
       if (endpoint === '/me') data = { profile: { id: advisorId, role: 'Advisor', fullName: 'Advisor', email: 'advisor@guc.edu.eg' } };
       else if (endpoint === '/notifications') data = { notifications: [], unreadCount: 0 };
+      else if (endpoint === '/advising-chat/unread-count') data = { unreadCount: 0 };
       else if (endpoint.endsWith('/advising-summary')) data = { allowed: 34, approvedHours: 0, reasons: [], workflowStatus: 'Processed', bachelorEligible: false, mandatory: [], mandatoryCourses: [] };
       else if (endpoint.endsWith('/draft-options')) data = { offerings: [offering] };
       else if (endpoint.endsWith('/draft')) data = { student: { _id: studentId, studentId: '64-12345', major: 'CS', currentSemester: 3, assignedAdvisor: { _id: assigned ? advisorId : course._id } }, term, preferences: { items: [] },

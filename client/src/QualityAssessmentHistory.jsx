@@ -4,6 +4,7 @@ import { QualityMeter, QualityMetricIcon } from './QualityMetricVisuals';
 import ActionButton from './ui/ActionButton';
 import Icon from './ui/Icon';
 import LoadingIndicator from './ui/LoadingIndicator';
+import './QualityAssessmentHistory.css';
 
 const date = value => value ? new Date(value).toLocaleString() : 'Not recorded';
 const revision = assessment => assessment.scheduleVersion
@@ -12,6 +13,12 @@ const label = assessment => `${date(assessment.createdAt)} · ${revision(assessm
 const score = value => value === null ? 'Excluded' : `${value}/100`;
 const change = row => row.delta === null ? 'Unavailable (excluded in one or both assessments)'
   : `${row.delta > 0 ? '+' : ''}${row.delta} points · ${row.direction}`;
+const changeIcons = { Improved: 'forward', Decreased: 'forward', Unchanged: 'swap' };
+const concernGroups = [
+  ['beforeOnly', 'Concerns recorded only before', 'clock'],
+  ['afterOnly', 'Concerns recorded only after', 'inbox'],
+  ['shared', 'Concerns recorded in both assessments', 'swap']
+];
 
 export function AssessmentDetails({ assessment, regionLabel = 'Assessment details' }) {
   const issues = assessment.issues;
@@ -54,26 +61,84 @@ export function AssessmentDetails({ assessment, regionLabel = 'Assessment detail
   </div>;
 }
 
+function AssessmentMeta({ assessment }) {
+  return <>
+    <time dateTime={assessment.createdAt}>{date(assessment.createdAt)}</time>
+    <span>{revision(assessment)} · Policy version {assessment.policyVersion}</span>
+  </>;
+}
+
+function ScoreChange({ row }) {
+  const icon = changeIcons[row.direction];
+  return <span className="quality-score-change" data-direction={row.direction}>
+    {icon && <Icon name={icon} size={15} />}{change(row)}
+  </span>;
+}
+
+function ComparisonScore({ value, side }) {
+  return <div className="quality-comparison-score" data-side={side}>
+    <strong>{score(value)}</strong>
+    {Number.isFinite(value) && <div aria-hidden="true"><QualityMeter value={value} /></div>}
+  </div>;
+}
+
 function AssessmentComparison({ comparison }) {
+  const { before, after, overall, metrics, warnings, concerns } = comparison;
   return <section className="quality-comparison" aria-label="Assessment comparison">
-    <h3>Before and after comparison</h3>
-    <p>Before: {label(comparison.before)}</p>
-    <p>After: {label(comparison.after)}</p>
-    {comparison.warnings.map(warning => <p className="alert" role="status" key={warning}>{warning}</p>)}
-    <div className="table-container" role="region" tabIndex={0} aria-label="Quality score comparison">
-      <table className="student-table"><thead><tr><th scope="col">Metric</th><th scope="col">Before</th><th scope="col">After</th><th scope="col">Change</th></tr></thead>
-        <tbody><tr><th scope="row">Overall quality</th><td>{score(comparison.overall.beforeScore)}</td><td>{score(comparison.overall.afterScore)}</td><td>{change(comparison.overall)}</td></tr>
-          {comparison.metrics.map(metric => <tr key={metric.key}><td>{metric.label}</td><td>{score(metric.beforeScore)}</td><td>{score(metric.afterScore)}</td>
-            <td>{change(metric)}{metric.settingsChanged && <p>Weight, target or normalized weight differs.</p>}</td></tr>)}
-        </tbody>
-      </table>
+    <header className="quality-comparison-overview">
+      <div className="quality-comparison-title">
+        <h3>Before and after comparison</h3>
+        <ScoreChange row={overall} />
+      </div>
+      <div className="quality-comparison-totals">
+        {[['Before', before, overall.beforeScore], ['After', after, overall.afterScore]].map(([side, assessment, value]) => (
+          <article className="quality-comparison-total" key={side}>
+            <h4>{side}</h4>
+            <ComparisonScore value={value} side={side.toLowerCase()} />
+            <AssessmentMeta assessment={assessment} />
+          </article>
+        ))}
+      </div>
+    </header>
+    {warnings.map(warning => <p className="quality-comparison-warning" role="status" key={warning}>
+      <Icon name="shield" size={17} />{warning}
+    </p>)}
+    <div className="quality-comparison-metrics">
+      <h4>Score breakdown</h4>
+      <p className="quality-comparison-scroll-hint"><Icon name="swap" size={15} />Scroll sideways to see all scores.</p>
+      <div className="table-container quality-comparison-scroll" role="region" tabIndex={0} aria-label="Quality score comparison">
+        <table className="quality-comparison-table">
+          <thead><tr><th scope="col">Metric</th><th scope="col">Before</th><th scope="col">After</th><th scope="col">Change</th></tr></thead>
+          <tbody>
+            {[{ ...overall, key: 'overall', label: 'Overall quality' }, ...metrics].map(metric => (
+              <tr key={metric.key} data-metric={metric.key}>
+                <th scope="row"><span className="quality-metric-heading"><QualityMetricIcon metric={metric.key} />{metric.label}</span></th>
+                <td><ComparisonScore value={metric.beforeScore} side="before" /></td>
+                <td><ComparisonScore value={metric.afterScore} side="after" /></td>
+                <td><ScoreChange row={metric} />{metric.settingsChanged && <p>Weight, target or normalized weight differs.</p>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
-    <details><summary>Before assessment explanations and concerns</summary><AssessmentDetails assessment={comparison.before} regionLabel="Before assessment details" /></details>
-    <details><summary>After assessment explanations and concerns</summary><AssessmentDetails assessment={comparison.after} regionLabel="After assessment details" /></details>
-    {[
-      ['beforeOnly', 'Concerns recorded only before'], ['afterOnly', 'Concerns recorded only after'], ['shared', 'Concerns recorded in both assessments']
-    ].map(([key, title]) => <div key={key}><h4>{title}</h4>{comparison.concerns[key].length
-      ? <ul>{comparison.concerns[key].map(issue => <li key={issue}>{issue}</li>)}</ul> : <p>None recorded.</p>}</div>)}
+    <section className="quality-comparison-concerns" aria-label="Recorded concerns">
+      <h4>Recorded concerns</h4>
+      <div className="quality-concern-grid">
+        {concernGroups.map(([key, title, icon]) => <article className="quality-concern" data-group={key} key={key}>
+          <h5><Icon name={icon} size={16} />{title}</h5>
+          {concerns[key].length ? <ul>{concerns[key].map(issue => <li key={issue}>{issue}</li>)}</ul> : <p>None recorded.</p>}
+        </article>)}
+      </div>
+    </section>
+    <div className="quality-comparison-explanations">
+      {[['Before', before], ['After', after]].map(([side, assessment]) => (
+        <details className="quality-comparison-explanation" data-side={side.toLowerCase()} key={side}>
+          <summary><Icon name="file" size={17} /><span>{side} assessment explanations and concerns</span><Icon name="chevron" size={15} /></summary>
+          <div><AssessmentDetails assessment={assessment} regionLabel={`${side} assessment details`} /></div>
+        </details>
+      ))}
+    </div>
   </section>;
 }
 
@@ -123,6 +188,8 @@ export default function QualityAssessmentHistory({ path, onError, refreshKey }) 
   const loading = open && result?.key !== listKey;
   const rows = !loading ? result?.data?.assessments : null;
   const detailLoading = selected && detail?.key !== detailKey;
+  const hasSelection = Boolean(before && after);
+  const sameAssessment = hasSelection && before._id === after._id;
 
   function choose(side, row) {
     compareAttempt.current += 1;
@@ -147,38 +214,76 @@ export default function QualityAssessmentHistory({ path, onError, refreshKey }) 
   return <details className="quality-history" aria-label="Assessment history and comparison" onToggle={event => {
     if (event.target === event.currentTarget) setOpen(event.currentTarget.open);
   }}>
-    <summary><Icon name="clock" size={17} />Assessment history and comparison<Icon name="chevron" size={15} /></summary>
-    <p>Inspect recorded results or select assessments before and after saved edits. Historical scores keep their recorded schedule revision and policy version.</p>
-    <ActionButton type="button" className="secondary" disabled={loading} onClick={() => { setPage(1); setReload(value => value + 1); }}>Refresh assessment history</ActionButton>
-    {loading && <LoadingIndicator label="Loading assessment history" />}
-    {!loading && result?.error && <p className="alert error" role="alert">{result.error}</p>}
-    {rows?.length === 0 && <p>No quality assessments have been recorded for this schedule.</p>}
-    {rows && rows.length > 0 && <div className="table-container" role="region" tabIndex={0} aria-label="Recorded assessment history">
-      <table className="student-table"><thead><tr><th scope="col">Recorded</th><th scope="col">Schedule revision</th><th scope="col">Policy version</th><th scope="col">Overall score</th><th scope="col">Actions</th></tr></thead>
-        <tbody>{rows.map(row => <tr key={row._id}><td>{date(row.createdAt)}</td><td>{revision(row)}<p><code title={row.scheduleRevision}>{row.scheduleRevision.slice(0, 12)}</code></p></td>
-          <td>{row.policyVersion}</td><td>{row.overallScore}/100</td><td>
-            <ActionButton type="button" className="secondary" onClick={() => setSelected(row)} aria-label={`Inspect assessment ${label(row)}`}>Inspect</ActionButton>
-            <ActionButton type="button" className="secondary" disabled={comparing} onClick={() => choose('before', row)} aria-label={`Use as before: ${label(row)}`}>Use as before</ActionButton>
-            <ActionButton type="button" className="secondary" disabled={comparing} onClick={() => choose('after', row)} aria-label={`Use as after: ${label(row)}`}>Use as after</ActionButton>
-          </td></tr>)}</tbody>
-      </table>
-    </div>}
-    {result?.data && !loading && <div>
-      <ActionButton type="button" className="secondary" disabled={page === 1} onClick={() => setPage(value => value - 1)}>Previous assessments</ActionButton>
-      <span>Page {page}</span>
-      <ActionButton type="button" className="secondary" disabled={!result.data.hasMore} onClick={() => setPage(value => value + 1)}>Next assessments</ActionButton>
-    </div>}
-    {selected && <section aria-label="Historical assessment inspection"><h3>Recorded assessment</h3>
-      {detailLoading && <LoadingIndicator label="Loading assessment details" />}
-      {!detailLoading && detail?.error && <div className="alert error" role="alert"><p>{detail.error}</p>
-        <ActionButton type="button" className="secondary" onClick={() => setDetailReload(value => value + 1)}>Retry assessment details</ActionButton></div>}
-      {!detailLoading && detail?.data && <AssessmentDetails assessment={detail.data} regionLabel="Historical assessment details" />}
-    </section>}
-    <p>Before: {before ? label(before) : 'Choose an assessment.'}</p>
-    <p>After: {after ? label(after) : 'Choose an assessment.'}</p>
-    <ActionButton type="button" className="secondary" loading={comparing} disabled={comparing || !before || !after || before._id === after._id} onClick={compare}>Compare assessments</ActionButton>
-    {before && after && before._id === after._id && <p role="status">Choose two different assessments.</p>}
-    {comparisonError && <p className="alert error" role="alert">{comparisonError}</p>}
-    {comparison && <AssessmentComparison comparison={comparison} />}
+    <summary>
+      <span className="quality-history-emblem"><Icon name="clock" size={21} /></span>
+      <span>Assessment history and comparison</span>
+      <Icon name="chevron" size={17} className="quality-history-chevron" />
+    </summary>
+    <div className="quality-history-body">
+      <div className="quality-history-toolbar">
+        <div>
+          <h3>Recorded assessments</h3>
+          <p>Inspect past scores or choose two assessments to compare.</p>
+        </div>
+        <ActionButton type="button" className="secondary" disabled={loading} onClick={() => { setPage(1); setReload(value => value + 1); }}>Refresh assessment history</ActionButton>
+      </div>
+      {loading && <LoadingIndicator label="Loading assessment history" />}
+      {!loading && result?.error && <p className="alert error" role="alert">{result.error}</p>}
+      {rows?.length === 0 && <p className="quality-history-empty"><Icon name="inbox" size={22} />No quality assessments have been recorded for this schedule.</p>}
+      {rows?.length > 0 && <section aria-label="Recorded assessment history">
+        <ul className="quality-history-list" role="list">
+          {rows.map(row => <li className="quality-history-record" key={row._id}>
+            <div className="quality-history-record-meta">
+              <span className="quality-history-record-icon"><Icon name="calendar" size={19} /></span>
+              <div>
+                <time dateTime={row.createdAt}>{date(row.createdAt)}</time>
+                <span>{revision(row)}</span>
+                <div className="quality-history-tags">
+                  <span>Policy version {row.policyVersion}</span>
+                  {row.scheduleRevision && <code title={`Schedule revision ${row.scheduleRevision}`}>{row.scheduleRevision.slice(0, 12)}</code>}
+                </div>
+              </div>
+            </div>
+            <div className="quality-history-record-score"><strong>{score(row.overallScore)}</strong><span>Overall score</span></div>
+            <div className="quality-history-actions">
+              <ActionButton type="button" className="secondary" icon="eye" onClick={() => setSelected(row)} aria-label={`Inspect assessment ${label(row)}`}>Inspect</ActionButton>
+              <ActionButton type="button" className="secondary" data-side="before" aria-pressed={before?._id === row._id} disabled={comparing} onClick={() => choose('before', row)} aria-label={`Use as before: ${label(row)}`}>Use as before</ActionButton>
+              <ActionButton type="button" className="secondary" data-side="after" aria-pressed={after?._id === row._id} disabled={comparing} onClick={() => choose('after', row)} aria-label={`Use as after: ${label(row)}`}>Use as after</ActionButton>
+            </div>
+          </li>)}
+        </ul>
+      </section>}
+      {result?.data && !loading && (page > 1 || result.data.hasMore) && <div className="quality-history-pagination">
+        <ActionButton type="button" className="secondary" icon="arrow" disabled={page === 1} onClick={() => setPage(value => value - 1)}>Previous assessments</ActionButton>
+        <span>Page {page}</span>
+        <ActionButton type="button" className="secondary" disabled={!result.data.hasMore} onClick={() => setPage(value => value + 1)}>Next assessments<Icon name="forward" size={16} /></ActionButton>
+      </div>}
+      {selected && <section className="quality-history-inspection" aria-label="Historical assessment inspection">
+        <div className="quality-history-toolbar">
+          <h3>Recorded assessment</h3>
+          <ActionButton type="button" className="secondary" icon="close" onClick={() => setSelected(null)}>Close details</ActionButton>
+        </div>
+        {detailLoading && <LoadingIndicator label="Loading assessment details" />}
+        {!detailLoading && detail?.error && <div className="alert error" role="alert"><p>{detail.error}</p>
+          <ActionButton type="button" className="secondary" onClick={() => setDetailReload(value => value + 1)}>Retry assessment details</ActionButton></div>}
+        {!detailLoading && detail?.data && <AssessmentDetails assessment={detail.data} regionLabel="Historical assessment details" />}
+      </section>}
+      {(result?.data?.assessments.length > 0 || before || after) && <section className="quality-compare-picker" aria-label="Choose assessments to compare">
+        <h3><Icon name="swap" size={20} />Compare recorded assessments</h3>
+        <div className="quality-picker-slots">
+          {[['Before', before], ['After', after]].map(([side, assessment]) => <div className="quality-picker-slot"
+            data-side={side.toLowerCase()} data-filled={Boolean(assessment)} key={side}>
+            <h4><Icon name={assessment ? 'check' : 'plus'} size={16} />{side}</h4>
+            {assessment ? <AssessmentMeta key={assessment._id} assessment={assessment} /> : <p>Choose an assessment from the history.</p>}
+          </div>)}
+        </div>
+        <div className="quality-compare-footer">
+          {sameAssessment && <p role="status">Choose two different assessments.</p>}
+          <ActionButton type="button" className="primary" icon="swap" loading={comparing} disabled={comparing || !hasSelection || sameAssessment} onClick={compare}>Compare assessments</ActionButton>
+        </div>
+        {comparisonError && <p className="alert error" role="alert">{comparisonError}</p>}
+      </section>}
+      {comparison && <AssessmentComparison comparison={comparison} />}
+    </div>
   </details>;
 }

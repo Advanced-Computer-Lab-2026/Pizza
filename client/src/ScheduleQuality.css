@@ -115,16 +115,16 @@
 }
 
 /* Assessment trigger, scores, and recorded results */
-.quality-assessment, .quality-history {
+.quality-assessment {
   min-width: 0;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: #fffefa;
+  box-shadow: var(--shadow);
 }
 
-.quality-assessment { box-shadow: var(--shadow); }
 .std-wizard-body > .quality-assessment { margin-top: 18px; }
-.quality-assessment > summary, .quality-history > summary {
+.quality-assessment > summary {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -134,7 +134,7 @@
   color: var(--ink);
 }
 
-.quality-assessment > summary::-webkit-details-marker, .quality-history > summary::-webkit-details-marker { display: none; }
+.quality-assessment > summary::-webkit-details-marker { display: none; }
 .quality-assessment > summary { padding: 13px clamp(12px, 2vw, 20px); border-radius: inherit; background: linear-gradient(105deg, #fff3d8, #fffaf1 62%, #fff3ef); }
 .quality-assessment[open] > summary { border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0; border-bottom: 1px solid var(--line); }
 .quality-assessment > summary > :last-child { flex: none; margin-inline-start: auto; }
@@ -197,14 +197,6 @@
 .quality-issues ul { display: grid; gap: 4px; margin: 7px 0 0; padding-inline-start: 19px; }
 .quality-issues :is(li, p) { color: var(--ink-soft); overflow-wrap: anywhere; font-size: .81rem; line-height: 1.4; }
 .quality-issues p { margin: 5px 0 0; }
-
-.quality-history { padding: 9px 12px; background: #fbf8f0; }
-.quality-history > summary { font-size: .88rem; }
-.quality-history > summary svg { color: #80623a; flex: none; }
-.quality-history > summary > svg:last-child { margin-inline-start: auto; }
-.quality-history[open] > summary > svg:last-child { transform: rotate(90deg); }
-.quality-history .table-container { margin-block: 10px; }
-.quality-comparison { min-width: 0; }
 
 @media (prefers-reduced-motion: reduce) {
   .quality-meter > span, .quality-weight-bar > span { transition: none; }
