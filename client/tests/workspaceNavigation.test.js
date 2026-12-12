@@ -58,7 +58,7 @@ test('profiles stay accessible outside the sidebar for every role', () => {
     assert.ok(navigationGroupsFor(account).every(group => group.pages.every(page => page.tab !== 'profile')));
     assert.equal(canAccessPage(account, 'profile'), true);
   }
-  assert.deepEqual(tabs(profile('Advisor')), ['home', 'weeklySchedule', 'advisorAppointments', 'advisingStudents', 'advisorAvailability', 'submittedGraduationPlans', 'advisingRequests', 'messages', 'announcements', 'notifications']);
+  assert.deepEqual(tabs(profile('Advisor')), ['home', 'weeklySchedule', 'advisorAppointments', 'advisingStudents', 'submittedGraduationPlans', 'advisingRequests', 'messages', 'announcements', 'notifications']);
   assert.equal(canAccessPage(profile('Advisor'), 'submittedGraduationPlans'), true);
   assert.equal(canAccessPage(profile('Coordinator'), 'submittedGraduationPlans'), true);
   assert.deepEqual(navigationFor(null), []);
@@ -72,9 +72,15 @@ test('consultation follow-up is unavailable and the overview is available only t
   }
 });
 
-test('Advisor availability is available only to Advisors', () => {
-  assert.equal(canAccessPage(profile('Advisor'), 'advisorAvailability'), true);
+test('the advisor has one Appointments entry for the agenda and availability', () => {
+  const advisor = profile('Advisor');
+  assert.equal(canAccessPage(advisor, 'advisorAppointments'), true);
+  assert.equal(canAccessPage(advisor, 'advisorAvailability'), false);
+  const schedulingPages = navigationGroupsFor(advisor).find(group => group.label === 'Scheduling').pages;
+  assert.deepEqual(schedulingPages.map(page => page.label), ['Appointments']);
+  assert.equal(navigationFor(profile('Student', 'Advising')).find(page => page.tab === 'appointmentBooking').label, 'Advisor appointments');
   for (const account of [profile('Student', 'Normal'), profile('Student', 'Advising'), profile('Coordinator'), profile('Administrator')]) {
+    assert.equal(canAccessPage(account, 'advisorAppointments'), false);
     assert.equal(canAccessPage(account, 'advisorAvailability'), false);
   }
 });

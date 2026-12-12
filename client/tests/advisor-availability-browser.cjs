@@ -44,15 +44,25 @@ async function main() {
     });
 
     await page.goto(process.env.TEST_BASE_URL || 'http://127.0.0.1:5173');
-    await page.getByRole('button', { name: 'My availability', exact: true }).click();
+    const navigation = page.getByRole('navigation', { name: 'Workspace pages' });
+    await navigation.getByRole('button', { name: 'Appointments', exact: true }).click();
+    assert.equal(await navigation.getByRole('button', { name: 'My availability', exact: true }).count(), 0);
+    await page.getByRole('heading', { name: 'Consultation agenda', exact: true }).waitFor();
+    const sections = page.getByRole('group', { name: 'Appointment sections' });
+    await sections.getByRole('button', { name: 'My availability', exact: true }).click();
     await page.getByText('Loading your availability').waitFor();
     await availabilityReadStarted;
     releaseAvailabilityRead();
     await page.getByRole('heading', { name: 'My availability', exact: true }).waitFor();
+    assert.equal(await page.getByRole('heading', { name: 'Consultation agenda', exact: true }).count(), 0);
 
     await page.getByText('Cairo time', { exact: true }).waitFor();
     assert.equal(await page.locator('input[name="timeZone"]').count(), 0);
     await page.locator('input[name="appointmentDurationMinutes"]').fill('30');
+    await sections.getByRole('button', { name: 'Agenda', exact: true }).click();
+    await page.getByRole('heading', { name: 'Consultation agenda', exact: true }).waitFor();
+    await sections.getByRole('button', { name: 'My availability', exact: true }).click();
+    assert.equal(await page.locator('input[name="appointmentDurationMinutes"]').inputValue(), '30');
     await page.getByRole('button', { name: 'Add window', exact: true }).click();
     await page.getByLabel('Window 1 start time').fill('09:00');
     await page.getByLabel('Window 1 end time').fill('12:00');

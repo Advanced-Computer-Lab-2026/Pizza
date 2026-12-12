@@ -64,8 +64,35 @@
   white-space: nowrap;
 }
 
+.advisor-appointment-views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: #fffefa;
+}
+
+.advisor-appointment-views .secondary {
+  min-height: 40px;
+  margin: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--ink);
+}
+
+.advisor-appointment-views .secondary[aria-pressed="true"] {
+  border-color: #ad2125;
+  background: #ad2125;
+  color: #fffaf3;
+}
+
+.advisor-consultation-agenda:not([hidden]) { display: grid; }
+
 .advisor-consultation-agenda {
-  display: grid;
   gap: 15px;
   min-width: 0;
   padding: clamp(13px, 2.4cqw, 22px);

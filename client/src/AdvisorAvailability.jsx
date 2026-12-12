@@ -74,12 +74,8 @@ export default function AdvisorAvailability() {
 
   return <section className="advisor-availability" aria-labelledby="availability-heading">
     <header className="advisor-availability-heading">
-      <span className="advisor-availability-hero-icon"><Icon name="calendar" size={25} /></span>
-      <div>
-        <h1 id="availability-heading">My availability</h1>
-        <p>Set your weekly consultation hours and block dates when you’re away.</p>
-      </div>
-      <span className="advisor-availability-zone"><Icon name="clock" size={16} />Cairo time</span>
+      <h2 id="availability-heading">My availability</h2>
+      <p>Set your weekly consultation hours and block dates when you’re away.</p>
     </header>
     {error && <p className="alert error" role="alert">{error}</p>}
     {notice && <p className="alert success" role="status">{notice}</p>}
@@ -96,7 +92,7 @@ export default function AdvisorAvailability() {
         <div className="advisor-availability-card-copy">
           <span className="advisor-availability-card-icon"><Icon name="clock" size={21} /></span>
           <div>
-            <h2 id="availability-settings-title">Appointment duration</h2>
+            <h3 id="availability-settings-title">Appointment duration</h3>
             <p>Choose how long each student consultation lasts.</p>
           </div>
         </div>
@@ -110,7 +106,7 @@ export default function AdvisorAvailability() {
           <div className="advisor-availability-card-copy">
             <span className="advisor-availability-card-icon"><Icon name="calendar" size={21} /></span>
             <div>
-              <h2 id="weekly-windows-title">Recurring weekly windows</h2>
+              <h3 id="weekly-windows-title">Recurring weekly windows</h3>
               <p>Students can book within these hours each week.</p>
             </div>
           </div>
@@ -129,7 +125,7 @@ export default function AdvisorAvailability() {
           <div className="advisor-availability-card-copy">
             <span className="advisor-availability-card-icon"><Icon name="calendar" size={21} /></span>
             <div>
-              <h2 id="blocked-periods-title">Blocked dates</h2>
+              <h3 id="blocked-periods-title">Blocked dates</h3>
               <p>Block whole days, including the last date. For a single day, enter just the first date.</p>
             </div>
           </div>

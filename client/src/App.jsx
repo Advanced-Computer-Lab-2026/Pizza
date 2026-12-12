@@ -57,7 +57,6 @@ const ExamPreparation = lazy(() => import('./ExamPreparation'));
 const CourseCatalogueView = lazy(() => import('./CourseCatalogueView'));
 const AdvisorsView = lazy(() => import('./AdvisorsView'));
 const AdvisingDraftSchedule = lazy(() => import('./AdvisingDraftSchedule'));
-const AdvisorAvailability = lazy(() => import('./AdvisorAvailability'));
 const AdvisorAppointmentBooking = lazy(() => import('./AdvisorAppointmentBooking'));
 const AdvisingChat = lazy(() => import('./AdvisingChat'));
 const AdvisingAnnouncements = lazy(() => import('./AdvisingAnnouncements'));
@@ -79,8 +78,7 @@ const pageTitles = {
   notifications: 'Notifications', academicTerms: 'Academic terms', examPeriods: 'Examination periods', examPreparation: 'Exam preparation', courses: 'Course catalogue',
   createOffering: 'Create course offering', offerings: 'Course offerings',
   standardSchedules: 'Standard schedules', advisors: 'Advisor management', students: 'Students',
-  advisorAvailability: 'My availability', appointmentBooking: 'Advisor appointments',
-  advisorAppointments: 'Advisor appointments',
+  appointmentBooking: 'Advisor appointments', advisorAppointments: 'Appointments',
   consultationHistory: 'Consultation history',
   consultationOverview: 'Consultation overview',
   messages: 'Messages', announcements: 'Targeted announcements', communicationOversight: 'Communication oversight'
@@ -165,6 +163,7 @@ function App() {
 
   const [initialLocation] = useState(() => readWorkspaceLocation(window.location.search));
   const [selectedTab, setTab] = useState(initialLocation.page);
+  const [appointmentSection, setAppointmentSection] = useState(initialLocation.appointmentSection || 'agenda');
   const normalStudent = isNormalStudent(profile);
   const [scheduleStudentId, setScheduleStudentId] = useState(initialLocation.page === 'weeklySchedule' ? initialLocation.studentId : '');
   const requiresStudentProfile = profile?.role === 'Advisor' && !scheduleStudentId;
@@ -1028,11 +1027,11 @@ function App() {
   useEffect(() => {
     if (!profile) return;
     const studentId = tab === 'weeklySchedule' ? scheduleStudentId : tab === 'advisingDraft' ? advisingDraftStudentId : '';
-    const nextUrl = workspaceUrl(window.location.href, tab, studentId);
+    const nextUrl = workspaceUrl(window.location.href, tab, studentId, appointmentSection);
     if (nextUrl !== `${window.location.pathname}${window.location.search}${window.location.hash}`) {
       window.history.replaceState(window.history.state, '', nextUrl);
     }
-  }, [tab, profile, scheduleStudentId, advisingDraftStudentId]);
+  }, [tab, profile, scheduleStudentId, advisingDraftStudentId, appointmentSection]);
 
   useEffect(() => {
     const id = tab === 'courses' && courseEditorOpen ? 'course-editor' : tab === 'academicTerms' && termEditorOpen ? 'term-editor' : null;
@@ -1214,12 +1213,12 @@ function App() {
                     /> : tab === 'advisingDraft' && ['Advisor', 'Coordinator'].includes(profile.role) ? (<AdvisingDraftSchedule role={profile.role} draftOwner={profile.id} key={`${profile.id}-${advisingDraftStudentId}`} studentId={advisingDraftStudentId} onError={handleError} onBack={() => { setTab(profile.role === 'Advisor' ? 'advisingStudents' : 'students'); setError(''); setNotice(''); }} />
 
                     ) : tab === 'scheduleActivity' && canAccessPage(profile, tab) ? <RecordsHub key={`${profile.id}-activity`} role={profile.role} initialSection="activity" onBack={() => setTab('home')} />
-                    : tab === 'advisorAvailability' && profile.role === 'Advisor' ? <AdvisorAvailability key={profile.id} /> : tab === 'appointmentBooking' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <AdvisorAppointmentBooking key={profile.id} /> :
+                    : tab === 'appointmentBooking' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <AdvisorAppointmentBooking key={profile.id} /> :
 
                     tab === 'consultationOverview' && canAccessPage(profile, tab) ? <ConsultationOverview key={profile.id} /> :
                     tab === 'consultationHistory' && profile.role === 'Student' && profile.student?.studentType === 'Advising' ? <StudentConsultationHistory key={profile.id} onNavigate={navigateWorkspace} /> :
 
-                    tab === 'advisorAppointments' && profile.role === 'Advisor' ? <AdvisorConsultations key={profile.id} /> :
+                    tab === 'advisorAppointments' && profile.role === 'Advisor' ? <AdvisorConsultations key={profile.id} section={appointmentSection} onSectionChange={setAppointmentSection} /> :
 
                     tab === 'weeklySchedule' ? <WeeklySchedule key={`${profile.id}-${scheduleStudentId}`}
 

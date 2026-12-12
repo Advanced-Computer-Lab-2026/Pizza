@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { cairoDate, timeLabel } from './appointmentCalendarDates';
 import ActionButton from './ui/ActionButton';
@@ -7,6 +7,8 @@ import LoadingIndicator from './ui/LoadingIndicator';
 import useConsultationData from './useConsultationData';
 import './AdvisingDetailModal.css';
 import './AdvisorConsultations.css';
+
+const AdvisorAvailability = lazy(() => import('./AdvisorAvailability'));
 
 const dateFormat = new Intl.DateTimeFormat('en', {
   timeZone: 'Africa/Cairo', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
@@ -186,12 +188,14 @@ function PreparationDialog({ appointment, onClose, onSaved }) {
   </dialog>;
 }
 
-export default function AdvisorConsultations() {
+export default function AdvisorConsultations({ section, onSectionChange }) {
   const agendaHeading = useRef(null);
+  const showAvailability = section === 'availability';
+  const [availabilityOpened, setAvailabilityOpened] = useState(showAvailability);
   const [filter, setFilter] = useState(filters[0]);
   const [selected, setSelected] = useState(null);
   const [notice, setNotice] = useState('');
-  const list = useConsultationData(`/appointments/advisor?filter=${filter.value}`);
+  const list = useConsultationData(showAvailability ? null : `/appointments/advisor?filter=${filter.value}`);
   const appointments = list.data?.appointments || [];
   const days = new Map();
   for (const appointment of appointments) {
@@ -204,13 +208,23 @@ export default function AdvisorConsultations() {
     <header className="advisor-consultations-hero">
       <span className="advisor-consultations-hero-icon"><Icon name="calendar" size={26} /></span>
       <div>
-        <h1 id="advisor-consultations-title">Advisor appointments</h1>
-        <p>Review upcoming consultations, prepare for meetings, and record outcomes.</p>
+        <h1 id="advisor-consultations-title">Appointments</h1>
+        <p>Review student consultations and manage your availability.</p>
       </div>
       <span className="advisor-consultations-zone"><Icon name="clock" size={16} /> Cairo time</span>
     </header>
 
-    <section className="advisor-consultation-agenda" aria-labelledby="advisor-agenda-title">
+    <div className="advisor-appointment-views" role="group" aria-label="Appointment sections">
+      <ActionButton type="button" className="secondary" icon="calendar" aria-pressed={!showAvailability}
+        aria-controls="advisor-agenda" onClick={() => onSectionChange('agenda')}>Agenda</ActionButton>
+      <ActionButton type="button" className="secondary" icon="clock" aria-pressed={showAvailability}
+        aria-controls="advisor-availability" onClick={() => {
+          setAvailabilityOpened(true);
+          onSectionChange('availability');
+        }}>My availability</ActionButton>
+    </div>
+
+    <section id="advisor-agenda" className="advisor-consultation-agenda" aria-labelledby="advisor-agenda-title" hidden={showAvailability}>
       <div className="advisor-agenda-heading">
         <h2 id="advisor-agenda-title" ref={agendaHeading} tabIndex={-1}>Consultation agenda</h2>
         <ActionButton type="button" className="secondary" disabled={list.loading} onClick={list.reload}>
@@ -243,6 +257,12 @@ export default function AdvisorConsultations() {
             onOpen={setSelected} />)}</ul>
         </section>)}
     </section>
+
+    <div id="advisor-availability" hidden={!showAvailability}>
+      {availabilityOpened && <Suspense fallback={<LoadingIndicator label="Loading your availability" />}>
+        <AdvisorAvailability />
+      </Suspense>}
+    </div>
 
     {selected && <PreparationDialog key={selected.id} appointment={selected} onClose={() => setSelected(null)}
       onSaved={() => {

@@ -49,7 +49,7 @@ async function main() {
     for (const participant of ['Advisor', 'Student']) {
       role = participant;
       await page.goto(`${base}/?page=consultationFollowUps`);
-      const available = participant === 'Advisor' ? 'Advisor appointments' : 'Consultation history';
+      const available = participant === 'Advisor' ? 'Appointments' : 'Consultation history';
       await page.getByRole('button', { name: available, exact: true }).waitFor();
       assert.equal(await page.getByRole('button', { name: 'Consultation follow-up', exact: true }).count(), 0);
       assert.equal(await page.getByRole('heading', { name: 'Consultation follow-up', exact: true }).count(), 0);
